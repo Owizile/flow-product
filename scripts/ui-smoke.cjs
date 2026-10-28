@@ -1,0 +1,300 @@
+const { chromium } = require("playwright");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { createWorkflow } = require("../dist/runtime.cjs");
+const { randomUUID } = require("node:crypto");
+(async () => {
+  const executablePath =
+    process.env.FLOW_CHROMIUM_PATH ||
+    path.join(
+      process.env.LOCALAPPDATA,
+      "ms-playwright",
+      "chromium-1129",
+      "chrome-win",
+      "chrome.exe",
+    );
+  const browser = await chromium.launch({ executablePath, headless: true });
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1500, height: 1000 },
+      deviceScaleFactor: 1,
+    });
+    const errors = [];
+    page.on("pageerror", (e) => {
+      errors.push(e.message);
+      console.error("WEBVIEW", e.message);
+    });
+    const workflow = createWorkflow(randomUUID);
+    workflow.name = "Учебный проект";
+    workflow.task =
+      "Создать локальный CLI для списка задач с хранением в JSON.";
+    const state = {
+      type: "state",
+      workflow,
+      events: [],
+      active: false,
+      history: [],
+      icons: {},
+      reduceMotion: true,
+    };
+    await page.route("http://localhost/flow", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: '<html lang="ru"><head></head><body><div id="root"></div></body></html>',
+      }),
+    );
+    await page.goto("http://localhost/flow");
+    await page.evaluate((s) => {
+      window.__messages = [];
+      window.acquireVsCodeApi = () => ({
+        postMessage(m) {
+          window.__messages.push(m);
+          if (m.type === "history")
+            setTimeout(
+              () =>
+                window.dispatchEvent(
+                  new MessageEvent("message", {
+                    data: { type: "history", history: [] },
+                  }),
+                ),
+              0,
+            );
+          if (m.type === "ready")
+            setTimeout(
+              () =>
+                window.dispatchEvent(new MessageEvent("message", { data: s })),
+              10,
+            );
+        },
+        getState() {},
+        setState() {},
+      });
+    }, state);
+    await page.addStyleTag({ path: path.resolve("dist/webview.css") });
+    await page.addScriptTag({ path: path.resolve("dist/webview.js") });
+    await page.getByRole("button", { name: "▶ Запустить" }).waitFor();
+    await page.getByLabel("Название процесса").fill("Проверка UI");
+    await page
+      .getByLabel("Общая задача", { exact: false })
+      .fill("Сделать маленькое CLI-приложение");
+    const firstTask = page.locator("#task-requirements");
+    await firstTask.click();
+    await firstTask.fill("Проверенная задача агента");
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    const saved = await page.evaluate(() =>
+      window.__messages.find((m) => m.type === "save"),
+    );
+    if (
+      saved.workflow.name !== "Проверка UI" ||
+      saved.workflow.nodes[0].task !== "Проверенная задача агента"
+    )
+      throw new Error(
+        "Edited data not in save message: " +
+          JSON.stringify({
+            name: saved.workflow.name,
+            task: saved.workflow.nodes[0].task,
+          }),
+      );
+    const card = page.locator('.react-flow__node[data-id="requirements"]');
+    const before = await card.boundingBox();
+    await page.mouse.move(before.x + 20, before.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(before.x + 80, before.y + 62, { steps: 10 });
+    await page.mouse.up();
+    await page.getByRole("button", { name: "История", exact: true }).click();
+    await page.waitForFunction(() =>
+      window.__messages.some((m) => m.type === "history"),
+    );
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    const moved = await page.evaluate(() =>
+      window.__messages.filter((m) => m.type === "save").at(-1),
+    );
+    if (
+      moved.workflow.nodes[0].position.x === saved.workflow.nodes[0].position.x
+    )
+      throw new Error("Node did not move");
+    // Set up a disconnected graph through the same host bridge, then connect it using the real UI.
+    const disconnected = {
+      ...moved.workflow,
+      nodes: moved.workflow.nodes.map((n) => ({
+        ...n,
+        position: workflow.nodes.find((original) => original.id === n.id)
+          .position,
+      })),
+      edges: moved.workflow.edges.filter((e) => e.id !== "next-0"),
+    };
+    await page.evaluate(
+      (s) => window.dispatchEvent(new MessageEvent("message", { data: s })),
+      { ...state, workflow: disconnected },
+    );
+    const connect = async (source, target) => {
+      const a = await source.boundingBox(),
+        b = await target.boundingBox();
+      if (!a || !b) throw new Error("Connection handle not visible");
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, {
+        steps: 20,
+      });
+      await page.mouse.up();
+    };
+    await connect(
+      page.locator('[data-id="requirements"] [data-handleid="out"]'),
+      page.locator('[data-id="architecture"] [data-handleid="in"]'),
+    );
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    const connected = await page.evaluate(() =>
+      window.__messages.filter((m) => m.type === "save").at(-1),
+    );
+    if (connected.workflow.edges.length !== 5)
+      throw new Error("Creating next edge failed");
+    await page.getByRole("button", { name: "＋ Добавить навык" }).click();
+    if (
+      !(await page.evaluate(() =>
+        window.__messages.some((m) => m.type === "skill"),
+      ))
+    )
+      throw new Error("Skill selection message missing");
+    await page.getByRole("button", { name: "Персонаж fox" }).click();
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    const sprite = await page.evaluate(() =>
+      window.__messages.filter((m) => m.type === "save").at(-1),
+    );
+    if (sprite.workflow.nodes[0].sprite !== "fox")
+      throw new Error("Sprite did not change");
+    const uploaded = {
+      path: ".waterfall-flow/assets/test-avatar.png",
+      name: "Uploaded avatar",
+      url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6mvkAAAAASUVORK5CYII=",
+    };
+    await page.evaluate(
+      (s) => window.dispatchEvent(new MessageEvent("message", { data: s })),
+      { ...state, workflow: sprite.workflow, characters: [uploaded] },
+    );
+    await page
+      .getByRole("button", { name: "Персонаж Uploaded avatar", exact: true })
+      .click();
+    await page.locator('[data-id="requirements"] img').waitFor();
+    await page
+      .getByRole("button", { name: "Персонаж bot", exact: true })
+      .click();
+    if (await page.locator('[data-id="requirements"] img').count())
+      throw new Error(
+        "Old custom icon was not removed on standard sprite selection",
+      );
+    await page
+      .getByRole("button", { name: "Персонаж Uploaded avatar", exact: true })
+      .click();
+    await page.getByRole("button", { name: "История", exact: true }).click();
+    if (
+      !(await page
+        .getByRole("button", { name: "Персонаж Uploaded avatar", exact: true })
+        .isVisible())
+    )
+      throw new Error("Uploaded character gallery disappeared");
+    if (!(await page.locator('[data-id="requirements"] img').count()))
+      throw new Error("Selected custom icon lost after History");
+    await page
+      .getByRole("button", { name: "✦ Тестирование калькулятора", exact: true })
+      .click();
+    const sample = await page.evaluate(() =>
+      window.__messages.filter((m) => m.type === "sampleSkill").at(-1),
+    );
+    if (!sample || sample.workflow.nodes.some((n) => n.type === "skill"))
+      throw new Error(
+        "Sample skill must be opt-in and absent from default layout",
+      );
+    await page.getByRole("button", { name: "▶ Запустить" }).click();
+    if (
+      !(await page.evaluate(() =>
+        window.__messages.some((m) => m.type === "play"),
+      ))
+    )
+      throw new Error("Play message missing");
+    for (let i = 0; i < 5; i++)
+      await page.locator(".react-flow__controls-zoomin").click();
+    const pane = await page.locator(".react-flow__pane").boundingBox();
+    await page.mouse.move(pane.x + 12, pane.y + 45);
+    await page.mouse.down();
+    await page.mouse.move(pane.x + 400, pane.y + 240, { steps: 15 });
+    await page.mouse.up();
+    const mapGeometry = await page
+      .locator(".react-flow__minimap")
+      .evaluate((element) => {
+        const frame = element.getBoundingClientRect(),
+          svg = element.querySelector("svg").getBoundingClientRect();
+        const contained = (r) =>
+          r.left >= frame.left - 1 &&
+          r.right <= frame.right + 1 &&
+          r.top >= frame.top - 1 &&
+          r.bottom <= frame.bottom + 1;
+        return {
+          width: frame.width,
+          height: frame.height,
+          overflow: getComputedStyle(element).overflow,
+          svgInside: contained(svg),
+          nodesInside: [
+            ...element.querySelectorAll(".react-flow__minimap-node"),
+          ].every((n) => contained(n.getBoundingClientRect())),
+        };
+      });
+    if (
+      mapGeometry.width !== 160 ||
+      mapGeometry.height !== 100 ||
+      mapGeometry.overflow !== "hidden" ||
+      !mapGeometry.svgInside ||
+      !mapGeometry.nodesInside
+    )
+      throw new Error(
+        "Minimap content exceeds widget: " + JSON.stringify(mapGeometry),
+      );
+    await page.locator(".react-flow__controls-fitview").click();
+    await page.evaluate(
+      (s) => window.dispatchEvent(new MessageEvent("message", { data: s })),
+      state,
+    );
+    await page.getByRole("button", { name: "Активность", exact: true }).click();
+    await page.evaluate(() => {
+      document.querySelector(".library").scrollTop = 0;
+    });
+    await page.locator(".react-flow__controls-fitview").click();
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    const screenshot = path.resolve("docs", "flow-preview.png");
+    await page.screenshot({ path: screenshot, fullPage: true });
+    if (errors.length) throw new Error(errors.join("\n"));
+    const report = {
+      status: "passed",
+      environment:
+        "Chromium headless, built Webview with VS Code message bridge stub",
+      checks: [
+        "render six nodes",
+        "edit name and tasks",
+        "save correct workflow",
+        "drag node",
+        "History preserves unsaved node positions",
+        "connect next edge",
+        "request skill picker",
+        "change sprite",
+        "persistent uploaded character gallery and reselection",
+        "calculator skill is opt-in",
+        "minimap stays clipped after zoom and pan",
+        "Play message",
+      ],
+      limitations: [
+        "Native VS Code dialogs and real Codex not covered by this browser test",
+      ],
+      pageErrors: errors,
+      screenshot: "docs/flow-preview.png",
+    };
+    await fs.writeFile(
+      ".integration-probe/ui-smoke-result.json",
+      JSON.stringify(report, null, 2),
+    );
+    console.log(JSON.stringify(report));
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e.stack);
+  process.exitCode = 1;
+});

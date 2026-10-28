@@ -1,0 +1,90 @@
+{
+  "name": "flow-waterfall",
+  "displayName": "Flow — Waterfall для Codex",
+  "description": "Визуальные цепочки субагентов Codex по методике Waterfall",
+  "version": "0.1.1",
+  "publisher": "flow-education",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onCommand:flow.open"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "flow.open",
+        "title": "Flow: Открыть редактор Waterfall"
+      },
+      {
+        "command": "flow.installAgents",
+        "title": "Flow: Подготовить роли Codex в проекте"
+      }
+    ],
+    "configuration": {
+      "title": "Flow",
+      "properties": {
+        "flow.codexPath": {
+          "type": "string",
+          "default": "codex",
+          "description": "Путь к исполняемому файлу Codex CLI (не shell-команда)."
+        },
+        "flow.reduceMotion": {
+          "type": "boolean",
+          "default": false,
+          "description": "Уменьшить анимацию персонажей."
+        },
+        "flow.sandboxMode": {
+          "type": "string",
+          "enum": [
+            "workspace-write",
+            "read-only"
+          ],
+          "default": "workspace-write",
+          "description": "Режим новых сессий Flow. Play разрешает локальные изменения в workspace; дополнительные действия требуют подтверждения. read-only запрещает изменения."
+        },
+        "flow.stageTimeoutMinutes": {
+          "type": "number",
+          "default": 30,
+          "minimum": 1,
+          "maximum": 240,
+          "description": "Предельное время одного этапа до безопасного прерывания."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test.mjs",
+    "package": "vsce package --no-dependencies --no-rewrite-relative-links --allow-missing-repository --out flow-waterfall-0.1.1.vsix",
+    "vscode:prepublish": "npm run build",
+    "probe": "node scripts/smoke.cjs",
+    "install:vsix": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1",
+    "format": "prettier --write src tests scripts package.json tsconfig.json",
+    "format:check": "prettier --check src tests scripts package.json tsconfig.json"
+  },
+  "dependencies": {
+    "@iarna/toml": "^2.2.5",
+    "@xyflow/react": "^12.3.6",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@types/vscode": "^1.96.0",
+    "@vscode/vsce": "^3.2.2",
+    "esbuild": "^0.25.2",
+    "playwright": "^1.63.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.7.3"
+  }
+}

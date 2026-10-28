@@ -1,0 +1,704 @@
+import * as vscode from "vscode";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import {
+  createWorkflow,
+  WorkflowSchema,
+  methodologies,
+  validateWorkflow,
+  type Workflow,
+  type Run,
+  type FlowEvent,
+  type AgentNode,
+} from "./shared/model";
+import { MessageSchema, type WebviewMessage } from "./shared/messages";
+import { WorkspaceStore, inside } from "./core/storage";
+import { RunOrchestrator, loadRole, loadSkills } from "./core/orchestrator";
+import { CodexAdapter, type RequestHandler } from "./core/harness";
+import { compilePrompt } from "./core/prompt";
+import { CharacterRepository } from "./core/characters";
+
+const runFile = promisify(execFile);
+let controller: FlowController | undefined;
+const workspaceRuns = new Map<string, RunOrchestrator>();
+export function activate(context: vscode.ExtensionContext): void {
+  context.subscriptions.push(
+    vscode.commands.registerCommand("flow.open", async () => {
+      if (controller) {
+        controller.panel.reveal();
+        return;
+      }
+      const root = vscode.workspace.workspaceFolders?.[0]?.uri;
+      if (!root || root.scheme !== "file") {
+        void vscode.window.showErrorMessage(
+          "Flow: откройте локальную папку проекта.",
+        );
+        return;
+      }
+      if (!vscode.workspace.isTrusted) {
+        void vscode.window.showErrorMessage(
+          "Flow требует доверенный workspace для запуска Codex.",
+        );
+        return;
+      }
+      controller = new FlowController(context, root.fsPath);
+      await controller.initialize();
+    }),
+  );
+  context.subscriptions.push(
+    vscode.commands.registerCommand("flow.installAgents", async () => {
+      const root = vscode.workspace.workspaceFolders?.[0]?.uri;
+      if (!root || root.scheme !== "file" || !vscode.workspace.isTrusted) {
+        void vscode.window.showErrorMessage(
+          "Откройте доверенный локальный проект.",
+        );
+        return;
+      }
+      await installAgents(context, root.fsPath);
+    }),
+  );
+  context.subscriptions.push({
+    dispose() {
+      controller?.dispose();
+      controller = undefined;
+    },
+  });
+}
+export function deactivate(): void {
+  for (const run of workspaceRuns.values()) run.stop();
+  controller?.dispose();
+}
+
+async function installAgents(
+  context: vscode.ExtensionContext,
+  root: string,
+): Promise<void> {
+  const target = await inside(root, ".codex/agents", false);
+  await fs.mkdir(target, { recursive: true });
+  const source = vscode.Uri.joinPath(
+    context.extensionUri,
+    "resources",
+    "agents",
+  ).fsPath;
+  let installed = 0,
+    existing = 0;
+  for (const name of (await fs.readdir(source)).filter((n) =>
+    /^[a-z][a-z0-9_-]{0,99}\.toml$/.test(n),
+  )) {
+    const dest = await inside(root, `.codex/agents/${name}`, false);
+    try {
+      await fs.writeFile(dest, await fs.readFile(path.join(source, name)), {
+        flag: "wx",
+      });
+      installed++;
+    } catch (error: any) {
+      if (error.code === "EEXIST") existing++;
+      else throw error;
+    }
+  }
+  void vscode.window.showInformationMessage(
+    `Flow: установлено ${installed} ролей; сохранено существующих ${existing}.`,
+  );
+}
+
+async function consent(message: string, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return false;
+  // VS Code message dialogs cannot be programmatically dismissed. Abort wins the race.
+  let abort!: () => void;
+  const cancelled = new Promise<undefined>((resolve) => {
+    abort = () => resolve(undefined);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+  try {
+    const choice = await Promise.race([
+      vscode.window.showWarningMessage(message, { modal: true }, "Разрешить"),
+      cancelled,
+    ]);
+    return !signal.aborted && choice === "Разрешить";
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+const handleRequest: RequestHandler = async (method, p, signal) => {
+  if (
+    method === "item/commandExecution/requestApproval" ||
+    method === "item/fileChange/requestApproval"
+  ) {
+    const details = method.includes("commandExecution")
+      ? `Команда: ${p.command || "(не указана)"}\nКаталог: ${p.cwd || ""}`
+      : `Изменения файлов: ${p.grantRoot || p.itemId || ""}`;
+    return {
+      decision: (await consent(
+        `Codex запрашивает действие.\n${details}\n${p.reason || ""}`,
+        signal,
+      ))
+        ? "accept"
+        : "decline",
+    };
+  }
+  if (method === "item/permissions/requestApproval") {
+    const accepted = await consent(
+      `Codex запрашивает дополнительные разрешения на текущий turn.\n${p.reason || ""}\n${JSON.stringify(p.permissions, null, 2)}`,
+      signal,
+    );
+    return {
+      permissions: accepted
+        ? Object.fromEntries(
+            Object.entries(p.permissions || {}).filter(([, v]) => v != null),
+          )
+        : {},
+      scope: "turn",
+    };
+  }
+  if (method === "item/tool/requestUserInput") {
+    const answers: Record<string, { answers: string[] }> = {};
+    for (const q of p.questions || []) {
+      if (signal.aborted) {
+        answers[q.id] = { answers: [] };
+        continue;
+      }
+      let answer: string | undefined;
+      if (q.options?.length) {
+        const custom = "Ввести свой ответ";
+        const options: vscode.QuickPickItem[] = [
+          ...q.options.map((o: any) => ({
+            label: String(o.label),
+            description: String(o.description || ""),
+          })),
+          { label: custom },
+        ];
+        const picked = await vscode.window.showQuickPick(options, {
+          title: q.question,
+          ignoreFocusOut: true,
+        });
+        answer =
+          picked?.label === custom
+            ? await vscode.window.showInputBox({
+                prompt: q.question,
+                ignoreFocusOut: true,
+                password: !!q.isSecret,
+              })
+            : picked?.label;
+      } else
+        answer = await vscode.window.showInputBox({
+          prompt: q.question,
+          ignoreFocusOut: true,
+          password: !!q.isSecret,
+        });
+      answers[q.id] = {
+        answers: signal.aborted || answer === undefined ? [] : [answer],
+      };
+    }
+    return { answers };
+  }
+  throw new Error(
+    `Flow не поддерживает запрос ${method}. Действие не разрешено автоматически.`,
+  );
+};
+
+class FlowController {
+  readonly panel: vscode.WebviewPanel;
+  readonly store: WorkspaceStore;
+  readonly orchestrator: RunOrchestrator;
+  private workflow = createWorkflow(randomUUID);
+  private run?: Run;
+  private events: FlowEvent[] = [];
+  private closed = false;
+  private messageQueue: Promise<void> = Promise.resolve();
+  private stateQueue: Promise<void> = Promise.resolve();
+  constructor(
+    readonly context: vscode.ExtensionContext,
+    readonly root: string,
+  ) {
+    this.store = new WorkspaceStore(root);
+    const cached = WorkflowSchema.safeParse(
+      context.workspaceState.get("flow.editorDraft"),
+    );
+    if (cached.success) this.workflow = cached.data;
+    const config = vscode.workspace.getConfiguration("flow");
+    const existing = workspaceRuns.get(root);
+    this.orchestrator = existing?.active
+      ? existing
+      : new RunOrchestrator(
+          this.store,
+          new CodexAdapter(
+            config.get("codexPath", "codex"),
+            root,
+            handleRequest,
+            config.get("stageTimeoutMinutes", 30) * 60000,
+            config.get("sandboxMode", "workspace-write"),
+          ),
+          consent,
+        );
+    workspaceRuns.set(root, this.orchestrator);
+    this.panel = vscode.window.createWebviewPanel(
+      "flow",
+      "Flow · Waterfall",
+      vscode.ViewColumn.One,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [
+          vscode.Uri.joinPath(context.extensionUri, "dist"),
+          vscode.Uri.file(path.join(root, ".waterfall-flow", "assets")),
+        ],
+      },
+    );
+    const webview = this.panel.webview;
+    const js = webview.asWebviewUri(
+      vscode.Uri.joinPath(context.extensionUri, "dist", "webview.js"),
+    );
+    const css = webview.asWebviewUri(
+      vscode.Uri.joinPath(context.extensionUri, "dist", "webview.css"),
+    );
+    const nonce = randomUUID().replaceAll("-", "");
+    webview.html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; font-src ${webview.cspSource};"><link rel="stylesheet" href="${css}"></head><body><div id="root"></div><script nonce="${nonce}" src="${js}"></script></body></html>`;
+    this.orchestrator.onChange = (run, e) => {
+      this.run = run;
+      if (e) this.events.push(e);
+      void this.sendState().catch((e: Error) =>
+        vscode.window.showErrorMessage(`Flow: ${e.message}`),
+      );
+    };
+    this.panel.onDidDispose(() => {
+      this.closed = true;
+      this.orchestrator.stop();
+      controller = undefined;
+    });
+    this.panel.webview.onDidReceiveMessage((raw) => {
+      // Stop must not wait behind a modal dialog or preflight.
+      if (raw?.type === "stop") {
+        if (MessageSchema.safeParse(raw).success) this.orchestrator.stop();
+        return;
+      }
+      this.messageQueue = this.messageQueue.then(async () => {
+        try {
+          const parsed = MessageSchema.parse(raw);
+          await this.message(parsed);
+        } catch (error: any) {
+          await this.panel.webview.postMessage({
+            type: "error",
+            message: error.message,
+          });
+          void vscode.window.showErrorMessage(`Flow: ${error.message}`);
+        }
+      });
+    });
+  }
+  async initialize(): Promise<void> {
+    try {
+      if (this.orchestrator.active && this.orchestrator.current) {
+        this.run = structuredClone(this.orchestrator.current);
+        this.workflow = this.run.snapshot;
+        this.events = await this.store.events(this.run.id);
+      } else await this.store.history(true);
+      await this.sendState();
+    } catch (error: any) {
+      void vscode.window.showErrorMessage(
+        `Flow: ошибка восстановления: ${error.message}`,
+      );
+    }
+  }
+  dispose(): void {
+    this.orchestrator.stop();
+    if (!this.closed) this.panel.dispose();
+  }
+  private editable(): void {
+    if (this.orchestrator.active)
+      throw new Error(
+        "Запуск активен. Для изменения процесса дождитесь завершения или нажмите Stop.",
+      );
+  }
+  private async authorizeSkills(w: Workflow): Promise<void> {
+    const permitted = new Set(
+      this.context.workspaceState.get<string[]>("flow.selectedSkills", []),
+    );
+    for (const n of w.nodes)
+      if (n.type === "skill") {
+        const absolute = path.resolve(this.root, n.skillPath);
+        try {
+          await inside(this.root, absolute);
+        } catch {
+          if (!permitted.has(absolute))
+            throw new Error(
+              `Навык «${n.label}» находится вне проекта: выберите SKILL.md заново через «Навык».`,
+            );
+        }
+      }
+  }
+  private async sendState(): Promise<void> {
+    const next = this.stateQueue
+      .catch(() => {})
+      .then(() => this.sendStateNow());
+    this.stateQueue = next;
+    return next;
+  }
+  private async sendStateNow(): Promise<void> {
+    if (this.closed) return;
+    const icons: Record<string, string> = {};
+    for (const n of this.workflow.nodes)
+      if (n.type === "agent" && n.iconPath) {
+        try {
+          const real = await inside(this.root, n.iconPath);
+          const assets = await inside(this.root, ".waterfall-flow/assets");
+          if (path.dirname(real) !== assets) continue;
+          icons[n.id] = this.panel.webview
+            .asWebviewUri(vscode.Uri.file(real))
+            .toString();
+        } catch {
+          /* Missing imported asset is reported at preflight. */
+        }
+      }
+    const history = await this.store.history();
+    const characters = (await new CharacterRepository(this.store).list()).map(
+      (c) => ({
+        ...c,
+        url: this.panel.webview
+          .asWebviewUri(vscode.Uri.file(path.resolve(this.root, c.path)))
+          .toString(),
+      }),
+    );
+    await this.panel.webview.postMessage({
+      type: "state",
+      workflow: this.workflow,
+      run: this.run,
+      events: this.events.slice(-500),
+      active: this.orchestrator.active,
+      history,
+      icons,
+      characters,
+      reduceMotion: vscode.workspace
+        .getConfiguration("flow")
+        .get("reduceMotion", false),
+    });
+  }
+  private async message(m: WebviewMessage): Promise<void> {
+    switch (m.type) {
+      case "ready":
+        await this.sendState();
+        return;
+      case "history":
+        await this.panel.webview.postMessage({
+          type: "history",
+          history: await this.store.history(),
+        });
+        return;
+      case "draft":
+        if (
+          !this.orchestrator.active &&
+          !this.run &&
+          m.workflow.id === this.workflow.id
+        ) {
+          this.workflow = m.workflow;
+          await this.context.workspaceState.update(
+            "flow.editorDraft",
+            this.workflow,
+          );
+        }
+        return;
+      case "sampleSkill": {
+        this.editable();
+        const relative = ".agents/skills/test-calculator/SKILL.md";
+        const file = await inside(this.root, relative, false);
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        try {
+          await fs.writeFile(
+            file,
+            await fs.readFile(
+              vscode.Uri.joinPath(
+                this.context.extensionUri,
+                "resources",
+                "skills",
+                "test-calculator",
+                "SKILL.md",
+              ).fsPath,
+            ),
+            { flag: "wx" },
+          );
+        } catch (e: any) {
+          if (e.code !== "EEXIST") throw e;
+        }
+        const w = WorkflowSchema.parse(m.workflow);
+        if (
+          !w.nodes.some((n) => n.type === "skill" && n.skillPath === relative)
+        )
+          w.nodes.push({
+            id: randomUUID(),
+            type: "skill",
+            label: "Тестирование калькулятора",
+            skillPath: relative,
+            position: { x: 40, y: 480 },
+          });
+        await loadSkills(this.root, w);
+        this.workflow = w;
+        break;
+      }
+      case "install":
+        this.editable();
+        await installAgents(this.context, this.root);
+        return;
+      case "new":
+        this.editable();
+        this.workflow = createWorkflow(randomUUID);
+        this.run = undefined;
+        this.events = [];
+        break;
+      case "save":
+        this.editable();
+        this.workflow = await this.store.saveWorkflow(m.workflow);
+        void vscode.window.showInformationMessage("Flow: процесс сохранён.");
+        break;
+      case "duplicate": {
+        const copy = WorkflowSchema.parse({
+          ...m.workflow,
+          id: randomUUID(),
+          name: `${m.workflow.name} — копия`,
+        });
+        await this.store.saveWorkflow(copy);
+        if (this.orchestrator.active) {
+          void vscode.window.showInformationMessage(
+            "Копия сохранена. Её можно открыть для следующего запуска после завершения текущего.",
+          );
+          return;
+        }
+        this.workflow = copy;
+        this.run = undefined;
+        this.events = [];
+        break;
+      }
+      case "open": {
+        this.editable();
+        const workflows = await this.store.workflows();
+        const choice = await vscode.window.showQuickPick(
+          workflows.map((w) => ({
+            label: w.name,
+            description: w.id,
+            workflow: w,
+          })),
+          { title: "Открыть процесс Flow" },
+        );
+        if (choice) {
+          this.workflow = choice.workflow;
+          this.run = undefined;
+          this.events = [];
+        }
+        break;
+      }
+      case "import": {
+        this.editable();
+        const files = await vscode.window.showOpenDialog({
+          canSelectMany: false,
+          filters: { "Flow JSON": ["json"] },
+        });
+        if (!files?.[0]) return;
+        const w = WorkflowSchema.parse(
+          JSON.parse(await fs.readFile(files[0].fsPath, "utf8")),
+        );
+        w.id = randomUUID();
+        for (const n of w.nodes)
+          if (n.type === "skill") n.skillPath = "__reselect__/SKILL.md";
+          else delete n.iconPath;
+        this.workflow = w;
+        this.run = undefined;
+        this.events = [];
+        void vscode.window.showInformationMessage(
+          "Flow: импортировано. Повторно выберите навыки и локальные иконки.",
+        );
+        break;
+      }
+      case "export": {
+        const uri = await vscode.window.showSaveDialog({
+          defaultUri: vscode.Uri.file(
+            path.join(this.root, `${m.workflow.id}.flow.json`),
+          ),
+          filters: { "Flow JSON": ["json"] },
+        });
+        if (uri)
+          await fs.writeFile(
+            uri.fsPath,
+            JSON.stringify(m.workflow, null, 2),
+            "utf8",
+          );
+        return;
+      }
+      case "skill": {
+        this.editable();
+        const files = await vscode.window.showOpenDialog({
+          canSelectMany: false,
+          filters: { Навык: ["md"] },
+          title: "Выберите SKILL.md",
+        });
+        if (!files?.[0]) return;
+        const selected = files[0].fsPath;
+        if (path.basename(selected) !== "SKILL.md")
+          throw new Error("Выберите файл с именем SKILL.md.");
+        const w = WorkflowSchema.parse(m.workflow);
+        const relative = path.relative(this.root, selected);
+        const skillPath = relative.startsWith("..") ? selected : relative;
+        const replace = w.nodes.find(
+          (n) => n.type === "skill" && n.skillPath === "__reselect__/SKILL.md",
+        );
+        if (replace?.type === "skill") {
+          replace.skillPath = skillPath;
+          replace.label = path.basename(path.dirname(selected));
+        } else
+          w.nodes.push({
+            id: randomUUID(),
+            type: "skill",
+            label: path.basename(path.dirname(selected)),
+            skillPath,
+            position: { x: 100, y: 450 },
+          });
+        await loadSkills(this.root, w);
+        const allowed = this.context.workspaceState.get<string[]>(
+          "flow.selectedSkills",
+          [],
+        );
+        await this.context.workspaceState.update("flow.selectedSkills", [
+          ...new Set([...allowed, selected]),
+        ]);
+        this.workflow = w;
+        break;
+      }
+      case "icon": {
+        this.editable();
+        const files = await vscode.window.showOpenDialog({
+          canSelectMany: false,
+          filters: { Иконки: ["png", "webp"] },
+        });
+        if (!files?.[0]) return;
+        const character = await new CharacterRepository(this.store).import(
+          files[0].fsPath,
+        );
+        const w = WorkflowSchema.parse(m.workflow);
+        const n = w.nodes.find((n) => n.id === m.nodeId);
+        if (n?.type === "agent") n.iconPath = character.path;
+        this.workflow = w;
+        break;
+      }
+      case "preview": {
+        const w = WorkflowSchema.parse(m.workflow);
+        await this.authorizeSkills(w);
+        await loadSkills(this.root, w, m.nodeId);
+        const node = w.nodes.find(
+          (n): n is AgentNode => n.id === m.nodeId && n.type === "agent",
+        );
+        if (!node) throw new Error("Выберите агента.");
+        const stage = methodologies[w.methodologyId]?.stages.find(
+          (s) => s.id === node.stageId,
+        );
+        if (!stage) throw new Error("Неизвестный этап.");
+        const prompt = compilePrompt(
+          w,
+          node,
+          stage,
+          { id: "PREVIEW" },
+          { id: "PREVIEW" },
+          ".waterfall-flow/runs/PREVIEW/artifacts",
+          [],
+          await loadRole(this.root, node.role),
+        );
+        const doc = await vscode.workspace.openTextDocument({
+          content: prompt,
+          language: "plaintext",
+        });
+        await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
+        const choice = await vscode.window.showInformationMessage(
+          "Предпросмотр: ID и входы будут заполнены при запуске.",
+          "Копировать",
+        );
+        if (choice) await vscode.env.clipboard.writeText(prompt);
+        return;
+      }
+      case "play": {
+        this.editable();
+        const errors = validateWorkflow(m.workflow);
+        if (errors.length) throw new Error(errors.join("\n"));
+        this.workflow = WorkflowSchema.parse(m.workflow);
+        await this.preflight(this.workflow);
+        await this.store.saveWorkflow(this.workflow);
+        this.events = [];
+        void this.orchestrator.start(this.workflow).then(
+          async (run) => {
+            this.run = run;
+            await this.sendState();
+          },
+          (e) =>
+            this.panel.webview.postMessage({
+              type: "error",
+              message: e.message,
+            }),
+        );
+        return;
+      }
+      case "retry": {
+        this.editable();
+        const previous = (await this.store.history()).find(
+          (r) => r.id === m.runId,
+        );
+        if (!previous) throw new Error("Запуск не найден.");
+        const choice = await vscode.window.showWarningMessage(
+          "Повтор создаст ревизию; последующие результаты станут неактуальными. Уже внесённые изменения и внедрение не откатываются.",
+          { modal: true },
+          "Создать ревизию",
+        );
+        if (!choice) return;
+        this.workflow = previous.snapshot;
+        await this.preflight(this.workflow);
+        this.events = [];
+        void this.orchestrator
+          .start(previous.snapshot, previous, m.stageId)
+          .then(
+            async (run) => {
+              this.run = run;
+              await this.sendState();
+            },
+            (e) =>
+              this.panel.webview.postMessage({
+                type: "error",
+                message: e.message,
+              }),
+          );
+        return;
+      }
+      case "selectRun": {
+        this.editable();
+        this.run = (await this.store.history()).find((r) => r.id === m.runId);
+        if (this.run) {
+          this.workflow = this.run.snapshot;
+          this.events = await this.store.events(this.run.id);
+        }
+        break;
+      }
+      case "artifact": {
+        const file = await inside(this.root, m.path);
+        await vscode.commands.executeCommand(
+          "vscode.open",
+          vscode.Uri.file(file),
+        );
+        return;
+      }
+      default:
+        throw new Error("Неизвестная команда.");
+    }
+    await this.context.workspaceState.update("flow.editorDraft", this.workflow);
+    await this.sendState();
+  }
+  private async preflight(w: Workflow): Promise<void> {
+    await this.authorizeSkills(w);
+    await loadSkills(this.root, w);
+    for (const n of w.nodes)
+      if (n.type === "agent") await loadRole(this.root, n.role);
+    const executable = vscode.workspace
+      .getConfiguration("flow")
+      .get("codexPath", "codex");
+    await runFile(executable, ["--version"], {
+      cwd: this.root,
+      windowsHide: true,
+      timeout: 15000,
+    });
+  }
+}

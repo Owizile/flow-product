@@ -1,0 +1,9 @@
+{
+  "status": "passed",
+  "checks": [
+    "extension activated",
+    "commands registered",
+    "six roles installed without RU duplicates",
+    "editor command opened Webview without activation error"
+  ]
+}

@@ -1,0 +1,150 @@
+TAP version 13
+# Subtest: characters: uploaded avatar persists across selection changes, workflow save and repository recreation
+ok 1 - characters: uploaded avatar persists across selection changes, workflow save and repository recreation
+  ---
+  duration_ms: 58.3231
+  ...
+# Subtest: characters: legacy imports are discoverable and invalid content is rejected
+ok 2 - characters: legacy imports are discoverable and invalid content is rejected
+  ---
+  duration_ms: 23.7442
+  ...
+# Subtest: T01: correct graph; reject missing, cycle, role mismatch and reversed skill
+ok 3 - T01: correct graph; reject missing, cycle, role mismatch and reversed skill
+  ---
+  duration_ms: 2.4431
+  ...
+# Subtest: T01: unknown versions and malformed messages rejected
+ok 4 - T01: unknown versions and malformed messages rejected
+  ---
+  duration_ms: 1.2064
+  ...
+# Subtest: A-01/02/03: six valid TOMLs; translations outside agent discovery
+ok 5 - A-01/02/03: six valid TOMLs; translations outside agent discovery
+  ---
+  duration_ms: 12.2816
+  ...
+# Subtest: T02: persistence roundtrip, damaged/unknown schema does not get overwritten
+ok 6 - T02: persistence roundtrip, damaged/unknown schema does not get overwritten
+  ---
+  duration_ms: 24.7532
+  ...
+# Subtest: T04: six sequential accepted stages, valid artifacts, immutable snapshot
+ok 7 - T04: six sequential accepted stages, valid artifacts, immutable snapshot
+  ---
+  duration_ms: 173.5525
+  ...
+# Subtest: T05: failed gate stops before next agent (checks and missing file)
+ok 8 - T05: failed gate stops before next agent (checks and missing file)
+  ---
+  duration_ms: 196.5591
+  ...
+# Subtest: T05: explicit blocked outcome persisted and does not advance
+ok 9 - T05: explicit blocked outcome persisted and does not advance
+  ---
+  duration_ms: 49.638
+  ...
+# Subtest: T04/T06: mutex and Stop while executing; no next stage
+ok 10 - T04/T06: mutex and Stop while executing; no next stage
+  ---
+  duration_ms: 42.6056
+  ...
+# Subtest: T06: transport failure means interrupted, not cancelled
+ok 11 - T06: transport failure means interrupted, not cancelled
+  ---
+  duration_ms: 42.0378
+  ...
+# Subtest: T07: explicit revision reuses only verified predecessors; repeated revision works
+ok 12 - T07: explicit revision reuses only verified predecessors; repeated revision works
+  ---
+  duration_ms: 358.0687
+  ...
+# Subtest: T07: changed snapshot and missing predecessor prevent revision
+ok 13 - T07: changed snapshot and missing predecessor prevent revision
+  ---
+  duration_ms: 242.7504
+  ...
+# Subtest: T08: duplicates and previous attempts ignored; waiting excluded from observed time
+ok 14 - T08: duplicates and previous attempts ignored; waiting excluded from observed time
+  ---
+  duration_ms: 206.3059
+  ...
+# Subtest: T09: restart recovers unfinished attempts as interrupted
+ok 15 - T09: restart recovers unfinished attempts as interrupted
+  ---
+  duration_ms: 160.1029
+  ...
+# Subtest: T03: traversal and symbolic-link escape blocked
+ok 16 - T03: traversal and symbolic-link escape blocked
+  ---
+  duration_ms: 20.5719
+  ...
+# Subtest: B-R09: skill metadata checked; missing and malformed skills fail
+ok 17 - B-R09: skill metadata checked; missing and malformed skills fail
+  ---
+  duration_ms: 14.7319
+  ...
+# Subtest: T02: save refuses to overwrite an unknown existing schema version
+ok 18 - T02: save refuses to overwrite an unknown existing schema version
+  ---
+  duration_ms: 18.5149
+  ...
+# Subtest: T05: useful blocked result is preserved when delegation is unavailable
+ok 19 - T05: useful blocked result is preserved when delegation is unavailable
+  ---
+  duration_ms: 51.0711
+  ...
+# Subtest: T06: Stop during manual stage approval cancels without advancing
+ok 20 - T06: Stop during manual stage approval cancels without advancing
+  ---
+  duration_ms: 64.4078
+  ...
+# Subtest: T05: preparation failure marks the node failed instead of leaving queued
+ok 21 - T05: preparation failure marks the node failed instead of leaving queued
+  ---
+  duration_ms: 42.6415
+  ...
+# Subtest: editor host: history is metadata only; draft, characters and optional calculator skill survive reopening
+ok 22 - editor host: history is metadata only; draft, characters and optional calculator skill survive reopening
+  ---
+  duration_ms: 173.0142
+  ...
+# Subtest: T10 adapter: persisted parent, native events, structured output, skill transport
+ok 23 - T10 adapter: persisted parent, native events, structured output, skill transport
+  ---
+  duration_ms: 8.2626
+  ...
+# Subtest: T10 adapter: root completion without child completion cannot pass
+ok 24 - T10 adapter: root completion without child completion cannot pass
+  ---
+  duration_ms: 7.2135
+  ...
+# Subtest: T10 adapter: more than one child rejected
+ok 25 - T10 adapter: more than one child rejected
+  ---
+  duration_ms: 2.0199
+  ...
+# Subtest: T06 adapter: cancellation during startup is honored
+ok 26 - T06 adapter: cancellation during startup is honored
+  ---
+  duration_ms: 0.4677
+  ...
+# Subtest: T06 adapter: disconnect is interrupted and not fake completion
+ok 27 - T06 adapter: disconnect is interrupted and not fake completion
+  ---
+  duration_ms: 2.5798
+  ...
+# Subtest: T10 adapter: request forwarding emits waiting and resumed states
+ok 28 - T10 adapter: request forwarding emits waiting and resumed states
+  ---
+  duration_ms: 1.2197
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1919.1739

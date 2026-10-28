@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "id": "example-waterfall",
+  "name": "Локальный CLI — учебный Waterfall",
+  "methodologyId": "waterfall",
+  "task": "Создать локальную Node.js CLI утилиту списка задач с JSON-хранением, тестами node:test и локальной установкой. Без внешних сервисов.",
+  "manualApproval": false,
+  "nodes": [
+    {
+      "id": "requirements",
+      "type": "agent",
+      "stageId": "requirements",
+      "role": "wf_requirements",
+      "label": "Требования",
+      "task": "Зафиксируй требования, границы, допущения и проверяемые критерии приёмки.",
+      "sprite": "bot",
+      "position": {
+        "x": 40,
+        "y": 50
+      }
+    },
+    {
+      "id": "architecture",
+      "type": "agent",
+      "stageId": "architecture",
+      "role": "wf_architecture",
+      "label": "Архитектура",
+      "task": "Спроектируй компоненты, данные, контракты и план реализации и проверки.",
+      "sprite": "bot",
+      "position": {
+        "x": 390,
+        "y": 230
+      }
+    },
+    {
+      "id": "implementation",
+      "type": "agent",
+      "stageId": "implementation",
+      "role": "wf_implementation",
+      "label": "Программирование",
+      "task": "Реализуй исходный код по принятым требованиям и архитектуре. Выполни сборку.",
+      "sprite": "bot",
+      "position": {
+        "x": 740,
+        "y": 410
+      }
+    },
+    {
+      "id": "quality",
+      "type": "agent",
+      "stageId": "quality",
+      "role": "wf_quality",
+      "label": "Контроль качества",
+      "task": "Проверь критерии приёмки, создай и запусти содержательные тесты, составь отчёты.",
+      "sprite": "bot",
+      "position": {
+        "x": 1090,
+        "y": 590
+      }
+    },
+    {
+      "id": "deployment",
+      "type": "agent",
+      "stageId": "deployment",
+      "role": "wf_deployment",
+      "label": "Внедрение",
+      "task": "Подготовь поставку, выполни локальное внедрение и smoke-проверку; запиши реальные результаты.",
+      "sprite": "bot",
+      "position": {
+        "x": 1440,
+        "y": 770
+      }
+    },
+    {
+      "id": "maintenance",
+      "type": "agent",
+      "stageId": "maintenance",
+      "role": "wf_maintenance",
+      "label": "Сопровождение",
+      "task": "Подготовь конечный комплект сопровождения: диагностику, обновление, восстановление и известные проблемы.",
+      "sprite": "bot",
+      "position": {
+        "x": 1790,
+        "y": 950
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "next-0",
+      "source": "requirements",
+      "target": "architecture",
+      "type": "next"
+    },
+    {
+      "id": "next-1",
+      "source": "architecture",
+      "target": "implementation",
+      "type": "next"
+    },
+    {
+      "id": "next-2",
+      "source": "implementation",
+      "target": "quality",
+      "type": "next"
+    },
+    {
+      "id": "next-3",
+      "source": "quality",
+      "target": "deployment",
+      "type": "next"
+    },
+    {
+      "id": "next-4",
+      "source": "deployment",
+      "target": "maintenance",
+      "type": "next"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+import { z } from "zod";
+import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
+const plain = <T extends string>(type: T) =>
+  z.object({ type: z.literal(type) }).strict();
+const withWorkflow = <T extends string>(type: T) =>
+  z.object({ type: z.literal(type), workflow: WorkflowSchema }).strict();
+export const MessageSchema = z.discriminatedUnion("type", [
+  plain("ready"),
+  plain("new"),
+  plain("open"),
+  plain("import"),
+  plain("stop"),
+  plain("install"),
+  plain("history"),
+  withWorkflow("draft"),
+  withWorkflow("sampleSkill"),
+  withWorkflow("save"),
+  withWorkflow("duplicate"),
+  withWorkflow("export"),
+  withWorkflow("play"),
+  withWorkflow("skill"),
+  z
+    .object({
+      type: z.literal("icon"),
+      workflow: WorkflowSchema,
+      nodeId: z.string(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("preview"),
+      workflow: WorkflowSchema,
+      nodeId: z.string(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("retry"),
+      runId: z.string(),
+      stageId: z.string(),
+    })
+    .strict(),
+  z.object({ type: z.literal("selectRun"), runId: z.string() }).strict(),
+  z.object({ type: z.literal("artifact"), path: z.string().min(1) }).strict(),
+]);
+export type WebviewMessage = z.infer<typeof MessageSchema>;
+export const HostStateSchema = z
+  .object({
+    type: z.literal("state"),
+    workflow: WorkflowSchema,
+    run: RunSchema.optional(),
+    events: z.array(FlowEventSchema),
+    active: z.boolean(),
+    history: z.array(RunSchema),
+    icons: z.record(z.string()),
+    characters: z
+      .array(
+        z
+          .object({ path: z.string(), name: z.string(), url: z.string() })
+          .strict(),
+      )
+      .default([]),
+    reduceMotion: z.boolean(),
+  })
+  .strict();
+export const HostMessageSchema = z.discriminatedUnion("type", [
+  HostStateSchema,
+  z
+    .object({ type: z.literal("history"), history: z.array(RunSchema) })
+    .strict(),
+  z.object({ type: z.literal("error"), message: z.string() }).strict(),
+]);

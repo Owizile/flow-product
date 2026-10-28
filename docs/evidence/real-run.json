@@ -1,0 +1,640 @@
+{
+  "schemaVersion": 1,
+  "id": "5f458f0e-38b0-44d6-8931-3c80b11ae6bd",
+  "workflowId": "c504bd27-c3a1-467b-a9c8-a0cfb1a62264",
+  "snapshot": {
+    "schemaVersion": 1,
+    "id": "c504bd27-c3a1-467b-a9c8-a0cfb1a62264",
+    "name": "Реальная проверка Flow",
+    "methodologyId": "waterfall",
+    "task": "Create a tiny Node.js command line program named flow-hello-local. It must print Hello Flow, use only Node built-ins, and include package.json with npm test using node:test. For local deployment install its package into ./local-install inside this workspace with npm install --prefix ./local-install . --offline --no-audit --no-fund and execute its installed bin. No network, external publishing or modifying anything outside this workspace. Keep scope minimal. Requirements and architecture are separate accepted stages. Store mandatory reports in the supplied attempt directory.",
+    "manualApproval": false,
+    "nodes": [
+      {
+        "id": "requirements",
+        "label": "Требования",
+        "position": {
+          "x": 30,
+          "y": 80
+        },
+        "type": "agent",
+        "stageId": "requirements",
+        "role": "wf_requirements",
+        "task": "Зафиксируй требования, границы, допущения и проверяемые критерии приёмки.",
+        "sprite": "bot"
+      },
+      {
+        "id": "architecture",
+        "label": "Архитектура",
+        "position": {
+          "x": 380,
+          "y": 80
+        },
+        "type": "agent",
+        "stageId": "architecture",
+        "role": "wf_architecture",
+        "task": "Спроектируй компоненты, данные, контракты и план реализации и проверки.",
+        "sprite": "bot"
+      },
+      {
+        "id": "implementation",
+        "label": "Программирование",
+        "position": {
+          "x": 730,
+          "y": 80
+        },
+        "type": "agent",
+        "stageId": "implementation",
+        "role": "wf_implementation",
+        "task": "Реализуй исходный код по принятым требованиям и архитектуре. Выполни сборку.",
+        "sprite": "bot"
+      },
+      {
+        "id": "quality",
+        "label": "Контроль качества",
+        "position": {
+          "x": 730,
+          "y": 420
+        },
+        "type": "agent",
+        "stageId": "quality",
+        "role": "wf_quality",
+        "task": "Проверь критерии приёмки, создай и запусти содержательные тесты, составь отчёты.",
+        "sprite": "bot"
+      },
+      {
+        "id": "deployment",
+        "label": "Внедрение",
+        "position": {
+          "x": 380,
+          "y": 420
+        },
+        "type": "agent",
+        "stageId": "deployment",
+        "role": "wf_deployment",
+        "task": "Подготовь поставку, выполни локальное внедрение и smoke-проверку; запиши реальные результаты.",
+        "sprite": "bot"
+      },
+      {
+        "id": "maintenance",
+        "label": "Сопровождение",
+        "position": {
+          "x": 30,
+          "y": 420
+        },
+        "type": "agent",
+        "stageId": "maintenance",
+        "role": "wf_maintenance",
+        "task": "Подготовь конечный комплект сопровождения: диагностику, обновление, восстановление и известные проблемы.",
+        "sprite": "bot"
+      }
+    ],
+    "edges": [
+      {
+        "id": "next-0",
+        "source": "requirements",
+        "target": "architecture",
+        "type": "next"
+      },
+      {
+        "id": "next-1",
+        "source": "architecture",
+        "target": "implementation",
+        "type": "next"
+      },
+      {
+        "id": "next-2",
+        "source": "implementation",
+        "target": "quality",
+        "type": "next"
+      },
+      {
+        "id": "next-3",
+        "source": "quality",
+        "target": "deployment",
+        "type": "next"
+      },
+      {
+        "id": "next-4",
+        "source": "deployment",
+        "target": "maintenance",
+        "type": "next"
+      }
+    ]
+  },
+  "createdAt": 1793128995501,
+  "status": "completed",
+  "attempts": [
+    {
+      "id": "b9839cb4-ccb7-4637-8721-1cd65e4be113",
+      "nodeId": "requirements",
+      "stageId": "requirements",
+      "status": "completed",
+      "startedAt": 1793127765331,
+      "endedAt": 1793127888181,
+      "observedMs": 109943,
+      "unknownTime": true,
+      "result": {
+        "schemaVersion": 1,
+        "runId": "82be6e08-e151-4b71-988f-a44de23121ba",
+        "nodeId": "requirements",
+        "attemptId": "b9839cb4-ccb7-4637-8721-1cd65e4be113",
+        "stageId": "requirements",
+        "outcome": "completed",
+        "summary": "Подготовлены и проверены три отчёта этапа требований: 10 нумерованных требований, границы и исключения, 8 допущений и измеримые критерии приёмки. Реализация, тестирование продукта и развёртывание не выполнялись.",
+        "artifacts": [
+          {
+            "path": ".waterfall-flow/runs/82be6e08-e151-4b71-988f-a44de23121ba/stages/requirements/b9839cb4-ccb7-4637-8721-1cd65e4be113/artifacts/requirements.md",
+            "description": "Проверенные входы, требования R-01–R-10, объём и исключения."
+          },
+          {
+            "path": ".waterfall-flow/runs/82be6e08-e151-4b71-988f-a44de23121ba/stages/requirements/b9839cb4-ccb7-4637-8721-1cd65e4be113/artifacts/acceptance-criteria.md",
+            "description": "Проверки текущего этапа S-01–S-04 и критерии будущей приёмки AC-01–AC-10."
+          },
+          {
+            "path": ".waterfall-flow/runs/82be6e08-e151-4b71-988f-a44de23121ba/stages/requirements/b9839cb4-ccb7-4637-8721-1cd65e4be113/artifacts/assumptions.md",
+            "description": "Допущения A-01–A-08, неопределённости и входы для следующей роли."
+          }
+        ],
+        "checks": [
+          {
+            "requirementId": "",
+            "name": "S-01 — Проверка входных данных",
+            "result": "passed",
+            "evidence": "Входной контекст проверен: описание проекта, задача узла, идентификаторы и каталог попытки заданы; навыки и предшественники отсутствуют и не обязательны. Проверочный PowerShell-скрипт подтвердил фиксацию входов: S-01 PASS; код завершения 0."
+          },
+          {
+            "requirementId": "R-10",
+            "name": "S-02 — Наличие и непустота обязательных отчётов",
+            "result": "passed",
+            "evidence": "Get-Item подтвердил размеры: requirements.md — 5637 байт, acceptance-criteria.md — 5931 байт, assumptions.md — 4350 байт. Все файлы находятся в каталоге текущей попытки; S-02 PASS."
+          },
+          {
+            "requirementId": "",
+            "name": "S-03 — Полнота и трассируемость требований",
+            "result": "passed",
+            "evidence": "Проверочный PowerShell-скрипт обнаружил 10 уникальных определений R-01–R-10, проверил все 10 соответствий AC-01–AC-10 требованиям, разделы входов и границ, а также 8 допущений. Результат S-03 PASS; код завершения 0."
+          },
+          {
+            "requirementId": "R-09",
+            "name": "S-04 — Соблюдение границ этапа",
+            "result": "passed",
+            "evidence": "Проверены отдельные определения S-01–S-04 и явные указания, что продуктовые проверки не выполнялись. Созданы только три обязательных отчёта; исходники, npm test, установка и запуск bin не выполнялись. Результат S-04 PASS."
+          }
+        ],
+        "blockers": [],
+        "handoff": "Для отдельного этапа архитектуры использовать исходное описание проекта и три отчёта текущей попытки. Сохранить минимальный объём, встроенные средства Node.js, node:test, точную команду локальной установки и запрет сети и записей вне workspace. Продуктовые критерии AC-01–AC-10 определены для последующих этапов и здесь не выполнялись. Архитектурный этап не запускался."
+      },
+      "inheritedFrom": "82be6e08-e151-4b71-988f-a44de23121ba"
+    },
+    {
+      "id": "bdc0cc5c-f30f-4e80-9460-ab62db0b20fb",
+      "nodeId": "architecture",
+      "stageId": "architecture",
+      "status": "completed",
+      "startedAt": 1793128588805,
+      "endedAt": 1793128783698,
+      "observedMs": 170494,
+      "unknownTime": true,
+      "result": {
+        "schemaVersion": 1,
+        "runId": "6b249c38-4fbd-40a0-a773-5361ebff45c3",
+        "nodeId": "architecture",
+        "attemptId": "bdc0cc5c-f30f-4e80-9460-ab62db0b20fb",
+        "stageId": "architecture",
+        "outcome": "completed",
+        "summary": "Подготовлены и проверены четыре архитектурных отчёта: компоненты CLI и тестов, контракты данных и манифеста, границы локальной установки, планы реализации и проверки. Реализация, продуктовые тесты и развёртывание не выполнялись.",
+        "artifacts": [
+          {
+            "path": ".waterfall-flow/runs/6b249c38-4fbd-40a0-a773-5361ebff45c3/stages/architecture/bdc0cc5c-f30f-4e80-9460-ab62db0b20fb/artifacts/architecture.md",
+            "description": "Компоненты, интерфейсы, интеграции, границы развёртывания и трассируемость требований."
+          },
+          {
+            "path": ".waterfall-flow/runs/6b249c38-4fbd-40a0-a773-5361ebff45c3/stages/architecture/bdc0cc5c-f30f-4e80-9460-ab62db0b20fb/artifacts/data-model.md",
+            "description": "Контракты вывода, манифеста, установочных и вспомогательных файлов."
+          },
+          {
+            "path": ".waterfall-flow/runs/6b249c38-4fbd-40a0-a773-5361ebff45c3/stages/architecture/bdc0cc5c-f30f-4e80-9460-ab62db0b20fb/artifacts/implementation-plan.md",
+            "description": "Последовательный план минимальной реализации и передачи на проверку и локальное развёртывание."
+          },
+          {
+            "path": ".waterfall-flow/runs/6b249c38-4fbd-40a0-a773-5361ebff45c3/stages/architecture/bdc0cc5c-f30f-4e80-9460-ab62db0b20fb/artifacts/test-plan.md",
+            "description": "Проверки архитектурного этапа и план будущих проверок AC-01–AC-10."
+          }
+        ],
+        "checks": [
+          {
+            "requirementId": "",
+            "name": "D-01 — Проверка принятых входов",
+            "result": "passed",
+            "evidence": "Прочитаны три принятых отчёта requirements в UTF-8. Проверочный PowerShell-скрипт подтвердил наличие и непустоту каждого: D-01 PASS; код завершения 0. Описание проекта, идентификаторы, задача узла и каталог попытки заданы; выбранных навыков нет."
+          },
+          {
+            "requirementId": "R-10",
+            "name": "D-02 — Наличие и полнота обязательных отчётов",
+            "result": "passed",
+            "evidence": "Проверены ровно четыре непустых файла и обязательные разделы проектирования и планов: architecture.md — 6798 байт, data-model.md — 3322 байта, implementation-plan.md — 4194 байта, test-plan.md — 5896 байт. Результат D-02 PASS; код завершения 0."
+          },
+          {
+            "requirementId": "",
+            "name": "D-03 — Трассируемость и сохранение контрактов",
+            "result": "passed",
+            "evidence": "PowerShell проверил все десять соответствий AC-01/R-01–AC-10/R-10, наличие точной команды npm install --prefix ./local-install . --offline --no-audit --no-fund в трёх отчётах и явный статус not_run будущих продуктовых проверок. Результат D-03 PASS; код завершения 0."
+          },
+          {
+            "requirementId": "R-09",
+            "name": "D-04 — Сохранность входов и границы этапа",
+            "result": "passed",
+            "evidence": "SHA256 всех трёх принятых отчётов совпали с исходными значениями. Проверено отсутствие package.json, bin, test, local-install, .npm-cache и .tmp после этапа. Изменены только четыре архитектурных отчёта; npm test, установка и запуск продукта не выполнялись. Live metadata Flow не сравнивались. Результат D-04 PASS; код завершения 0."
+          },
+          {
+            "requirementId": "R-03",
+            "name": "ENV — Проверка локальной основы архитектуры",
+            "result": "passed",
+            "evidence": "node --version вернул v22.14.0. Выполненная проверка node:module.isBuiltin('node:test') через node:assert/strict прошла: ENV PASS. Get-Command обнаружил npm по пути C:\\Program Files\\nodejs\\npm.ps1. Итоговый проверочный скрипт завершился с кодом 0; продуктовые тесты и npm-команды не запускались."
+          }
+        ],
+        "blockers": [],
+        "handoff": "Следующей роли передаются исходное описание, три принятых отчёта требований и четыре архитектурных отчёта этой попытки. План предусматривает package.json, bin/hello.cjs и test/hello.test.cjs, только встроенные API Node.js, точный контракт вывода и npm test через node:test. До npm необходимо ограничить cache/log/temp пределами workspace. Отдельный этап развёртывания должен выполнить точную offline-команду и установленный bin; эти продуктовые проверки пока not_run. Следующие этапы не запускались."
+      },
+      "inheritedFrom": "6b249c38-4fbd-40a0-a773-5361ebff45c3"
+    },
+    {
+      "id": "2fb2afa1-e6d8-4cde-8c6b-2152d12e7ece",
+      "nodeId": "implementation",
+      "stageId": "implementation",
+      "status": "completed",
+      "startedAt": 1793128995552,
+      "observedMs": 98888,
+      "unknownTime": true,
+      "result": {
+        "schemaVersion": 1,
+        "runId": "5f458f0e-38b0-44d6-8931-3c80b11ae6bd",
+        "nodeId": "implementation",
+        "attemptId": "2fb2afa1-e6d8-4cde-8c6b-2152d12e7ece",
+        "stageId": "implementation",
+        "outcome": "completed",
+        "summary": "Существующие три продуктовых файла соответствуют принятой архитектуре и сохранены без изменений. Проверки синтаксиса и npm test прошли. Создан обязательный отчёт реализации; независимая QA и развёртывание не выполнялись.",
+        "artifacts": [
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/implementation/2fb2afa1-e6d8-4cde-8c6b-2152d12e7ece/artifacts/implementation-report.md",
+            "description": "Входы, состояние исходников, фактические команды и результаты проверок, сохранность файлов и передача следующей роли."
+          }
+        ],
+        "checks": [
+          {
+            "requirementId": "",
+            "name": "Проверка принятых входов",
+            "result": "passed",
+            "evidence": "Прочитаны семь непустых принятых отчётов требований и архитектуры. Проверочный PowerShell-код подтвердил INPUTS PASS; exit 0. Выбранных навыков нет."
+          },
+          {
+            "requirementId": "R-01",
+            "name": "Соответствие исходников архитектуре",
+            "result": "passed",
+            "evidence": "Просмотрены package.json, bin/hello.cjs и test/hello.test.cjs. Подтверждены имя flow-hello-local, bin, шебанг, минимальный состав, встроенные импорты и отсутствие зависимостей. Тест манифеста прошёл."
+          },
+          {
+            "requirementId": "R-03",
+            "name": "Статические проверки и готовность к выполнению",
+            "result": "passed",
+            "evidence": "Node v22.14.0: node --check bin/hello.cjs и node --check test/hello.test.cjs завершились с кодом 0. Принятая архитектура не предусматривает компиляцию или build-script; CommonJS исполняется непосредственно."
+          },
+          {
+            "requirementId": "R-04",
+            "name": "npm test и проверка поведения CLI",
+            "result": "passed",
+            "evidence": "npm.cmd test из корня workspace, npm 10.9.2, exit 0: node --test test/hello.test.cjs; tests 2, pass 2, fail 0, cancelled 0, skipped 0. Проверены stdout ровно Hello Flow\\n, пустой stderr, status 0, отсутствие ошибки запуска и сигнала, контракт манифеста."
+          },
+          {
+            "requirementId": "R-07",
+            "name": "Локальные пути и offline-настройки",
+            "result": "passed",
+            "evidence": "До npm проверены абсолютные пути cache=.npm-cache, logs=.npm-cache/_logs и TEMP/TMP/TMPDIR=.tmp внутри workspace; offline=true, update_notifier=false. npm config get script-shell и node-options вернули null с кодом 0. Сетевые, глобальные и публикационные команды не запускались."
+          },
+          {
+            "requirementId": "R-10",
+            "name": "Сохранность принятых отчётов и исходников",
+            "result": "passed",
+            "evidence": "SHA256 до и после проверок совпали для семи принятых отчётов и трёх существовавших продуктовых файлов. Исходники не перезаписывались; live metadata Flow исключены. Проверка PRESERVATION PASS, exit 0."
+          },
+          {
+            "requirementId": "R-09",
+            "name": "Соблюдение границ реализации",
+            "result": "passed",
+            "evidence": "Выполнены только просмотр исходников, проверки реализации и запись отчёта. Каталог local-install отсутствует; установка и запуск установленного bin не выполнялись. Последующие этапы не запускались."
+          },
+          {
+            "requirementId": "R-10",
+            "name": "Наличие обязательного отчёта",
+            "result": "passed",
+            "evidence": "Get-Item подтвердил implementation-report.md в каталоге текущей попытки: 4117 байт; REPORT PASS, exit 0."
+          }
+        ],
+        "blockers": [],
+        "handoff": "Следующей роли передаются семь принятых отчётов, package.json, bin/hello.cjs, test/hello.test.cjs и implementation-report.md. Исходники сохранены и проверены; независимая QA не проводилась. Проверки локального развёртывания AC-05/R-05 и AC-06/R-06 имеют статус not_run для этого этапа. Отдельный этап развёртывания должен настроить workspace-local cache/log/temp, выполнить npm install --prefix ./local-install . --offline --no-audit --no-fund и проверить установленный ./local-install/node_modules/.bin/flow-hello-local.cmd. Следующая роль не запускалась."
+      },
+      "endedAt": 1793129126606
+    },
+    {
+      "id": "20f72395-f6d6-4744-8ec4-b80cb4ff7d0d",
+      "nodeId": "quality",
+      "stageId": "quality",
+      "status": "completed",
+      "startedAt": 1793129126606,
+      "observedMs": 153169,
+      "unknownTime": true,
+      "result": {
+        "schemaVersion": 1,
+        "runId": "5f458f0e-38b0-44d6-8931-3c80b11ae6bd",
+        "nodeId": "quality",
+        "attemptId": "20f72395-f6d6-4744-8ec4-b80cb4ff7d0d",
+        "stageId": "quality",
+        "outcome": "completed",
+        "summary": "Выполнена независимая QA: добавлены два содержательных теста, npm test прошёл 2/2, объединённый набор node:test прошёл 4/4. Созданы три обязательных отчёта. Дефектов и блокеров не обнаружено; исходники и принятые отчёты сохранены. Развёртывание не выполнялось.",
+        "artifacts": [
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/quality/20f72395-f6d6-4744-8ec4-b80cb4ff7d0d/artifacts/test-report.md",
+            "description": "Входы, созданные тесты, фактические команды и результаты, восстановленная ошибка вызова и границы QA."
+          },
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/quality/20f72395-f6d6-4744-8ec4-b80cb4ff7d0d/artifacts/defects.md",
+            "description": "Отсутствие обнаруженных дефектов, восстановленная ошибка инструмента и оставшиеся проверки развёртывания."
+          },
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/quality/20f72395-f6d6-4744-8ec4-b80cb4ff7d0d/artifacts/traceability.md",
+            "description": "Трассируемость R-01–R-10 и AC-01–AC-10; установка и установленный bin явно отмечены not_run для QA."
+          },
+          {
+            "path": "test/quality.test.cjs",
+            "description": "Два дополнительных теста node:test: точные байты вывода из другого каталога с закрытым stdin, шебанг и встроенные импорты."
+          }
+        ],
+        "checks": [
+          {
+            "requirementId": "",
+            "name": "Проверка принятых входов",
+            "result": "passed",
+            "evidence": "Прочитаны восемь непустых принятых отчётов требований, архитектуры и реализации, а также три продуктовых файла. INPUTS PASS, exit 0. Выбранных навыков нет."
+          },
+          {
+            "requirementId": "R-01",
+            "name": "Манифест и точка входа",
+            "result": "passed",
+            "evidence": "Тест манифеста подтвердил имя flow-hello-local и bin → bin/hello.cjs. Новый QA-тест подтвердил первую строку #!/usr/bin/env node. Оба теста прошли."
+          },
+          {
+            "requirementId": "R-02",
+            "name": "Поведение CLI и независимая проверка вывода",
+            "result": "passed",
+            "evidence": "Исходный поведенческий тест и новый QA-тест прошли. Новый тест запускает абсолютный путь CLI из каталога test с закрытым stdin и timeout 5000 мс; проверяет stdout побайтно Hello Flow\\n, пустой stderr, status 0, signal null, отсутствие ошибки запуска."
+          },
+          {
+            "requirementId": "R-03",
+            "name": "Встроенные средства и синтаксис",
+            "result": "passed",
+            "evidence": "Просмотрены манифест, CLI и тесты: сторонних зависимостей, загрузок, lifecycle hooks и дополнительных инструментов нет. Проверка isBuiltin для literal require прошла. node --check для bin/hello.cjs, test/hello.test.cjs и test/quality.test.cjs: exit 0."
+          },
+          {
+            "requirementId": "R-04",
+            "name": "npm test и объединённый набор QA",
+            "result": "passed",
+            "evidence": "Node v22.14.0, npm 10.9.2. npm.cmd test: exit 0, node --test test/hello.test.cjs, tests 2, pass 2, fail 0, skipped 0. node --test test/hello.test.cjs test/quality.test.cjs: exit 0, tests 4, pass 4, fail 0, cancelled 0, skipped 0, todo 0."
+          },
+          {
+            "requirementId": "R-07",
+            "name": "Границы выполненных операций QA",
+            "result": "passed",
+            "evidence": "До npm проверены абсолютные workspace-local cache=.npm-cache, logs=.npm-cache/_logs и TEMP/TMP/TMPDIR=.tmp; offline=true, update_notifier=false. npm config get script-shell и node-options вернули null, exit 0. Сеть, публикация, глобальная установка и постоянные изменения конфигурации не выполнялись."
+          },
+          {
+            "requirementId": "R-08",
+            "name": "Минимальный объём продукта",
+            "result": "passed",
+            "evidence": "Просмотрены корень workspace, манифест, CLI и тесты: одна команда приветствия, необходимые метаданные и проверки; дополнительных продуктовых функций, зависимостей и сервисов нет. Добавлен только отдельный QA-тест и материалы проверки."
+          },
+          {
+            "requirementId": "R-09",
+            "name": "Соблюдение границ этапа",
+            "result": "passed",
+            "evidence": "Проверены отдельные принятые результаты requirements и architecture. Выполнялся только quality; local-install отсутствует, установка и установленный bin не запускались. Другие роли и этапы не запускались."
+          },
+          {
+            "requirementId": "",
+            "name": "Восстановление ошибки вызова проверочного скрипта",
+            "result": "passed",
+            "evidence": "Первый прямой вызов .ps1 завершился exit 1 с PSSecurityException до выполнения тестов. Тот же проверенный текст выполнен через Get-Content и scriptblock::Create в командном интерпретаторе без изменения execution policy; повторный вызов exit 0, все проверки прошли. Ошибка и повтор отдельно описаны в отчётах."
+          },
+          {
+            "requirementId": "R-10",
+            "name": "Сохранность входов и обязательные отчёты",
+            "result": "passed",
+            "evidence": "Итоговые SHA256 совпали для восьми принятых отчётов и трёх существовавших продуктовых файлов; live metadata Flow исключены. Проверены три непустых отчёта текущей попытки: test-report.md 4259 байт, defects.md 1105 байт, traceability.md 2673 байта. FINAL PRESERVATION PASS и GATE PASS, exit 0."
+          }
+        ],
+        "blockers": [],
+        "handoff": "Следующей роли передаются принятые отчёты, сохранённые package.json, bin/hello.cjs и test/hello.test.cjs, новый test/quality.test.cjs и три отчёта QA. Дефектов для исправления не найдено. AC-05/R-05 и AC-06/R-06 имеют статус not_run в QA и требуют отдельного этапа развёртывания: настроить workspace-local cache/log/temp, выполнить npm install --prefix ./local-install . --offline --no-audit --no-fund, затем запустить установленный ./local-install/node_modules/.bin/flow-hello-local.cmd и зафиксировать status/stdout/stderr. Следующий этап не запускался."
+      },
+      "endedAt": 1793129321974
+    },
+    {
+      "id": "a10e4e4f-1b56-49d6-85c5-cd2fa7e4dac6",
+      "nodeId": "deployment",
+      "stageId": "deployment",
+      "status": "completed",
+      "startedAt": 1793129321974,
+      "observedMs": 160700,
+      "unknownTime": true,
+      "result": {
+        "schemaVersion": 1,
+        "runId": "5f458f0e-38b0-44d6-8931-3c80b11ae6bd",
+        "nodeId": "deployment",
+        "attemptId": "a10e4e4f-1b56-49d6-85c5-cd2fa7e4dac6",
+        "stageId": "deployment",
+        "outcome": "completed",
+        "summary": "Пакет flow-hello-local 1.0.0 собран, установлен точной offline-командой в ./local-install; установленный bin успешно выполнил smoke-проверку. npm test прошёл 2/2, объединённый набор QA — 4/4. Созданы четыре обязательных отчёта; исходники и принятые отчёты сохранены.",
+        "artifacts": [
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/deployment/a10e4e4f-1b56-49d6-85c5-cd2fa7e4dac6/artifacts/deployment-guide.md",
+            "description": "Среда, точные команды локальной поставки и установки, наблюдаемые результаты."
+          },
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/deployment/a10e4e4f-1b56-49d6-85c5-cd2fa7e4dac6/artifacts/release-notes.md",
+            "description": "Состав версии 1.0.0, результаты проверки и ограничения локальной установки."
+          },
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/deployment/a10e4e4f-1b56-49d6-85c5-cd2fa7e4dac6/artifacts/rollback-plan.md",
+            "description": "Инструкция удаления локальной установки; откат не выполнялся."
+          },
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/deployment/a10e4e4f-1b56-49d6-85c5-cd2fa7e4dac6/artifacts/deployment-report.md",
+            "description": "Проверенные входы, фактические команды, результаты, сохранность и передача."
+          },
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/deployment/a10e4e4f-1b56-49d6-85c5-cd2fa7e4dac6/artifacts/command-evidence.json",
+            "description": "Точные cwd, scoped environment, stdout/stderr и статусы девяти команд, SHA256 поставки и сведения об установленном пакете."
+          },
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/deployment/a10e4e4f-1b56-49d6-85c5-cd2fa7e4dac6/artifacts/input-hashes.json",
+            "description": "Исходные SHA256 одиннадцати принятых отчётов и четырёх файлов продукта и тестов."
+          },
+          {
+            "path": ".tmp/deployment-a10e4e4f-release/flow-hello-local-1.0.0.tgz",
+            "description": "Локально собранный пакет, 313 байт; только package.json и bin/hello.cjs."
+          }
+        ],
+        "checks": [
+          {
+            "requirementId": "",
+            "name": "Принятые входы и QA",
+            "result": "passed",
+            "evidence": "Прочитаны 11 непустых принятых отчётов requirements, architecture, implementation и quality, а также четыре файла продукта и тестов. Принятый quality имеет outcome completed, без блокеров; отчёты подтверждают QA 4/4. INPUTS PASS, exit 0. Выбранных навыков нет."
+          },
+          {
+            "requirementId": "R-04",
+            "name": "Проверки перед поставкой",
+            "result": "passed",
+            "evidence": "Node v22.14.0, npm 10.9.2. node --check .tmp/deployment-a10e4e4f.cjs: exit 0. npm test: exit 0, tests 2, pass 2, fail 0. node --test test/hello.test.cjs test/quality.test.cjs: exit 0, tests 4, pass 4, fail/cancelled/skipped/todo 0."
+          },
+          {
+            "requirementId": "R-03",
+            "name": "Сборка минимальной поставки",
+            "result": "passed",
+            "evidence": "npm pack --pack-destination ./.tmp/deployment-a10e4e4f-release --offline --no-audit --no-fund --json: exit 0. Создан flow-hello-local-1.0.0.tgz, 313 байт, ровно package.json и bin/hello.cjs. SHA256 1700ebc97c5ff75120d0bb29f49dc2d1bc13f0786d354820a65ca26c3fefde9e повторно подтверждён. Компиляция принятой архитектурой не предусмотрена."
+          },
+          {
+            "requirementId": "R-05",
+            "name": "Фактическая локальная установка",
+            "result": "passed",
+            "evidence": "Из корня workspace через cmd.exe /d /s /c выполнена точная команда npm install --prefix ./local-install . --offline --no-audit --no-fund. Status 0, stdout: added 1 package in 2s; stderr пуст. Проверен установленный local-install/node_modules/flow-hello-local/package.json: name flow-hello-local, version 1.0.0. До установки local-install отсутствовал."
+          },
+          {
+            "requirementId": "R-06",
+            "name": "Smoke установленного bin",
+            "result": "passed",
+            "evidence": "Выполнен .\\local-install\\node_modules\\.bin\\flow-hello-local.cmd, созданный npm. Status 0, stdout ровно Hello Flow\\n, stderr пуст, signal null, error null. Установленный пакет является локальной ссылкой на workspace; путь подтверждён fs.realpathSync и записан в command-evidence.json."
+          },
+          {
+            "requirementId": "R-07",
+            "name": "Локальные пути и offline-границы",
+            "result": "passed",
+            "evidence": "До npm проверены абсолютные пути cache=.npm-cache, logs=.npm-cache/_logs и TEMP/TMP/TMPDIR=.tmp внутри workspace; offline=true, update_notifier=false установлены только для процесса. npm config get script-shell и node-options: null, exit 0. Манифест без зависимостей и install hooks; сетевые, публикационные и глобальные команды не выполнялись."
+          },
+          {
+            "requirementId": "R-09",
+            "name": "Границы этапа deployment",
+            "result": "passed",
+            "evidence": "Проверены отдельные принятые результаты requirements, architecture, implementation и quality. Выполнены только поставка, локальная установка, smoke и отчёты deployment. Дополнительные агенты и последующие этапы не запускались; продуктовые файлы не менялись."
+          },
+          {
+            "requirementId": "R-10",
+            "name": "Отчёты и сохранность",
+            "result": "passed",
+            "evidence": "Финальная проверка exit 0: deployment-guide.md 2360 байт, release-notes.md 1115 байт, rollback-plan.md 1436 байт, deployment-report.md 3619 байт; все непусты в каталоге текущей попытки. SHA256 совпали для 15 входных файлов. FINAL PRESERVATION PASS; DELIVERABLE PASS; GATE PASS. Live metadata Flow исключены."
+          }
+        ],
+        "blockers": [],
+        "handoff": "Передаются четыре отчёта deployment, command-evidence.json, input-hashes.json, локальный tarball и установленная команда ./local-install/node_modules/.bin/flow-hello-local.cmd. AC-05/R-05 и AC-06/R-06 фактически выполнены и прошли. Установка связана с исходниками workspace, поэтому их необходимо сохранять. Откат описан, но не выполнялся; успешная установка оставлена на месте. Известных дефектов и блокеров нет. Следующий этап не запускался."
+      },
+      "endedAt": 1793129534199
+    },
+    {
+      "id": "c16f1e37-683c-46a7-a10e-9fc70cef2c79",
+      "nodeId": "maintenance",
+      "stageId": "maintenance",
+      "status": "completed",
+      "startedAt": 1793129534199,
+      "observedMs": 149991,
+      "unknownTime": true,
+      "result": {
+        "schemaVersion": 1,
+        "runId": "5f458f0e-38b0-44d6-8931-3c80b11ae6bd",
+        "nodeId": "maintenance",
+        "attemptId": "c16f1e37-683c-46a7-a10e-9fc70cef2c79",
+        "stageId": "maintenance",
+        "outcome": "completed",
+        "summary": "Подготовлены четыре отчёта сопровождения: диагностика, конфигурация, обновление, восстановление и известные ограничения. Установленный bin прошёл smoke-проверку; npm test — 2/2, объединённый QA — 4/4. Исходники, принятые материалы и рабочая установка сохранены; блокеров нет.",
+        "artifacts": [
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/maintenance/c16f1e37-683c-46a7-a10e-9fc70cef2c79/artifacts/maintenance-guide.md",
+            "description": "Конфигурация инструментов, операционные проверки, процедуры обновления и восстановления."
+          },
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/maintenance/c16f1e37-683c-46a7-a10e-9fc70cef2c79/artifacts/troubleshooting.md",
+            "description": "Симптомы, диагностические команды и ограниченные действия восстановления."
+          },
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/maintenance/c16f1e37-683c-46a7-a10e-9fc70cef2c79/artifacts/known-issues.md",
+            "description": "Конечный обзор известных проблем, ограничений и невыполнявшихся процедур."
+          },
+          {
+            "path": ".waterfall-flow/runs/5f458f0e-38b0-44d6-8931-3c80b11ae6bd/stages/maintenance/c16f1e37-683c-46a7-a10e-9fc70cef2c79/artifacts/maintenance-report.md",
+            "description": "Проверенные входы, фактические команды, результаты и границы сопровождения."
+          },
+          {
+            "path": ".tmp/maintenance-c16f1e37/command-evidence.json",
+            "description": "Точные cwd, локальная среда, потоки и статусы семи команд, сведения об установленной ссылке и сохранности."
+          },
+          {
+            "path": ".tmp/maintenance-c16f1e37/input-hashes.json",
+            "description": "Исходные SHA256 17 принятых файлов, четырёх файлов продукта и тестов и tarball."
+          },
+          {
+            "path": ".tmp/maintenance-c16f1e37/check.cjs",
+            "description": "Проверенный операционный runner на встроенных средствах Node.js."
+          }
+        ],
+        "checks": [
+          {
+            "requirementId": "",
+            "name": "Проверка принятых входов",
+            "result": "passed",
+            "evidence": "Прочитаны 17 принятых файлов требований, архитектуры, реализации, QA и deployment, а также четыре файла продукта и тестов; проверен непустой tarball. INPUTS PASS: 22 nonempty inputs, exit 0. Выбранных навыков нет."
+          },
+          {
+            "requirementId": "R-06",
+            "name": "Диагностика установленной команды",
+            "result": "passed",
+            "evidence": "Установленный манифест: flow-hello-local 1.0.0; fs.realpathSync подтвердил ссылку на корень workspace. Запуск .\\local-install\\node_modules\\.bin\\flow-hello-local.cmd: status 0, stdout ровно Hello Flow\\n, stderr пуст, signal null, error null. Потоки сохранены в command-evidence.json."
+          },
+          {
+            "requirementId": "R-04",
+            "name": "Операционные проверки тестов",
+            "result": "passed",
+            "evidence": "node --check .tmp/maintenance-c16f1e37/check.cjs: exit 0; runner: exit 0. Node v22.14.0, npm 10.9.2. npm test: tests 2, pass 2, fail 0. node --test test/hello.test.cjs test/quality.test.cjs: tests 4, pass 4, fail 0. SMOKE PASS; NPM TEST 2/2 PASS; QA 4/4 PASS."
+          },
+          {
+            "requirementId": "R-07",
+            "name": "Локальная конфигурация и границы операций",
+            "result": "passed",
+            "evidence": "Runner проверил абсолютные и реальные пути cache=.npm-cache, logs=.npm-cache/_logs и TEMP/TMP/TMPDIR=.tmp внутри workspace. Offline=true и update_notifier=false заданы дочерним процессам. npm config get script-shell и node-options вернули null, exit 0. Сетевые, публикационные, глобальные команды и постоянные изменения конфигурации не выполнялись."
+          },
+          {
+            "requirementId": "",
+            "name": "Полнота конечного комплекта сопровождения",
+            "result": "passed",
+            "evidence": "Финальный PowerShell-код проверил наличие тем диагностики, конфигурации, обновления, восстановления, точной offline-команды и обозначений not_run; проверена явная диспозиция ограниченного обзора проблем. CONTENT PASS, exit 0. Невыполнявшиеся обновление, переустановка, удаление и аварийное восстановление явно отмечены в документах."
+          },
+          {
+            "requirementId": "R-10",
+            "name": "Обязательные отчёты и сохранность",
+            "result": "passed",
+            "evidence": "Финальная проверка: maintenance-guide.md 6227 байт, troubleshooting.md 3834 байта, known-issues.md 3354 байта, maintenance-report.md 5362 байта; все находятся в текущей попытке и непусты. SHA256 всех 22 входов совпали; live metadata Flow исключены. REPORTS 4 PASS; PRESERVATION 22 PASS; EVIDENCE 7 PASS; GATE PASS, exit 0."
+          },
+          {
+            "requirementId": "R-09",
+            "name": "Соблюдение границ maintenance",
+            "result": "passed",
+            "evidence": "Выполнены только чтение принятых входов, конечный обзор проблем, операционная диагностика и подготовка документации. Продуктовые файлы не менялись, установленный bin сохранён. Переустановка, откат, дополнительные агенты, последующие этапы и мониторинг не запускались."
+          }
+        ],
+        "blockers": [],
+        "handoff": "Оператору передаются четыре отчёта сопровождения, фактические доказательства проверок, принятая локальная поставка и сохранённая рабочая установка. Установка связана с исходниками workspace: их необходимо сохранять и резервировать перед согласованным обновлением. Обновление, переустановка, удаление и аварийное восстановление описаны, но не выполнялись; другие ОС не проверены. Открытых обнаруженных дефектов нет. Конечная передача сопровождения завершена; следующий этап не запускается."
+      },
+      "endedAt": 1793129748073
+    }
+  ],
+  "revisionOf": "6b249c38-4fbd-40a0-a773-5361ebff45c3",
+  "restartStage": "implementation",
+  "staleStages": []
+}

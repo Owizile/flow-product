@@ -1,0 +1,17 @@
+node_modules/**
+.npm-cache/**
+src/**
+tests/**
+scripts/**
+.integration-probe/**
+.smoke-workspace/**
+.test/**
+.waterfall-flow/**
+.git/**
+.codex/**
+.agents/**
+.vscode/**
+*.log
+*.vsix
+tsconfig.json
+package-lock.json

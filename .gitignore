@@ -1,0 +1,9 @@
+node_modules/
+.npm-cache/
+dist/
+.test/
+.integration-probe
+.waterfall-flow/
+*.vsix
+*.log
+.smoke-workspace/

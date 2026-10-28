@@ -1,0 +1,23 @@
+{
+  "status": "passed",
+  "environment": "Chromium headless, built Webview with VS Code message bridge stub",
+  "checks": [
+    "render six nodes",
+    "edit name and tasks",
+    "save correct workflow",
+    "drag node",
+    "History preserves unsaved node positions",
+    "connect next edge",
+    "request skill picker",
+    "change sprite",
+    "persistent uploaded character gallery and reselection",
+    "calculator skill is opt-in",
+    "minimap stays clipped after zoom and pan",
+    "Play message"
+  ],
+  "limitations": [
+    "Native VS Code dialogs and real Codex not covered by this browser test"
+  ],
+  "pageErrors": [],
+  "screenshot": "docs/flow-preview.png"
+}

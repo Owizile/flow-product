@@ -1,0 +1,964 @@
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ReactFlow,
+  Background,
+  Controls,
+  MiniMap,
+  Handle,
+  Position,
+  MarkerType,
+  type Connection,
+  type NodeProps,
+  type Node,
+  type NodeChange,
+  type EdgeChange,
+} from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import "./style.css";
+import {
+  createWorkflow,
+  methodologies,
+  labels,
+  validateWorkflow,
+  WorkflowSchema,
+  type Workflow,
+  type Run,
+  type FlowEvent,
+  type AgentNode,
+  type FlowNode,
+} from "../shared/model";
+import { HostMessageSchema } from "../shared/messages";
+
+declare function acquireVsCodeApi(): {
+  postMessage(message: unknown): void;
+  getState(): unknown;
+  setState(state: unknown): void;
+};
+const vscode = acquireVsCodeApi();
+const send = (type: string, data: Record<string, unknown> = {}) =>
+  vscode.postMessage({ type, ...data });
+type State = {
+  workflow: Workflow;
+  run?: Run;
+  events: FlowEvent[];
+  active: boolean;
+  history: Run[];
+  icons: Record<string, string>;
+  characters: Array<{ path: string; name: string; url: string }>;
+  reduceMotion: boolean;
+};
+type CardData = {
+  node: FlowNode;
+  status: string;
+  icon?: string;
+  duration: string;
+  locked: boolean;
+  update: (id: string, patch: Partial<AgentNode>) => void;
+  select: (id: string) => void;
+  selected: boolean;
+  number: number;
+  stageLabel: string;
+};
+type CardNode = Node<CardData>;
+const symbols = { bot: "◈", fox: "🦊", owl: "🦉" };
+const statusSymbol = (s: string) =>
+  s === "completed"
+    ? "✓"
+    : s === "running"
+      ? "●"
+      : ["failed", "blocked", "interrupted"].includes(s)
+        ? "!"
+        : "○";
+function Card({ data: d }: NodeProps<CardNode>) {
+  const n = d.node;
+  if (n.type === "skill")
+    return (
+      <div
+        className={`skill-card ${d.selected ? "selected" : ""}`}
+        onClick={() => d.select(n.id)}
+      >
+        <Handle type="source" position={Position.Top} />
+        <span className="skill-glyph">✦</span>
+        <div>
+          <small>НАВЫК · ИНСТРУКЦИИ</small>
+          <strong>{n.label}</strong>
+          <p>{n.skillPath}</p>
+        </div>
+      </div>
+    );
+  return (
+    <article
+      className={`agent-card status-${d.status} ${d.selected ? "selected" : ""}`}
+      onClick={() => d.select(n.id)}
+    >
+      <Handle type="target" position={Position.Left} id="in" />
+      <Handle type="target" position={Position.Top} id="skill" />
+      <Handle type="source" position={Position.Right} id="out" />
+      <div className="card-head">
+        <span className="stage-number">
+          {String(d.number).padStart(2, "0")}
+        </span>
+        <span className={`status-tag ${d.status}`}>
+          {statusSymbol(d.status)} {labels[d.status] || d.status}
+        </span>
+      </div>
+      <div className="agent-identity">
+        <div
+          className={`sprite ${n.sprite} ${d.status === "running" ? "working" : ""}`}
+          aria-label={labels[d.status]}
+        >
+          {d.icon ? (
+            <img src={d.icon} alt="Иконка агента" />
+          ) : (
+            symbols[n.sprite]
+          )}
+        </div>
+        <div>
+          <small>{n.role}</small>
+          <input
+            className="nodrag agent-name"
+            aria-label="Имя агента"
+            value={n.label}
+            disabled={d.locked}
+            onChange={(e) => d.update(n.id, { label: e.target.value })}
+          />
+        </div>
+      </div>
+      <label className="task-label" htmlFor={`task-${n.id}`}>
+        ЗАДАЧА АГЕНТУ
+      </label>
+      <textarea
+        id={`task-${n.id}`}
+        className="nodrag nowheel node-task"
+        value={n.task}
+        disabled={d.locked}
+        onInput={(e) => d.update(n.id, { task: e.currentTarget.value })}
+        placeholder="Что должен сделать агент?"
+      />
+      <footer>
+        <span>↳ {d.stageLabel}</span>
+        <span title="Длительность по наблюдаемым событиям, точное активное время не подтверждено">
+          ◷ {d.duration}
+        </span>
+      </footer>
+    </article>
+  );
+}
+const nodeTypes = { agent: Card, skill: Card };
+const fitViewOptions = {
+  padding: { top: "45px", left: "45px", right: "190px", bottom: "45px" },
+} as const;
+function elapsed(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)
+    .toString()
+    .padStart(2, "0")}:${(s % 60).toString().padStart(2, "0")}`;
+}
+function App() {
+  const [state, setState] = useState<State>();
+  const [workflow, setWorkflow] = useState<Workflow>(() => {
+    const cached = WorkflowSchema.safeParse(
+      (vscode.getState() as { workflow?: unknown } | undefined)?.workflow,
+    );
+    return cached.success
+      ? cached.data
+      : createWorkflow(() => crypto.randomUUID());
+  });
+  const [selected, setSelected] = useState("requirements");
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState<"activity" | "results" | "history">(
+    "activity",
+  );
+  const [expanded, setExpanded] = useState(false);
+  const draftTimer = useRef<number>();
+  const measured = useRef<Record<string, { width: number; height: number }>>(
+    {},
+  );
+  useEffect(() => {
+    const receive = (e: MessageEvent) => {
+      const parsed = HostMessageSchema.safeParse(e.data);
+      if (!parsed.success) {
+        setError("Получено некорректное сообщение расширения.");
+        return;
+      }
+      const message = parsed.data;
+      if (message.type === "state") {
+        setState(message);
+        setWorkflow(message.workflow);
+        setError("");
+      } else if (message.type === "history") {
+        setState((current) =>
+          current ? { ...current, history: message.history } : current,
+        );
+      } else setError(message.message);
+    };
+    window.addEventListener("message", receive);
+    send("ready");
+    return () => window.removeEventListener("message", receive);
+  }, []);
+  const active = !!state?.active;
+  const locked = active || !!state?.run;
+  const run = state?.run;
+  useEffect(() => {
+    if (!state || locked) return;
+    vscode.setState({ workflow });
+    const timer = window.setTimeout(() => send("draft", { workflow }), 200);
+    draftTimer.current = timer;
+    return () => window.clearTimeout(timer);
+  }, [workflow, locked, !!state]);
+  const method = methodologies[workflow.methodologyId];
+  const errors = useMemo(() => validateWorkflow(workflow), [workflow]);
+  const update = useCallback(
+    (id: string, patch: Partial<AgentNode>) => {
+      if (locked) return;
+      setWorkflow((w) => ({
+        ...w,
+        nodes: w.nodes.map((n) =>
+          n.id === id ? ({ ...n, ...patch } as FlowNode) : n,
+        ),
+      }));
+    },
+    [locked],
+  );
+  const nodes = useMemo<CardNode[]>(
+    () =>
+      workflow.nodes.map((n) => {
+        const a = run?.attempts.find((a) => a.nodeId === n.id);
+        const number =
+          method?.stages.findIndex(
+            (s) => s.id === (n.type === "agent" ? n.stageId : ""),
+          ) ?? 0;
+        return {
+          id: n.id,
+          type: n.type,
+          position: n.position,
+          measured: measured.current[n.id],
+          selected: selected === n.id,
+          draggable: !locked,
+          data: {
+            node: n,
+            status: a?.status || "idle",
+            icon:
+              n.type === "agent" && n.iconPath
+                ? state?.characters.find((c) => c.path === n.iconPath)?.url ||
+                  (state?.workflow.nodes.find(
+                    (saved) =>
+                      saved.id === n.id &&
+                      saved.type === "agent" &&
+                      saved.iconPath === n.iconPath,
+                  )
+                    ? state.icons[n.id]
+                    : undefined)
+                : undefined,
+            duration: a ? `${elapsed(a.observedMs)} ≈` : "—",
+            locked,
+            update,
+            select: setSelected,
+            selected: selected === n.id,
+            number: number + 1,
+            stageLabel: method?.stages[number]?.label || "",
+          },
+        };
+      }),
+    [
+      workflow,
+      run,
+      method,
+      selected,
+      locked,
+      update,
+      state?.icons,
+      state?.characters,
+    ],
+  );
+  const edges = useMemo(
+    () =>
+      workflow.edges.map((e) => {
+        const source = run?.attempts.find((a) => a.nodeId === e.source),
+          target = run?.attempts.find((a) => a.nodeId === e.target);
+        const transferring =
+          source?.status === "completed" && target?.status === "queued";
+        const complete = source?.status === "completed" && !!target;
+        const color =
+          e.type === "uses-skill"
+            ? "#8e7eb8"
+            : target?.failurePhase === "preparation"
+              ? "#e09d88"
+              : transferring
+                ? "#6bafff"
+                : complete
+                  ? "#6edcc4"
+                  : "#435451";
+        return {
+          ...e,
+          type: "smoothstep",
+          sourceHandle: e.type === "next" ? "out" : undefined,
+          targetHandle: e.type === "next" ? "in" : "skill",
+          animated: transferring && !state?.reduceMotion,
+          style: {
+            stroke: color,
+            strokeWidth: 2,
+            strokeDasharray: e.type === "uses-skill" ? "5 5" : undefined,
+          },
+          markerEnd: { type: MarkerType.ArrowClosed, color },
+          label:
+            e.type === "uses-skill"
+              ? "навык"
+              : target?.failurePhase === "preparation"
+                ? "!"
+                : complete
+                  ? "✓"
+                  : undefined,
+          labelStyle: { fill: color },
+          labelBgStyle: { fill: "#172321" },
+        };
+      }),
+    [workflow.edges, run, state?.reduceMotion],
+  );
+  const node = workflow.nodes.find((n) => n.id === selected);
+  const attempt = run?.attempts.find((a) => a.nodeId === selected);
+  const completed =
+    run?.attempts.filter((a) => a.status === "completed").length || 0;
+  const act = (type: string, extra: Record<string, unknown> = {}) => {
+    window.clearTimeout(draftTimer.current);
+    send(type, { workflow, ...extra });
+  };
+  const addAgent = (stageId: string, pos?: { x: number; y: number }) => {
+    if (
+      locked ||
+      workflow.nodes.some((n) => n.type === "agent" && n.stageId === stageId)
+    )
+      return;
+    const stage = method.stages.find((s) => s.id === stageId)!;
+    setWorkflow((w) => ({
+      ...w,
+      nodes: [
+        ...w.nodes,
+        {
+          id: stage.id,
+          type: "agent",
+          stageId: stage.id,
+          role: stage.role,
+          label: stage.label,
+          task: stage.task,
+          sprite: "bot",
+          position: pos || { x: 100, y: 100 },
+        },
+      ],
+    }));
+  };
+  const onConnect = (c: Connection) => {
+    if (locked || !c.source || !c.target) return;
+    const source = workflow.nodes.find((n) => n.id === c.source);
+    const target = workflow.nodes.find((n) => n.id === c.target);
+    if (target?.type !== "agent" || c.source === c.target) return;
+    const type = source?.type === "skill" ? "uses-skill" : "next";
+    if (
+      workflow.edges.some(
+        (e) =>
+          e.source === c.source && e.target === c.target && e.type === type,
+      )
+    )
+      return;
+    setWorkflow((w) => ({
+      ...w,
+      edges: [
+        ...w.edges,
+        { id: crypto.randomUUID(), source: c.source!, target: c.target!, type },
+      ],
+    }));
+  };
+  const onNodesChange = (changes: NodeChange[]) => {
+    for (const c of changes)
+      if (c.type === "dimensions" && c.dimensions)
+        measured.current[c.id] = c.dimensions;
+    if (
+      locked ||
+      !changes.some((c) => c.type === "position" || c.type === "remove")
+    )
+      return;
+    setWorkflow((w) => {
+      let next = { ...w, nodes: [...w.nodes], edges: [...w.edges] };
+      for (const change of changes) {
+        if (change.type === "position" && change.position)
+          next.nodes = next.nodes.map((n) =>
+            n.id === change.id ? { ...n, position: change.position! } : n,
+          );
+        if (change.type === "remove") {
+          next.nodes = next.nodes.filter((n) => n.id !== change.id);
+          next.edges = next.edges.filter(
+            (e) => e.source !== change.id && e.target !== change.id,
+          );
+        }
+      }
+      return next;
+    });
+  };
+  const onEdgesChange = (changes: EdgeChange[]) => {
+    if (locked) return;
+    const removed = new Set(
+      changes.filter((c) => c.type === "remove").map((c) => c.id),
+    );
+    if (removed.size)
+      setWorkflow((w) => ({
+        ...w,
+        edges: w.edges.filter((e) => !removed.has(e.id)),
+      }));
+  };
+  if (!state)
+    return (
+      <main className="loading">
+        <span className="brand-mark">f</span>
+        <p>Открываем Flow…</p>
+      </main>
+    );
+  return (
+    <main className={state.reduceMotion ? "reduce-motion" : ""}>
+      <header className="app-header">
+        <div className="brand">
+          <span className="brand-mark">f</span>
+          <strong>
+            flow<span> / </span>
+          </strong>
+          <span className="project-caption">РАБОЧАЯ СРЕДА АГЕНТОВ</span>
+        </div>
+        <div className="method-badge">
+          <span /> {method?.label.toUpperCase()} <small>01</small>
+        </div>
+        <button
+          className="quiet"
+          onClick={() => send("install")}
+          disabled={active}
+          title="Установить шесть ролей в .codex/agents без перезаписи"
+        >
+          Подготовить роли ↗
+        </button>
+      </header>
+      <div className="toolbar">
+        <div className="workflow-title">
+          <span className="eyebrow">ПРОЦЕСС</span>
+          <input
+            aria-label="Название процесса"
+            value={workflow.name}
+            disabled={locked}
+            onChange={(e) => setWorkflow({ ...workflow, name: e.target.value })}
+          />
+        </div>
+        <div className="file-actions">
+          <button onClick={() => send("new")} disabled={active}>
+            ＋ Новый
+          </button>
+          <button onClick={() => send("open")} disabled={active}>
+            Открыть
+          </button>
+          <button onClick={() => act("save")} disabled={locked}>
+            Сохранить
+          </button>
+          <button onClick={() => act("duplicate")}>Копия</button>
+          <button onClick={() => send("import")} disabled={active}>
+            Импорт
+          </button>
+          <button onClick={() => act("export")}>Экспорт</button>
+        </div>
+        <span className="toolbar-divider" />
+        <div className="run-actions">
+          {active ? (
+            <button className="stop" onClick={() => send("stop")}>
+              ■ Остановить
+            </button>
+          ) : (
+            <button
+              className="play"
+              onClick={() => {
+                setError("");
+                act("play");
+              }}
+              disabled={!!run || errors.length > 0}
+              title={errors[0] || "Запустить настоящих субагентов Codex"}
+            >
+              ▶ Запустить
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="brief">
+        <label htmlFor="project-task">
+          ОБЩАЯ ЗАДАЧА <span>Что создаём?</span>
+        </label>
+        <textarea
+          id="project-task"
+          rows={2}
+          disabled={locked}
+          value={workflow.task}
+          placeholder="Например: создать локальный CLI для списка задач с сохранением в JSON…"
+          onInput={(e) => {
+            const task = e.currentTarget.value;
+            setWorkflow((w) => ({ ...w, task }));
+          }}
+        />
+        <label className="approval-toggle">
+          <input
+            type="checkbox"
+            checked={workflow.manualApproval}
+            disabled={locked}
+            onChange={(e) =>
+              setWorkflow({ ...workflow, manualApproval: e.target.checked })
+            }
+          />{" "}
+          Принимать этапы вручную
+        </label>
+      </div>
+      {(error || errors.length > 0) && (
+        <div className="issues" role="alert">
+          <span>ⓘ {error || errors[0]}</span>
+          {errors.length > 1 && (
+            <details>
+              <summary>Ещё {errors.length - 1}</summary>
+              {errors.slice(1).map((e, i) => (
+                <button
+                  key={i}
+                  onClick={() => {
+                    const match = workflow.nodes.find((n) =>
+                      e.includes(n.label),
+                    );
+                    if (match) setSelected(match.id);
+                  }}
+                >
+                  {e}
+                </button>
+              ))}
+            </details>
+          )}
+          <button className="quiet" onClick={() => setError("")}>
+            {error ? "×" : ""}
+          </button>
+        </div>
+      )}
+      <section className="workspace">
+        <aside className="library">
+          <div className="section-label">
+            БИБЛИОТЕКА{" "}
+            <span>{String(method?.stages.length || 0).padStart(2, "0")}</span>
+          </div>
+          <h2>Команда проекта</h2>
+          <p className="muted">
+            Каждая роль отвечает
+            <br />
+            за свой этап.
+          </p>
+          <div className="catalog">
+            {method?.stages.map((s, i) => (
+              <button
+                key={s.id}
+                className="catalog-item"
+                disabled={locked}
+                draggable={!locked}
+                onDragStart={(e) =>
+                  e.dataTransfer.setData("application/flow-stage", s.id)
+                }
+                onClick={() => {
+                  const exists = workflow.nodes.find(
+                    (n) => n.type === "agent" && n.stageId === s.id,
+                  );
+                  if (exists) setSelected(exists.id);
+                  else addAgent(s.id);
+                }}
+              >
+                <span className="catalog-number">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <span>
+                  {s.label}
+                  <small>{s.role}</small>
+                </span>
+                <span className="catalog-add">
+                  {workflow.nodes.some(
+                    (n) => n.type === "agent" && n.stageId === s.id,
+                  )
+                    ? "↗"
+                    : "＋"}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="library-skills">
+            <div className="section-label">
+              НАВЫКИ <span>✦</span>
+            </div>
+            <p className="muted">
+              Подключите инструкции
+              <br />к нужному агенту.
+            </p>
+            <button
+              className="sample-skill"
+              disabled={locked}
+              onClick={() => act("sampleSkill")}
+              title="Добавить тестовый навык на холст"
+            >
+              ✦ Тестирование калькулятора
+            </button>
+            <button
+              className="add-skill"
+              disabled={locked}
+              onClick={() => act("skill")}
+            >
+              ＋ Добавить навык
+            </button>
+            <small className="hint">
+              Соедините навык с верхней точкой карточки агента.
+            </small>
+          </div>
+          <div className="library-bottom">
+            <span className="live-dot" /> Локальный workspace
+            <small>Codex · App Server</small>
+          </div>
+        </aside>
+        <div className="canvas-shell">
+          <div className="canvas-caption">
+            <span>СХЕМА ВЫПОЛНЕНИЯ</span>
+            <span>Последовательно · {method?.stages.length} этапов</span>
+          </div>
+          <ReactFlow
+            autoPanOnNodeFocus={false}
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onNodeClick={(_, n) => setSelected(n.id)}
+            nodesConnectable={!locked}
+            nodesDraggable={!locked}
+            elementsSelectable
+            deleteKeyCode={locked ? null : ["Backspace", "Delete"]}
+            fitView
+            minZoom={0.18}
+            maxZoom={1.4}
+            fitViewOptions={fitViewOptions}
+            proOptions={{ hideAttribution: true }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              addAgent(e.dataTransfer.getData("application/flow-stage"));
+            }}
+          >
+            <Background color="#33413e" gap={24} size={1} />
+            <Controls showInteractive={false} fitViewOptions={fitViewOptions} />
+            <MiniMap
+              style={{ width: 160, height: 100, overflow: "hidden" }}
+              ariaLabel="Мини-карта проекта"
+              pannable
+              zoomable
+              nodeColor={(n) => (n.type === "skill" ? "#9b8abd" : "#69cdb8")}
+              maskColor="#0e1718bd"
+            />
+          </ReactFlow>
+          <div className="canvas-note">
+            ← вход · выход → <span>✦ верхняя точка — навык</span>
+          </div>
+        </div>
+        <aside className="inspector">
+          <div className="section-label">
+            ВЫБРАННЫЙ УЗЕЛ <span>↗</span>
+          </div>
+          {node ? (
+            <>
+              <h2>{node.label}</h2>
+              <span className="mono dim">
+                {node.type === "agent" ? node.role : "SKILL.md"}
+              </span>
+              {node.type === "agent" ? (
+                <>
+                  <div className="inspector-group">
+                    <label>ПЕРСОНАЖ</label>
+                    <div className="sprite-options">
+                      {(["bot", "fox", "owl"] as const).map((s) => (
+                        <button
+                          key={s}
+                          aria-label={`Персонаж ${s}`}
+                          className={
+                            node.sprite === s && !node.iconPath ? "chosen" : ""
+                          }
+                          disabled={locked}
+                          onClick={() =>
+                            update(node.id, { sprite: s, iconPath: undefined })
+                          }
+                        >
+                          {symbols[s]}
+                        </button>
+                      ))}
+                      <button
+                        disabled={locked}
+                        onClick={() => act("icon", { nodeId: node.id })}
+                        title="Выбрать PNG или WebP"
+                      >
+                        ＋
+                      </button>
+                    </div>
+                    {!!state.characters.length && (
+                      <div
+                        className="character-gallery"
+                        aria-label="Загруженные персонажи"
+                      >
+                        {state.characters.map((character) => (
+                          <button
+                            key={character.path}
+                            title={character.name}
+                            aria-label={`Персонаж ${character.name}`}
+                            className={
+                              node.iconPath === character.path ? "chosen" : ""
+                            }
+                            disabled={locked}
+                            onClick={() =>
+                              update(node.id, { iconPath: character.path })
+                            }
+                          >
+                            <img src={character.url} alt={character.name} />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="inspector-group">
+                    <label>ЗАДАЧА</label>
+                    <p className="task-preview">{node.task}</p>
+                    <button
+                      className="text-button"
+                      onClick={() => setExpanded(true)}
+                    >
+                      Открыть редактор ↗
+                    </button>
+                  </div>
+                  <button
+                    className="wide"
+                    onClick={() => act("preview", { nodeId: node.id })}
+                  >
+                    Посмотреть промпт ↗
+                  </button>
+                  <div className="inspector-group">
+                    <label>НАВЫКИ</label>
+                    {workflow.edges
+                      .filter(
+                        (e) => e.type === "uses-skill" && e.target === node.id,
+                      )
+                      .map((e) => (
+                        <div key={e.id} className="attached-skill">
+                          ✦{" "}
+                          {workflow.nodes.find((n) => n.id === e.source)?.label}
+                        </div>
+                      ))}
+                    {!workflow.edges.some(
+                      (e) => e.type === "uses-skill" && e.target === node.id,
+                    ) && <p className="muted">Пока не подключены</p>}
+                  </div>
+                  {attempt && (
+                    <div className="attempt-summary">
+                      <span className={`status-tag ${attempt.status}`}>
+                        {labels[attempt.status]}
+                      </span>
+                      <p>
+                        Наблюдаемая длительность: {elapsed(attempt.observedMs)}{" "}
+                        ≈
+                      </p>
+                      <small>
+                        Точное активное время не подтверждено.
+                        {attempt.inheritedFrom
+                          ? " Вход из предыдущей ревизии."
+                          : ""}
+                      </small>
+                      {attempt.error && (
+                        <p className="error-text">{attempt.error}</p>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="inspector-group">
+                  <p className="mono path">{node.skillPath}</p>
+                  <p className="muted">
+                    Навык предоставляет инструкции и не запускается как
+                    отдельный процесс.
+                  </p>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="muted">Выберите карточку на холсте.</p>
+          )}
+          <div className="method-rule">
+            <small>ПРАВИЛО {method?.label.toUpperCase()}</small>
+            <p>{method?.transitionHint}</p>
+          </div>
+        </aside>
+      </section>
+      <section className="execution">
+        <div className="execution-heading">
+          <div className="tabs">
+            {(["activity", "results", "history"] as const).map((t) => (
+              <button
+                key={t}
+                className={tab === t ? "active" : ""}
+                onClick={() => {
+                  setTab(t);
+                  if (t === "history") send("history");
+                }}
+              >
+                {t === "activity"
+                  ? "Активность"
+                  : t === "results"
+                    ? "Результаты"
+                    : "История"}
+              </button>
+            ))}
+          </div>
+          <div className="run-summary">
+            <span className={active ? "live-dot" : "rest-dot"} />
+            {run ? labels[run.status] : "Готов к запуску"}
+            <span className="mono">
+              {completed} / {method?.stages.length || 6}
+            </span>
+            <div className="progress-track">
+              <i
+                style={{
+                  width: `${(completed / (method?.stages.length || 6)) * 100}%`,
+                }}
+              />
+            </div>
+          </div>
+        </div>
+        <div className="execution-content">
+          {tab === "activity" ? (
+            state.events.length ? (
+              <div className="event-list">
+                {state.events.slice(-80).map((e) => (
+                  <div className="event" key={e.eventId}>
+                    <time>{new Date(e.at).toLocaleTimeString("ru-RU")}</time>
+                    <span className="event-stage">
+                      {method?.stages.find((s) => s.id === e.nodeId)?.label ||
+                        e.nodeId}
+                    </span>
+                    <span>{e.message}</span>
+                  </div>
+                ))}
+                {run?.error && <p className="error-text">{run.error}</p>}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <span>⌁</span>
+                <div>
+                  <strong>
+                    {run?.error || "Здесь появится ход выполнения"}
+                  </strong>
+                  <p>Задайте цель, проверьте цепочку и запустите агентов.</p>
+                </div>
+              </div>
+            )
+          ) : tab === "results" ? (
+            <div className="results-list">
+              {run?.attempts.map((a) => (
+                <div className="result-row" key={a.id}>
+                  <div>
+                    <strong>
+                      {method?.stages.find((s) => s.id === a.stageId)?.label}
+                    </strong>
+                    <small>
+                      {labels[a.status]} ·{" "}
+                      {a.result?.summary || a.error || "Результат ожидается"}
+                    </small>
+                  </div>
+                  <div className="artifact-links">
+                    {a.result?.artifacts.map((f) => (
+                      <button
+                        key={f.path}
+                        onClick={() => send("artifact", { path: f.path })}
+                      >
+                        {f.path.split(/[\\/]/).at(-1)} ↗
+                      </button>
+                    ))}
+                  </div>
+                  {!active && (
+                    <button
+                      onClick={() =>
+                        send("retry", { runId: run!.id, stageId: a.stageId })
+                      }
+                    >
+                      Повторить отсюда
+                    </button>
+                  )}
+                </div>
+              ))}
+              {!run && (
+                <p className="muted">Результаты появятся после запуска.</p>
+              )}
+            </div>
+          ) : (
+            <div className="history-list">
+              {state.history.map((r) => (
+                <button
+                  key={r.id}
+                  disabled={active}
+                  onClick={() => send("selectRun", { runId: r.id })}
+                >
+                  <span>{r.snapshot.name}</span>
+                  <small>
+                    {new Date(r.createdAt).toLocaleString("ru-RU")} ·{" "}
+                    {labels[r.status]}
+                    {r.revisionOf ? " · ревизия" : ""}
+                  </small>
+                </button>
+              ))}
+              {!state.history.length && (
+                <p className="muted">Сохранённых запусков пока нет.</p>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+      <footer className="statusbar">
+        <span>
+          <span className="live-dot" /> FLOW{" "}
+          <span className="dim"> / Waterfall</span>
+        </span>
+        <span>
+          {locked
+            ? "Снимок запуска · для изменений создайте копию"
+            : "Редактор"}{" "}
+          · {workflow.nodes.length} узлов · {workflow.edges.length} связей
+        </span>
+        <span>v0.1.1</span>
+      </footer>
+      {expanded && node?.type === "agent" && (
+        <div className="modal-backdrop">
+          <section
+            className="task-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Задача агенту"
+          >
+            <div>
+              <h2>{node.label}</h2>
+              <button onClick={() => setExpanded(false)}>Закрыть ×</button>
+            </div>
+            <textarea
+              autoFocus
+              value={node.task}
+              disabled={locked}
+              onInput={(e) => update(node.id, { task: e.currentTarget.value })}
+            />
+          </section>
+        </div>
+      )}
+    </main>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
