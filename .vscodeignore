@@ -5,6 +5,7 @@ tests/**
 scripts/**
 .integration-probe/**
 .smoke-workspace/**
+.calculator-test/**
 .test/**
 .waterfall-flow/**
 .git/**

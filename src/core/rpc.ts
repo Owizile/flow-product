@@ -64,7 +64,7 @@ export class RpcClient {
         this.disconnect(new Error(`App Server завершился (${code}).`));
     });
     await this.request("initialize", {
-      clientInfo: { name: "flow_vscode", title: "Flow", version: "0.1.2" },
+      clientInfo: { name: "flow_vscode", title: "Flow", version: "0.1.4" },
     });
     this.notify("initialized", {});
   }

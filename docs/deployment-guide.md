@@ -2,7 +2,7 @@
 
 1. Установить Node.js 22, VS Code и авторизованный Codex CLI; проверить `codex --version`.
 2. Выполнить `npm ci`, `npm run typecheck`, `npm test`, `npm run package`.
-3. Установить `flow-waterfall-0.1.0.vsix` через Extensions → Install from VSIX или `npm run install:vsix`. Установщик адресно подавляет upstream-предупреждение DEP0169 из CLI VS Code.
+3. Установить `flow-waterfall-0.1.2.vsix` через Extensions → Install from VSIX или `npm run install:vsix`.
 4. Открыть доверенную локальную папку, настроить `flow.codexPath`, выполнить подготовку ролей. Существующие TOML не перезаписываются; при конфликте сравнить файлы вручную.
 5. Открыть Flow, задать задачу, проверить связи и нажать Play. Для продуктовой разработки нужен workspace-write. Дополнительные действия разрешаются отдельно.
 6. Проверить последовательные результаты, артефакты и журнал. После перезапуска незавершённый запуск должен отображаться прерванным.

@@ -154,6 +154,7 @@ export class RunOrchestrator {
     value: unknown,
     previous?: Run,
     restartStage?: string,
+    startFromStage = false,
   ): Promise<Run> {
     if (this.active) throw new Error("В workspace уже выполняется цепочка.");
     const errors = validateWorkflow(value);
@@ -163,7 +164,7 @@ export class RunOrchestrator {
     const restartIndex = restartStage
       ? method.stages.findIndex((s) => s.id === restartStage)
       : 0;
-    if (restartIndex < 0 || (restartStage && !previous))
+    if (restartIndex < 0 || (restartStage && !previous && !startFromStage))
       throw new Error("Некорректная точка повторного запуска.");
     if (
       previous &&
@@ -186,6 +187,7 @@ export class RunOrchestrator {
       createdAt: Date.now(),
       status: "created",
       attempts: [],
+      ...(startFromStage ? { startStage: method.stages[restartIndex].id } : {}),
       ...(previous
         ? {
             revisionOf: previous.id,
@@ -210,16 +212,24 @@ export class RunOrchestrator {
           const old = previous.attempts.find(
             (a) => a.stageId === stage.id && a.status === "completed",
           );
+          if (!old?.result && startFromStage) continue;
           if (!old?.result)
             throw new Error(`Нет принятого входа этапа ${stage.label}.`);
           const origin = { ...previous, id: old.result.runId };
-          await this.store.acceptResult(
-            old.result,
-            origin,
-            old,
-            stage,
-            `${this.store.attemptDir(origin, old)}/artifacts`,
-          );
+          try {
+            await this.store.acceptResult(
+              old.result,
+              origin,
+              old,
+              stage,
+              `${this.store.attemptDir(origin, old)}/artifacts`,
+            );
+          } catch (error) {
+            // A manual start can use project files without a complete accepted
+            // history. Never pass an invalid old result as an accepted input.
+            if (startFromStage) continue;
+            throw error;
+          }
           inputs.push(old.result);
           run.attempts.push({
             ...structuredClone(old),
@@ -259,6 +269,12 @@ export class RunOrchestrator {
             dir,
             inputs,
             instructions,
+            previous?.attempts
+              .filter((a) => a.stageId === stage.id)
+              .map(
+                (a) =>
+                  `${this.store.attemptDir({ ...previous, id: a.result?.runId || previous.id }, a)}/artifacts`,
+              ),
           );
           phase = "execution";
           const output = await this.adapter.execute(
@@ -347,8 +363,13 @@ export class RunOrchestrator {
         }
       }
       if (
-        run.attempts.length === method.stages.length &&
-        run.attempts.every((a) => a.status === "completed")
+        method.stages
+          .slice(restartIndex)
+          .every((s) =>
+            run.attempts.some(
+              (a) => a.stageId === s.id && a.status === "completed",
+            ),
+          )
       )
         run.status = "completed";
     } catch (error: any) {

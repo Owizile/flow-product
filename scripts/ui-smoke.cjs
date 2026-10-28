@@ -145,13 +145,20 @@ const { randomUUID } = require("node:crypto");
     const firstTask = page.locator("#task-requirements");
     await firstTask.click();
     await firstTask.fill("Проверенная задача агента");
+    const delegation = page.getByRole("checkbox", {
+      name: "Разрешить агенту создавать субагентов",
+    });
+    if (await delegation.isChecked())
+      throw new Error("Delegation must be disabled for legacy workflows");
+    await delegation.check();
     await page.getByRole("button", { name: "Сохранить", exact: true }).click();
     const saved = await page.evaluate(() =>
       window.__messages.find((m) => m.type === "save"),
     );
     if (
       saved.workflow.name !== "Проверка UI" ||
-      saved.workflow.nodes[0].task !== "Проверенная задача агента"
+      saved.workflow.nodes[0].task !== "Проверенная задача агента" ||
+      saved.workflow.nodes[0].allowDelegation !== true
     )
       throw new Error(
         "Edited data not in save message: " +
@@ -160,6 +167,13 @@ const { randomUUID } = require("node:crypto");
             task: saved.workflow.nodes[0].task,
           }),
       );
+    await delegation.uncheck();
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    const delegationDisabled = await page.evaluate(() =>
+      window.__messages.filter((m) => m.type === "save").at(-1),
+    );
+    if (delegationDisabled.workflow.nodes[0].allowDelegation !== false)
+      throw new Error("Delegation disable was not saved");
     const card = page.locator('.react-flow__node[data-id="requirements"]');
     const before = await card.boundingBox();
     await page.mouse.move(before.x + 20, before.y + 12);
@@ -276,6 +290,41 @@ const { randomUUID } = require("node:crypto");
       ))
     )
       throw new Error("Play message missing");
+    const startPicker = page.getByRole("combobox", {
+      name: "Начать с этапа",
+      exact: true,
+    });
+    await startPicker.selectOption("implementation");
+    await page.getByRole("button", { name: "▶ Запустить" }).click();
+    const startFrom = await page.evaluate(() =>
+      window.__messages.filter((m) => m.type === "startFrom").at(-1),
+    );
+    if (startFrom?.stageId !== "implementation" || startFrom.runId)
+      throw new Error("Fresh start from selected stage was not sent");
+    const priorRun = {
+      schemaVersion: 1,
+      id: "prior-run",
+      workflowId: sprite.workflow.id,
+      snapshot: sprite.workflow,
+      createdAt: Date.now(),
+      status: "failed",
+      attempts: [],
+    };
+    await page.evaluate(
+      (s) => window.dispatchEvent(new MessageEvent("message", { data: s })),
+      { ...state, workflow: sprite.workflow, run: priorRun },
+    );
+    await startPicker.selectOption("quality");
+    await page.getByRole("button", { name: "▶ Запустить" }).click();
+    const resume = await page.evaluate(() =>
+      window.__messages.filter((m) => m.type === "startFrom").at(-1),
+    );
+    if (resume?.stageId !== "quality" || resume.runId !== "prior-run")
+      throw new Error("Selected-stage resume from history was not sent");
+    await page.evaluate(
+      (s) => window.dispatchEvent(new MessageEvent("message", { data: s })),
+      state,
+    );
     for (let i = 0; i < 5; i++)
       await page.locator(".react-flow__controls-zoomin").click();
     const pane = await page.locator(".react-flow__pane").boundingBox();
@@ -370,6 +419,7 @@ const { randomUUID } = require("node:crypto");
         "large text and collapsed focus canvas at 900px and 600px widths",
         "edit name and tasks",
         "save correct workflow",
+        "per-agent delegation toggle is off by default and saves both values",
         "drag node",
         "History preserves unsaved node positions",
         "connect next edge",
@@ -379,6 +429,7 @@ const { randomUUID } = require("node:crypto");
         "calculator skill is opt-in",
         "minimap stays clipped after zoom and pan",
         "Play message",
+        "start from selected stage with and without a previous run",
       ],
       limitations: [
         "Native VS Code dialogs and real Codex not covered by this browser test",

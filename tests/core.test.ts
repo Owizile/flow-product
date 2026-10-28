@@ -14,6 +14,7 @@ import {
 } from "../src/shared/model";
 import { MessageSchema } from "../src/shared/messages";
 import { CharacterRepository } from "../src/core/characters";
+import { compilePrompt } from "../src/core/prompt";
 import { WorkspaceStore, inside } from "../src/core/storage";
 import { RunOrchestrator, loadSkills } from "../src/core/orchestrator";
 import {
@@ -210,7 +211,10 @@ test("A-01/02/03: six valid TOMLs; translations outside agent discovery", async 
     );
     assert.equal(conf.name, stage.role);
     assert.match(conf.developer_instructions as string, /StageResult/);
-    assert.match(conf.developer_instructions as string, /Do not spawn/);
+    assert.match(
+      conf.developer_instructions as string,
+      /delegation policy supplied by Flow/,
+    );
     const ru = await fs.readFile(`docs/agents/ru/${stage.role}_ru.md`, "utf8");
     assert.ok(ru.includes("blocked"));
   }
@@ -218,6 +222,57 @@ test("A-01/02/03: six valid TOMLs; translations outside agent discovery", async 
     (await fs.readdir(".codex/agents")).filter((n) => n.includes("_ru")).length,
     0,
   );
+});
+test("delegation: per-node policy survives persistence and is included in delegated stage context", async () => {
+  const f = await fixture();
+  try {
+    const w = workflow();
+    const node = w.nodes[0];
+    assert.equal(node.type, "agent");
+    if (node.type !== "agent") throw new Error("Expected an agent");
+    const prompt = () =>
+      compilePrompt(
+        w,
+        node,
+        STAGES[0],
+        { id: "run" },
+        { id: "attempt" },
+        "reports",
+        [],
+        "Boundaries: Do not spawn additional agents, start another stage.",
+      );
+    assert.equal(node.allowDelegation, undefined);
+    assert.match(prompt(), /Delegation policy: Do not spawn additional agents/);
+    assert.match(prompt(), /at least one REAL native subagent/);
+    assert.doesNotMatch(
+      prompt(),
+      /exactly one REAL native subagent|do not create a second subagent/,
+    );
+    node.allowDelegation = true;
+    const enabled = prompt();
+    assert.match(
+      enabled,
+      /Delegation policy: You MAY spawn additional native subagents/,
+    );
+    assert.match(enabled, /use a generic native agent instead/);
+    assert.doesNotMatch(enabled, /Boundaries: Do not spawn additional agents/);
+    await f.store.saveWorkflow(w);
+    const loaded = await f.store.readWorkflow(
+      `.waterfall-flow/workflows/${w.id}.json`,
+    );
+    assert.deepEqual(loaded, w);
+    node.allowDelegation = false;
+    assert.match(prompt(), /Delegation policy: Do not spawn additional agents/);
+    assert.equal(
+      WorkflowSchema.safeParse({
+        ...w,
+        nodes: [{ ...node, allowDelegation: "yes" }],
+      }).success,
+      false,
+    );
+  } finally {
+    await f.cleanup();
+  }
 });
 test("T02: persistence roundtrip, damaged/unknown schema does not get overwritten", async () => {
   const f = await fixture();
@@ -383,6 +438,100 @@ test("T07: changed snapshot and missing predecessor prevent revision", async () 
     const next = await orch.start(first.snapshot, first, "quality");
     assert.equal(next.status, "failed");
     assert.equal(next.attempts.length, 0);
+  } finally {
+    await f.cleanup();
+  }
+});
+test("start from stage: fresh run executes only selected stage and successors without inventing predecessor completion", async () => {
+  const f = await fixture();
+  try {
+    const prompts: string[] = [];
+    const orch = new RunOrchestrator(
+      f.store,
+      adapter(async (i, _e, _s, result) => {
+        prompts.push(i.prompt);
+        return { result, sawSubagent: true, cancelled: false };
+      }, f.root),
+    );
+    const run = await orch.start(workflow(), undefined, "quality", true);
+    assert.equal(run.status, "completed", run.error);
+    assert.equal(run.startStage, "quality");
+    assert.deepEqual(
+      run.attempts.map((a) => a.stageId),
+      ["quality", "deployment", "maintenance"],
+    );
+    assert.equal(prompts.length, 3);
+    assert.match(prompts[0], /Earlier stages.*were NOT executed or accepted/);
+    assert.equal((await f.store.history())[0].startStage, "quality");
+    await assert.rejects(
+      orch.start(workflow(), undefined, "unknown", true),
+      /точка/,
+    );
+  } finally {
+    await f.cleanup();
+  }
+});
+test("start from stage: failed attempt artifacts are offered for recovery and only accepted predecessors are reused", async () => {
+  const f = await fixture();
+  try {
+    const first = await new RunOrchestrator(
+      f.store,
+      adapter(async (_i, _e, _s, result, number) => {
+        if (number === 2) throw new Error("Lost final agent notification");
+        return { result, sawSubagent: true, cancelled: false };
+      }, f.root),
+    ).start(workflow());
+    const prompts: string[] = [];
+    const orch = new RunOrchestrator(
+      f.store,
+      adapter(async (i, _e, _s, result) => {
+        prompts.push(i.prompt);
+        return { result, sawSubagent: true, cancelled: false };
+      }, f.root),
+    );
+    const resumed = await orch.start(
+      first.snapshot,
+      first,
+      "architecture",
+      true,
+    );
+    assert.equal(resumed.status, "completed", resumed.error);
+    assert.equal(resumed.attempts[0].id, first.attempts[0].id);
+    assert.ok(
+      prompts[0].includes(
+        `${f.store.attemptDir(first, first.attempts[1])}/artifacts`,
+      ),
+    );
+    assert.match(
+      prompts[0],
+      /recovery material, not accepted predecessor inputs/,
+    );
+    const skipped = await orch.start(
+      first.snapshot,
+      first,
+      "implementation",
+      true,
+    );
+    assert.equal(skipped.status, "completed", skipped.error);
+    assert.equal(
+      skipped.attempts.some((a) => a.stageId === "architecture"),
+      false,
+    );
+    assert.equal(skipped.attempts[0].inheritedFrom, first.id);
+    await fs.unlink(
+      path.join(f.root, first.attempts[0].result!.artifacts[0].path),
+    );
+    const withoutReports = await orch.start(
+      first.snapshot,
+      first,
+      "quality",
+      true,
+    );
+    assert.equal(withoutReports.status, "completed", withoutReports.error);
+    assert.deepEqual(
+      withoutReports.attempts.map((a) => a.stageId),
+      ["quality", "deployment", "maintenance"],
+    );
   } finally {
     await f.cleanup();
   }

@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { RpcClient } from "./rpc";
-import { ResultJsonSchema, type FlowEvent } from "../shared/model";
+import {
+  ResultJsonSchema,
+  StageResultSchema,
+  type FlowEvent,
+} from "../shared/model";
 
 export interface ExecuteInput {
   runId: string;
@@ -49,6 +53,8 @@ export class CodexAdapter implements HarnessAdapter {
       finalText = "",
       stopping = signal.aborted;
     let sawSubagent = false;
+    let recoveryTurns = 0;
+    const completedTurns = new Set<string>();
     const children = new Set<string>(),
       terminalChildren = new Set<string>();
     let settle!: (v: ExecuteOutput) => void, fail!: (e: Error) => void;
@@ -91,6 +97,103 @@ export class CodexAdapter implements HarnessAdapter {
       void interrupt();
     };
     signal.addEventListener("abort", onAbort);
+    const startTurn = async (text: string, skills = input.skills) => {
+      finalText = "";
+      turnId = "";
+      const turn = await rpc.request("turn/start", {
+        threadId,
+        input: [
+          { type: "text", text, text_elements: [] },
+          ...skills.map((s) => ({ type: "skill", ...s })),
+        ],
+        outputSchema: ResultJsonSchema,
+      });
+      turnId = turn.turn.id;
+      if (stopping) void interrupt();
+    };
+    const finishTurn = async () => {
+      let result: unknown;
+      let validJson = false;
+      try {
+        result = JSON.parse(finalText);
+        const parsed = StageResultSchema.safeParse(result);
+        validJson =
+          parsed.success &&
+          parsed.data.runId === input.runId &&
+          parsed.data.nodeId === input.nodeId &&
+          parsed.data.attemptId === input.attemptId;
+      } catch {
+        // Ask the same session to collect its existing work into StageResult.
+      }
+      const activeChildren = new Set<string>();
+      await Promise.all(
+        [...children]
+          .filter((c) => !terminalChildren.has(c))
+          .map(async (child) => {
+            try {
+              const snapshot = await rpc.request(
+                "thread/read",
+                {
+                  threadId: child,
+                  includeTurns: false,
+                },
+                Math.min(5000, this.timeoutMs),
+              );
+              const status = snapshot.thread?.status?.type;
+              if (status === "idle") terminalChildren.add(child);
+              else if (status === "active") activeChildren.add(child);
+            } catch {
+              // Missing status telemetry alone does not invalidate stage artifacts.
+            }
+          }),
+      );
+      if (stopping) {
+        if ([...children].every((c) => terminalChildren.has(c)))
+          settle({ sawSubagent, cancelled: true });
+        else
+          fail(
+            new TransportInterrupted(
+              "Остановка всех дочерних агентов не подтверждена.",
+            ),
+          );
+        return;
+      }
+      const pending = [...children].filter((c) => !terminalChildren.has(c));
+      if ((!validJson || pending.length) && recoveryTurns < 2) {
+        recoveryTurns++;
+        send(
+          "running",
+          "Продолжаем текущий этап: собираем готовые артефакты и результаты субагентов.",
+        );
+        await startTurn(
+          `Continue the SAME Flow stage and attempt, preserving all identifiers and the artifact directory from the original task. Recovery ${recoveryTurns}/2. The previous turn ended ${validJson ? "without complete child lifecycle telemetry" : "without a valid final JSON result"}. Known agents requiring reconciliation: ${JSON.stringify(pending)}. Check their actual status, wait for any active agents and collect their results. Reuse files and reports already generated; do not redo finished work, launch later stages, or spawn replacement agents just to recreate artifacts. If work is unfinished, ask the existing agents to finish it. Inspect the mandatory reports in the original attempt directory and return one complete StageResult JSON with actual checks and evidence. Do not claim checks passed solely because reports exist. If agents are already idle or closed, do not wait for missing historical notifications: return the collected result.`,
+          [],
+        );
+        return;
+      }
+      if ([...activeChildren].some((c) => !terminalChildren.has(c))) {
+        fail(
+          new TransportInterrupted(
+            "Субагенты ещё работают после продолжения этапа. Готовые файлы сохранены; этап можно продолжить повторным запуском.",
+          ),
+        );
+        return;
+      }
+      if (!validJson) {
+        fail(
+          new Error(
+            "Codex не вернул корректный StageResult JSON после продолжения этапа.",
+          ),
+        );
+        return;
+      }
+      if (pending.length)
+        send(
+          "message",
+          "События завершения части субагентов недоступны. Полученный StageResult передан на проверку артефактов и критериев этапа.",
+        );
+      settle({ result, sawSubagent, cancelled: false });
+    };
     rpc.onDisconnect = (error) => {
       send("disconnected", "Соединение с Codex потеряно.");
       fail(new TransportInterrupted(error.message));
@@ -115,6 +218,19 @@ export class CodexAdapter implements HarnessAdapter {
     };
     rpc.onNotification = (method, p) => {
       if (!relevant(p)) return;
+      if (children.has(p.threadId)) {
+        if (
+          method === "thread/closed" ||
+          (method === "thread/status/changed" && p.status?.type === "idle") ||
+          method === "turn/completed"
+        )
+          terminalChildren.add(p.threadId);
+        else if (
+          method === "turn/started" ||
+          (method === "thread/status/changed" && p.status?.type === "active")
+        )
+          terminalChildren.delete(p.threadId);
+      }
       if (method === "turn/started" && p.threadId === threadId) {
         turnId = p.turn.id;
         if (stopping) void interrupt();
@@ -163,15 +279,13 @@ export class CodexAdapter implements HarnessAdapter {
               )
             )
               terminalChildren.add(child);
+            else if (["running", "pendingInit"].includes(state.status))
+              terminalChildren.delete(child);
           send(
             "subagent",
             `Делегирование: ${item.tool} (${item.status})`,
             `${p.threadId}:${item.id}:${method}`,
           );
-        }
-        if (sawSubagent && children.size > 1) {
-          void interrupt();
-          fail(new Error("Harness создал больше одного субагента для этапа."));
         }
         if (
           method === "item/completed" &&
@@ -198,8 +312,10 @@ export class CodexAdapter implements HarnessAdapter {
       if (
         method === "turn/completed" &&
         p.threadId === threadId &&
-        (!turnId || p.turn.id === turnId)
+        (!turnId || p.turn.id === turnId) &&
+        !completedTurns.has(p.turn.id)
       ) {
+        completedTurns.add(p.turn.id);
         if (p.turn.status === "interrupted") {
           if (stopping && [...children].every((c) => terminalChildren.has(c)))
             settle({ sawSubagent, cancelled: true });
@@ -225,17 +341,8 @@ export class CodexAdapter implements HarnessAdapter {
             ),
           );
         else {
-          try {
-            if ([...children].some((c) => !terminalChildren.has(c)))
-              throw new Error("Harness не дождался завершения субагента.");
-            settle({
-              result: JSON.parse(finalText),
-              sawSubagent,
-              cancelled: false,
-            });
-          } catch {
-            fail(new Error("Codex не вернул корректный StageResult JSON."));
-          }
+          turnId = "";
+          void finishTurn().catch(fail);
         }
       }
     };
@@ -260,16 +367,7 @@ export class CodexAdapter implements HarnessAdapter {
       threadId = start.thread.id;
       if (signal.aborted) return { sawSubagent: false, cancelled: true };
       send("message", "Сессия Codex создана; ожидается запуск субагента.");
-      const turn = await rpc.request("turn/start", {
-        threadId,
-        input: [
-          { type: "text", text: input.prompt, text_elements: [] },
-          ...input.skills.map((s) => ({ type: "skill", ...s })),
-        ],
-        outputSchema: ResultJsonSchema,
-      });
-      turnId = turn.turn.id;
-      if (stopping) void interrupt();
+      await startTurn(input.prompt);
       return await done;
     } finally {
       clearTimeout(timeout);

@@ -10,6 +10,7 @@ export const AgentNodeSchema = z
     stageId: id,
     role: id,
     task: z.string().max(100000),
+    allowDelegation: z.boolean().optional(),
     sprite: z.enum(["bot", "fox", "owl"]).default("bot"),
     iconPath: z.string().optional(),
   })
@@ -117,6 +118,7 @@ export interface Run {
   attempts: Attempt[];
   revisionOf?: string;
   restartStage?: string;
+  startStage?: string;
   staleStages?: string[];
   error?: string;
 }
@@ -186,6 +188,7 @@ export const RunSchema = z
     attempts: z.array(AttemptSchema),
     revisionOf: id.optional(),
     restartStage: id.optional(),
+    startStage: id.optional(),
     staleStages: z.array(id).optional(),
     error: z.string().optional(),
   })

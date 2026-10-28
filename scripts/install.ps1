@@ -20,14 +20,6 @@ $flowArguments = @('--install-extension', $flowVsix, '--force')
 if ($UserDataDir) { $flowArguments += @('--user-data-dir', $UserDataDir) }
 if ($ExtensionsDir) { $flowArguments += @('--extensions-dir', $ExtensionsDir) }
 
-# VS Code CLI's gallery client emits DEP0169 before Flow is activated.
-# Suppress only that known upstream warning for this child process.
-$flowPreviousNodeOptions = [Environment]::GetEnvironmentVariable('NODE_OPTIONS', 'Process')
-try {
-    $env:NODE_OPTIONS = (($flowPreviousNodeOptions + ' --disable-warning=DEP0169').Trim())
-    & $CodeCommand @flowArguments
-    $flowInstallExitCode = $LASTEXITCODE
-} finally {
-    [Environment]::SetEnvironmentVariable('NODE_OPTIONS', $flowPreviousNodeOptions, 'Process')
-}
+& $CodeCommand @flowArguments
+$flowInstallExitCode = $LASTEXITCODE
 exit $flowInstallExitCode

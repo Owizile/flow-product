@@ -180,6 +180,7 @@ function App() {
       : createWorkflow(() => crypto.randomUUID());
   });
   const [selected, setSelected] = useState("requirements");
+  const [startStage, setStartStage] = useState("requirements");
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"activity" | "results" | "history">(
     "activity",
@@ -237,6 +238,15 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [workflow, locked, !!state]);
   const method = methodologies[workflow.methodologyId];
+  useEffect(() => {
+    const next = method?.stages.find(
+      (s) =>
+        !run?.attempts.some(
+          (a) => a.stageId === s.id && a.status === "completed",
+        ),
+    );
+    setStartStage(next?.id || method?.stages[0]?.id || "requirements");
+  }, [run?.id, workflow.methodologyId]);
   const errors = useMemo(() => validateWorkflow(workflow), [workflow]);
   const update = useCallback(
     (id: string, patch: Partial<AgentNode>) => {
@@ -518,6 +528,18 @@ function App() {
         </div>
         <span className="toolbar-divider" />
         <div className="run-actions">
+          <select
+            aria-label="Начать с этапа"
+            value={startStage}
+            disabled={active}
+            onChange={(e) => setStartStage(e.currentTarget.value)}
+          >
+            {method?.stages.map((stage) => (
+              <option key={stage.id} value={stage.id}>
+                С этапа: {stage.label}
+              </option>
+            ))}
+          </select>
           {active ? (
             <button className="stop" onClick={() => send("stop")}>
               ■ Остановить
@@ -527,9 +549,15 @@ function App() {
               className="play"
               onClick={() => {
                 setError("");
-                act("play");
+                if (run || startStage !== method?.stages[0].id)
+                  send("startFrom", {
+                    workflow,
+                    stageId: startStage,
+                    ...(run ? { runId: run.id } : {}),
+                  });
+                else act("play");
               }}
-              disabled={!!run || errors.length > 0}
+              disabled={errors.length > 0}
               title={errors[0] || "Запустить настоящих субагентов Codex"}
             >
               ▶ Запустить
@@ -814,6 +842,26 @@ function App() {
                     Посмотреть промпт ↗
                   </button>
                   <div className="inspector-group">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={node.allowDelegation === true}
+                        disabled={locked}
+                        onChange={(e) =>
+                          update(node.id, {
+                            allowDelegation: e.currentTarget.checked,
+                          })
+                        }
+                      />{" "}
+                      Разрешить агенту создавать субагентов
+                    </label>
+                    <p className="muted">
+                      Если выключено, приложение добавляет в промпт агента
+                      запрет на дальнейшее делегирование. Харнес может запускать
+                      несколько агентов текущего этапа.
+                    </p>
+                  </div>
+                  <div className="inspector-group">
                     <label>НАВЫКИ</label>
                     {workflow.edges
                       .filter(
@@ -1021,7 +1069,7 @@ function App() {
             : "Редактор"}{" "}
           · {workflow.nodes.length} узлов · {workflow.edges.length} связей
         </span>
-        <span>v0.1.2</span>
+        <span>v0.1.4</span>
       </footer>
       {expanded && node?.type === "agent" && (
         <div className="modal-backdrop">

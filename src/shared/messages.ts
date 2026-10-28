@@ -31,6 +31,14 @@ export const MessageSchema = z.discriminatedUnion("type", [
   withWorkflow("duplicate"),
   withWorkflow("export"),
   withWorkflow("play"),
+  z
+    .object({
+      type: z.literal("startFrom"),
+      workflow: WorkflowSchema,
+      stageId: z.string().min(1),
+      runId: z.string().optional(),
+    })
+    .strict(),
   withWorkflow("skill"),
   z
     .object({

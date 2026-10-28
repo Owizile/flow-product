@@ -620,25 +620,39 @@ class FlowController {
         if (choice) await vscode.env.clipboard.writeText(prompt);
         return;
       }
+      case "startFrom":
       case "play": {
         this.editable();
         const errors = validateWorkflow(m.workflow);
         if (errors.length) throw new Error(errors.join("\n"));
         this.workflow = WorkflowSchema.parse(m.workflow);
+        const previous =
+          m.type === "startFrom" && m.runId
+            ? (await this.store.history()).find((r) => r.id === m.runId)
+            : undefined;
+        if (m.type === "startFrom" && m.runId && !previous)
+          throw new Error("Исходный запуск не найден.");
         await this.preflight(this.workflow);
         await this.store.saveWorkflow(this.workflow);
         this.events = [];
-        void this.orchestrator.start(this.workflow).then(
-          async (run) => {
-            this.run = run;
-            await this.sendState();
-          },
-          (e) =>
-            this.panel.webview.postMessage({
-              type: "error",
-              message: e.message,
-            }),
-        );
+        void this.orchestrator
+          .start(
+            this.workflow,
+            previous,
+            m.type === "startFrom" ? m.stageId : undefined,
+            m.type === "startFrom",
+          )
+          .then(
+            async (run) => {
+              this.run = run;
+              await this.sendState();
+            },
+            (e) =>
+              this.panel.webview.postMessage({
+                type: "error",
+                message: e.message,
+              }),
+          );
         return;
       }
       case "retry": {
@@ -657,7 +671,7 @@ class FlowController {
         await this.preflight(this.workflow);
         this.events = [];
         void this.orchestrator
-          .start(previous.snapshot, previous, m.stageId)
+          .start(previous.snapshot, previous, m.stageId, !!previous.startStage)
           .then(
             async (run) => {
               this.run = run;
