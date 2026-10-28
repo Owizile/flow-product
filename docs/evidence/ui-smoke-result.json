@@ -3,6 +3,11 @@
   "environment": "Chromium headless, built Webview with VS Code message bridge stub",
   "checks": [
     "render six nodes",
+    "three interface sizes and persisted preferences",
+    "collapse panel frees canvas space; tabs reopen it",
+    "focus canvas hides and restores side panels",
+    "read selected card at 100 percent zoom",
+    "large text and collapsed focus canvas at 900px and 600px widths",
     "edit name and tasks",
     "save correct workflow",
     "drag node",

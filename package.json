@@ -2,7 +2,7 @@
   "name": "flow-waterfall",
   "displayName": "Flow — Waterfall для Codex",
   "description": "Визуальные цепочки субагентов Codex по методике Waterfall",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "flow-education",
   "license": "MIT",
   "engines": {
@@ -62,7 +62,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test.mjs",
-    "package": "vsce package --no-dependencies --no-rewrite-relative-links --allow-missing-repository --out flow-waterfall-0.1.1.vsix",
+    "package": "vsce package --no-dependencies --no-rewrite-relative-links --allow-missing-repository --out flow-waterfall-0.1.2.vsix",
     "vscode:prepublish": "npm run build",
     "probe": "node scripts/smoke.cjs",
     "install:vsix": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1",

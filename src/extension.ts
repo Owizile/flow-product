@@ -370,6 +370,7 @@ class FlowController {
       history,
       icons,
       characters,
+      preferences: this.context.workspaceState.get("flow.uiPreferences"),
       reduceMotion: vscode.workspace
         .getConfiguration("flow")
         .get("reduceMotion", false),
@@ -377,6 +378,12 @@ class FlowController {
   }
   private async message(m: WebviewMessage): Promise<void> {
     switch (m.type) {
+      case "preferences":
+        await this.context.workspaceState.update(
+          "flow.uiPreferences",
+          m.preferences,
+        );
+        return;
       case "ready":
         await this.sendState();
         return;

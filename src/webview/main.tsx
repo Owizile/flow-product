@@ -19,6 +19,7 @@ import {
   type Node,
   type NodeChange,
   type EdgeChange,
+  type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import "./style.css";
@@ -34,7 +35,7 @@ import {
   type AgentNode,
   type FlowNode,
 } from "../shared/model";
-import { HostMessageSchema } from "../shared/messages";
+import { HostMessageSchema, UiPreferencesSchema } from "../shared/messages";
 
 declare function acquireVsCodeApi(): {
   postMessage(message: unknown): void;
@@ -42,6 +43,9 @@ declare function acquireVsCodeApi(): {
   setState(state: unknown): void;
 };
 const vscode = acquireVsCodeApi();
+const cachedEditor = vscode.getState() as
+  | { workflow?: unknown; preferences?: unknown }
+  | undefined;
 const send = (type: string, data: Record<string, unknown> = {}) =>
   vscode.postMessage({ type, ...data });
 type State = {
@@ -162,11 +166,15 @@ function elapsed(ms: number): string {
     .padStart(2, "0")}:${(s % 60).toString().padStart(2, "0")}`;
 }
 function App() {
+  const [preferences, setPreferences] = useState(() => {
+    const cached = UiPreferencesSchema.safeParse(cachedEditor?.preferences);
+    return cached.success ? cached.data : UiPreferencesSchema.parse({});
+  });
+  const preferencesLoaded = useRef(false);
+  const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
   const [workflow, setWorkflow] = useState<Workflow>(() => {
-    const cached = WorkflowSchema.safeParse(
-      (vscode.getState() as { workflow?: unknown } | undefined)?.workflow,
-    );
+    const cached = WorkflowSchema.safeParse(cachedEditor?.workflow);
     return cached.success
       ? cached.data
       : createWorkflow(() => crypto.randomUUID());
@@ -190,6 +198,10 @@ function App() {
       }
       const message = parsed.data;
       if (message.type === "state") {
+        if (!preferencesLoaded.current) {
+          if (message.preferences) setPreferences(message.preferences);
+          preferencesLoaded.current = true;
+        }
         setState(message);
         setWorkflow(message.workflow);
         setError("");
@@ -207,8 +219,19 @@ function App() {
   const locked = active || !!state?.run;
   const run = state?.run;
   useEffect(() => {
+    document.documentElement.style.fontSize = `${{ compact: 12, comfortable: 14, large: 16 }[preferences.size]}px`;
+  }, [preferences.size]);
+  useEffect(() => {
+    if (!state) return;
+    vscode.setState({ workflow, preferences });
+  }, [workflow, preferences, !!state]);
+  const changePreferences = (patch: Partial<typeof preferences>) => {
+    const next = { ...preferences, ...patch };
+    setPreferences(next);
+    send("preferences", { preferences: next });
+  };
+  useEffect(() => {
     if (!state || locked) return;
-    vscode.setState({ workflow });
     const timer = window.setTimeout(() => send("draft", { workflow }), 200);
     draftTimer.current = timer;
     return () => window.clearTimeout(timer);
@@ -420,7 +443,9 @@ function App() {
       </main>
     );
   return (
-    <main className={state.reduceMotion ? "reduce-motion" : ""}>
+    <main
+      className={`${state.reduceMotion ? "reduce-motion" : ""} ${preferences.focusCanvas ? "focus-canvas" : ""}`}
+    >
       <header className="app-header">
         <div className="brand">
           <span className="brand-mark">f</span>
@@ -431,6 +456,30 @@ function App() {
         </div>
         <div className="method-badge">
           <span /> {method?.label.toUpperCase()} <small>01</small>
+        </div>
+        <div className="view-settings">
+          <label htmlFor="interface-size">Интерфейс</label>
+          <select
+            id="interface-size"
+            value={preferences.size}
+            onChange={(e) =>
+              changePreferences({
+                size: e.target.value as typeof preferences.size,
+              })
+            }
+          >
+            <option value="compact">Компактный</option>
+            <option value="comfortable">Обычный</option>
+            <option value="large">Крупный</option>
+          </select>
+          <button
+            aria-pressed={preferences.focusCanvas}
+            onClick={() =>
+              changePreferences({ focusCanvas: !preferences.focusCanvas })
+            }
+          >
+            {preferences.focusCanvas ? "Вернуть панели" : "Больше холста"}
+          </button>
         </div>
         <button
           className="quiet"
@@ -626,6 +675,9 @@ function App() {
             <span>Последовательно · {method?.stages.length} этапов</span>
           </div>
           <ReactFlow
+            onInit={(instance) => {
+              flow.current = instance;
+            }}
             autoPanOnNodeFocus={false}
             nodes={nodes}
             edges={edges}
@@ -653,7 +705,23 @@ function App() {
             }}
           >
             <Background color="#33413e" gap={24} size={1} />
-            <Controls showInteractive={false} fitViewOptions={fitViewOptions} />
+            <Controls showInteractive={false} fitViewOptions={fitViewOptions}>
+              <button
+                className="react-flow__controls-button"
+                title="Читать выбранную карточку"
+                aria-label="Читать выбранную карточку"
+                onClick={() =>
+                  void flow.current?.fitView({
+                    nodes: [{ id: selected }],
+                    minZoom: 1,
+                    maxZoom: 1,
+                    duration: state.reduceMotion ? 0 : 200,
+                  })
+                }
+              >
+                Аа
+              </button>
+            </Controls>
             <MiniMap
               style={{ width: 160, height: 100, overflow: "hidden" }}
               ariaLabel="Мини-карта проекта"
@@ -801,7 +869,10 @@ function App() {
           </div>
         </aside>
       </section>
-      <section className="execution">
+      <section
+        className={`execution ${preferences.panelCollapsed ? "collapsed" : ""}`}
+        aria-label="Панель выполнения"
+      >
         <div className="execution-heading">
           <div className="tabs">
             {(["activity", "results", "history"] as const).map((t) => (
@@ -810,6 +881,7 @@ function App() {
                 className={tab === t ? "active" : ""}
                 onClick={() => {
                   setTab(t);
+                  changePreferences({ panelCollapsed: false });
                   if (t === "history") send("history");
                 }}
               >
@@ -835,8 +907,22 @@ function App() {
               />
             </div>
           </div>
+          <button
+            className="panel-toggle"
+            aria-expanded={!preferences.panelCollapsed}
+            aria-controls="execution-content"
+            onClick={() =>
+              changePreferences({ panelCollapsed: !preferences.panelCollapsed })
+            }
+          >
+            {preferences.panelCollapsed ? "Развернуть ▴" : "Свернуть ▾"}
+          </button>
         </div>
-        <div className="execution-content">
+        <div
+          id="execution-content"
+          className="execution-content"
+          hidden={preferences.panelCollapsed}
+        >
           {tab === "activity" ? (
             state.events.length ? (
               <div className="event-list">
@@ -935,7 +1021,7 @@ function App() {
             : "Редактор"}{" "}
           · {workflow.nodes.length} узлов · {workflow.edges.length} связей
         </span>
-        <span>v0.1.1</span>
+        <span>v0.1.2</span>
       </footer>
       {expanded && node?.type === "agent" && (
         <div className="modal-backdrop">

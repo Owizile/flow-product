@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
   font-family: var(--vscode-font-family, Inter, "Segoe UI", sans-serif);
-  font-size: 12px;
+  font-size: 14px;
   color: #dce8e3;
   background: #101918;
   --mint: #89dfc6;
@@ -67,15 +67,15 @@ textarea {
 }
 main {
   height: 100vh;
-  min-height: 630px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
 small {
-  font-size: 10px;
+  font-size: 0.83333rem;
 }
 h2 {
-  font-size: 17px;
+  font-size: 1.41667rem;
   font-weight: 550;
   margin: 12px 0 8px;
   letter-spacing: -0.4px;
@@ -84,13 +84,13 @@ p {
   line-height: 1.6;
 }
 label {
-  font-size: 10px;
+  font-size: 0.83333rem;
   letter-spacing: 1px;
   color: #9aafa1;
 }
 .muted {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.91667rem;
   line-height: 1.8;
 }
 .dim {
@@ -122,14 +122,14 @@ label {
   color: #163726;
   font-family: Georgia, serif;
   font-style: italic;
-  font-size: 35px;
+  font-size: 2.91667rem;
   font-weight: bold;
   line-height: 30px;
   text-align: center;
   display: inline-block;
 }
 .brand strong {
-  font-size: 27px;
+  font-size: 2.25rem;
   letter-spacing: -1px;
   font-weight: 650;
 }
@@ -139,7 +139,7 @@ label {
   margin-left: 13px;
 }
 .project-caption {
-  font-size: 9px;
+  font-size: 0.75rem;
   letter-spacing: 1.8px;
   color: #829b88;
 }
@@ -148,7 +148,7 @@ label {
   border-radius: 20px;
   padding: 6px 11px;
   font-family: Consolas, monospace;
-  font-size: 10px;
+  font-size: 0.83333rem;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -173,7 +173,7 @@ label {
   border: 0;
   background: none;
   color: #9bb5a3;
-  font-size: 10px;
+  font-size: 0.83333rem;
 }
 .toolbar {
   padding: 16px 24px;
@@ -187,14 +187,14 @@ label {
   margin-right: auto;
 }
 .eyebrow {
-  font-size: 8px;
+  font-size: 0.66667rem;
   letter-spacing: 1.7px;
   color: #789582;
   display: block;
   margin-bottom: 5px;
 }
 .workflow-title input {
-  font-size: 18px;
+  font-size: 1.5rem;
   font-weight: 550;
   letter-spacing: -0.4px;
   padding: 0;
@@ -209,7 +209,7 @@ label {
 .file-actions button {
   background: transparent;
   border-color: transparent;
-  font-size: 10px;
+  font-size: 0.83333rem;
   padding: 7px;
 }
 .toolbar-divider {
@@ -245,7 +245,7 @@ label {
 }
 .brief > label {
   min-width: 125px;
-  font-size: 9px;
+  font-size: 0.75rem;
   line-height: 1.8;
   color: #b6cfb7;
 }
@@ -253,7 +253,7 @@ label {
   display: block;
   letter-spacing: 0;
   color: #718e79;
-  font-size: 10px;
+  font-size: 0.83333rem;
 }
 .brief textarea {
   flex: 1;
@@ -261,14 +261,14 @@ label {
   border: 0;
   resize: none;
   padding: 0;
-  font-size: 12px;
+  font-size: 1rem;
 }
 .brief .approval-toggle {
   display: flex;
   align-items: center;
   gap: 6px;
   letter-spacing: 0;
-  font-size: 10px;
+  font-size: 0.83333rem;
   color: #9eb5a4;
   min-width: 165px;
 }
@@ -282,7 +282,7 @@ label {
   border-radius: 4px;
   background: #302c1d;
   color: #d8cda3;
-  font-size: 11px;
+  font-size: 0.91667rem;
   display: flex;
   align-items: center;
   gap: 15px;
@@ -306,7 +306,7 @@ label {
 .workspace {
   display: flex;
   flex: 1;
-  min-height: 300px;
+  min-height: 120px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
@@ -321,7 +321,7 @@ label {
   overflow: auto;
 }
 .section-label {
-  font-size: 8px;
+  font-size: 0.66667rem;
   letter-spacing: 1.7px;
   color: #7d9d83;
   display: flex;
@@ -344,13 +344,13 @@ label {
   border: 0;
   padding: 10px 5px;
   gap: 9px;
-  font-size: 10px;
+  font-size: 0.83333rem;
   border-radius: 4px;
 }
 .catalog-item small {
   display: block;
   font-family: Consolas, monospace;
-  font-size: 8px;
+  font-size: 0.66667rem;
   color: #728a77;
   margin-top: 4px;
 }
@@ -363,12 +363,12 @@ label {
   place-items: center;
   width: 23px;
   height: 25px;
-  font-size: 9px;
+  font-size: 0.75rem;
 }
 .catalog-add {
   margin-left: auto;
   color: #738a75;
-  font-size: 13px;
+  font-size: 1.08333rem;
 }
 .library-skills {
   border-top: 1px solid var(--line);
@@ -379,12 +379,12 @@ label {
   width: 100%;
   color: #acb89e;
   background: none;
-  font-size: 10px;
+  font-size: 0.83333rem;
 }
 .hint {
   display: block;
   color: #6e8775;
-  font-size: 9px;
+  font-size: 0.75rem;
   line-height: 1.8;
   margin-top: 12px;
 }
@@ -392,13 +392,13 @@ label {
   margin-top: auto;
   padding-top: 25px;
   color: #a3bea8;
-  font-size: 9px;
+  font-size: 0.75rem;
 }
 .library-bottom small {
   display: block;
   margin: 6px 0 0 9px;
   color: #657b6b;
-  font-size: 9px;
+  font-size: 0.75rem;
 }
 .canvas-shell {
   flex: 1;
@@ -414,7 +414,7 @@ label {
   right: 20px;
   display: flex;
   justify-content: space-between;
-  font-size: 8px;
+  font-size: 0.66667rem;
   letter-spacing: 1.5px;
   color: #6b8773;
   pointer-events: none;
@@ -426,7 +426,7 @@ label {
   position: absolute;
   bottom: 18px;
   left: 63px;
-  font-size: 9px;
+  font-size: 0.75rem;
   color: #6e8b79;
   pointer-events: none;
 }
@@ -485,7 +485,7 @@ label {
   width: 100%;
   margin-bottom: 8px;
   text-align: left;
-  font-size: 10px;
+  font-size: 0.83333rem;
   background: #292736;
   color: #c6b7d9;
   border-color: #514762;
@@ -494,7 +494,7 @@ label {
   display: none;
 }
 .react-flow__edge-text {
-  font-size: 9px;
+  font-size: 0.75rem;
 }
 .agent-card {
   width: 290px;
@@ -520,11 +520,11 @@ label {
 }
 .stage-number {
   font-family: Consolas, monospace;
-  font-size: 10px;
+  font-size: 0.83333rem;
   color: #8cae93;
 }
 .status-tag {
-  font-size: 8px;
+  font-size: 0.66667rem;
   border-radius: 3px;
   background: #2c4132;
   padding: 3px 6px;
@@ -558,7 +558,7 @@ label {
 }
 .agent-identity small {
   font-family: Consolas, monospace;
-  font-size: 8px;
+  font-size: 0.66667rem;
   color: #7d9d86;
   display: block;
   margin-bottom: 3px;
@@ -572,7 +572,7 @@ label {
   background: #35543b;
   display: grid;
   place-items: center;
-  font-size: 25px;
+  font-size: 2.08333rem;
   flex-shrink: 0;
   position: relative;
 }
@@ -583,7 +583,7 @@ label {
   left: 11px;
   letter-spacing: 5px;
   color: #172a1b;
-  font-size: 15px;
+  font-size: 1.25rem;
 }
 .sprite img {
   width: 100%;
@@ -608,7 +608,7 @@ label {
   background: none;
   border: 0;
   padding: 0;
-  font-size: 16px;
+  font-size: 1.33333rem;
   font-weight: 600;
   letter-spacing: -0.3px;
   width: 200px;
@@ -616,7 +616,7 @@ label {
 }
 .task-label {
   padding: 0 14px;
-  font-size: 8px;
+  font-size: 0.66667rem;
   letter-spacing: 1.2px;
   color: #75977d;
 }
@@ -626,7 +626,7 @@ label {
   width: calc(100% - 28px);
   min-height: 85px;
   margin: 7px 14px 13px;
-  font-size: 10px;
+  font-size: 0.83333rem;
   background: #15251a;
   border-color: #3b5140;
   line-height: 1.7;
@@ -638,7 +638,7 @@ label {
   padding: 10px 14px;
   border-top: 1px solid #354a3a;
   color: #83a68b;
-  font-size: 8px;
+  font-size: 0.66667rem;
   font-family: Consolas, monospace;
 }
 .status-failed,
@@ -672,22 +672,22 @@ label {
   border-color: #c7b7e3;
 }
 .skill-glyph {
-  font-size: 23px;
+  font-size: 1.91667rem;
   color: #bca7dc;
 }
 .skill-card small {
   display: block;
   color: #8d809e;
-  font-size: 7px;
+  font-size: 0.58333rem;
   letter-spacing: 1px;
   margin-bottom: 5px;
 }
 .skill-card strong {
-  font-size: 12px;
+  font-size: 1rem;
 }
 .skill-card p {
   font-family: Consolas, monospace;
-  font-size: 8px;
+  font-size: 0.66667rem;
   word-break: break-all;
   color: #8e809e;
   margin-bottom: 0;
@@ -703,14 +703,14 @@ label {
   flex-direction: column;
 }
 .inspector > .mono {
-  font-size: 10px;
+  font-size: 0.83333rem;
 }
 .inspector-group {
   margin-top: 24px;
 }
 .inspector-group > label {
   display: block;
-  font-size: 8px;
+  font-size: 0.66667rem;
   letter-spacing: 1.3px;
   margin-bottom: 11px;
   color: #7d9c83;
@@ -720,7 +720,7 @@ label {
   gap: 7px;
 }
 .sprite-options button {
-  font-size: 20px;
+  font-size: 1.66667rem;
   width: 42px;
   height: 42px;
   padding: 4px;
@@ -731,7 +731,7 @@ label {
   background: #34543a;
 }
 .task-preview {
-  font-size: 11px;
+  font-size: 0.91667rem;
   line-height: 1.8;
   color: #b2cbb8;
   margin-bottom: 6px;
@@ -741,14 +741,14 @@ label {
   border: 0;
   color: #9dddb8;
   padding: 0;
-  font-size: 10px;
+  font-size: 0.83333rem;
 }
 .wide {
   width: 100%;
   margin-top: 20px;
   background: #213729;
   border-color: #44634b;
-  font-size: 10px;
+  font-size: 0.83333rem;
 }
 .attached-skill {
   padding: 6px 8px;
@@ -756,7 +756,7 @@ label {
   background: #292736;
   border-radius: 4px;
   margin-top: 5px;
-  font-size: 10px;
+  font-size: 0.83333rem;
   color: #bfadcf;
 }
 .method-rule {
@@ -765,11 +765,11 @@ label {
   color: #6e8c74;
 }
 .method-rule small {
-  font-size: 8px;
+  font-size: 0.66667rem;
   letter-spacing: 1.5px;
 }
 .method-rule p {
-  font-size: 10px;
+  font-size: 0.83333rem;
   line-height: 1.8;
   color: #8faa97;
 }
@@ -777,12 +777,12 @@ label {
   padding: 14px 0;
   border-top: 1px solid var(--line);
   margin-top: 22px;
-  font-size: 10px;
+  font-size: 0.83333rem;
   color: #9bb7a3;
 }
 .attempt-summary small {
   display: block;
-  font-size: 9px;
+  font-size: 0.75rem;
   line-height: 1.7;
   color: #779980;
 }
@@ -791,7 +791,7 @@ label {
   white-space: pre-wrap;
 }
 .path {
-  font-size: 10px;
+  font-size: 0.83333rem;
   word-break: break-all;
 }
 .execution {
@@ -821,7 +821,7 @@ label {
   border-radius: 0;
   background: transparent;
   padding: 0 1px;
-  font-size: 11px;
+  font-size: 0.91667rem;
   color: #7d9b85;
 }
 .tabs button.active {
@@ -832,7 +832,7 @@ label {
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 9px;
+  font-size: 0.75rem;
   color: #98b8a1;
 }
 .rest-dot {
@@ -871,23 +871,23 @@ label {
   color: #819f89;
 }
 .empty-state > span {
-  font-size: 35px;
+  font-size: 2.91667rem;
   font-family: Georgia, serif;
   color: #42664d;
 }
 .empty-state strong {
-  font-size: 11px;
+  font-size: 0.91667rem;
   font-weight: 500;
   color: #a0bba7;
 }
 .empty-state p {
-  font-size: 10px;
+  font-size: 0.83333rem;
   margin: 6px 0;
   color: #63816c;
 }
 .event-list {
   font-family: Consolas, monospace;
-  font-size: 10px;
+  font-size: 0.83333rem;
 }
 .event {
   display: flex;
@@ -914,7 +914,7 @@ label {
   gap: 16px;
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 10px;
+  font-size: 0.83333rem;
 }
 .result-row > div:first-child {
   min-width: 160px;
@@ -933,7 +933,7 @@ label {
 }
 .artifact-links button,
 .result-row > button {
-  font-size: 9px;
+  font-size: 0.75rem;
   background: none;
   color: #a3cfb3;
   padding: 4px 6px;
@@ -947,7 +947,7 @@ label {
   text-align: left;
   min-width: 240px;
   background: #1b2b20;
-  font-size: 11px;
+  font-size: 0.91667rem;
 }
 .history-list small {
   display: block;
@@ -962,12 +962,12 @@ label {
   align-items: center;
   padding: 0 18px;
   gap: 25px;
-  font-size: 9px;
+  font-size: 0.75rem;
   color: #7da38a;
 }
 .statusbar > span:first-child {
   color: #acd6b8;
-  font-size: 8px;
+  font-size: 0.66667rem;
   letter-spacing: 0.6px;
 }
 .statusbar > span:last-child {
@@ -1009,12 +1009,107 @@ label {
 .task-modal textarea {
   flex: 1;
   resize: none;
-  font-size: 13px;
+  font-size: 1.08333rem;
   background: #102017;
 }
 .reduce-motion * {
   animation: none !important;
   transition: none !important;
+}
+.view-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.view-settings label {
+  letter-spacing: 0;
+}
+.view-settings select {
+  background: #1b2923;
+  color: #dce8e3;
+  border: 1px solid #49664e;
+  border-radius: 5px;
+  padding: 6px;
+}
+.app-header {
+  height: auto;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  gap: 12px;
+}
+.toolbar {
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.brief textarea {
+  min-width: 0;
+}
+.execution {
+  flex-shrink: 0;
+  height: clamp(130px, 23vh, 250px);
+  min-height: 0;
+}
+.execution-heading {
+  height: auto;
+  min-height: 44px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 5px 18px;
+}
+.tabs {
+  min-height: 32px;
+  gap: 16px;
+}
+.panel-toggle {
+  margin-left: auto;
+  font-size: 0.91667rem;
+  white-space: nowrap;
+}
+.execution.collapsed {
+  height: auto;
+}
+.execution-content[hidden] {
+  display: none;
+}
+.focus-canvas .library,
+.focus-canvas .inspector,
+.focus-canvas .brief {
+  display: none;
+}
+.workspace {
+  overflow: hidden;
+}
+.statusbar {
+  flex-shrink: 0;
+  height: auto;
+  min-height: 26px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.agent-identity > div:last-child {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .project-caption,
+  .method-badge,
+  .run-summary .progress-track {
+    display: none;
+  }
+  .execution-heading {
+    padding: 4px 8px;
+    gap: 4px 8px;
+  }
+  .tabs {
+    gap: 8px;
+  }
+  .library {
+    display: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -1054,16 +1149,16 @@ label {
     gap: 0;
   }
   .file-actions button {
-    font-size: 9px;
+    font-size: 0.75rem;
     padding: 5px;
   }
   .workflow-title input {
     width: 170px;
-    font-size: 16px;
+    font-size: 1.33333rem;
   }
   .brief .approval-toggle {
     min-width: 140px;
-    font-size: 9px;
+    font-size: 0.75rem;
   }
 }
 @media (max-width: 800px) {
@@ -1098,7 +1193,7 @@ label {
     display: none;
   }
   .method-badge {
-    font-size: 8px;
+    font-size: 0.66667rem;
   }
   .app-header {
     padding: 0 15px;

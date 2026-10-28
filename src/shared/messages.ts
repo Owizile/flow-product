@@ -4,7 +4,20 @@ const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
 const withWorkflow = <T extends string>(type: T) =>
   z.object({ type: z.literal(type), workflow: WorkflowSchema }).strict();
+export const UiPreferencesSchema = z
+  .object({
+    size: z.enum(["compact", "comfortable", "large"]).default("comfortable"),
+    panelCollapsed: z.boolean().default(false),
+    focusCanvas: z.boolean().default(false),
+  })
+  .strict();
 export const MessageSchema = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("preferences"),
+      preferences: UiPreferencesSchema,
+    })
+    .strict(),
   plain("ready"),
   plain("new"),
   plain("open"),
@@ -61,6 +74,7 @@ export const HostStateSchema = z
       )
       .default([]),
     reduceMotion: z.boolean(),
+    preferences: UiPreferencesSchema.optional(),
   })
   .strict();
 export const HostMessageSchema = z.discriminatedUnion("type", [

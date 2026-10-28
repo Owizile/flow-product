@@ -66,13 +66,78 @@ const { randomUUID } = require("node:crypto");
               10,
             );
         },
-        getState() {},
-        setState() {},
+        getState() {
+          return window.__editorState;
+        },
+        setState(value) {
+          window.__editorState = value;
+        },
       });
     }, state);
     await page.addStyleTag({ path: path.resolve("dist/webview.css") });
     await page.addScriptTag({ path: path.resolve("dist/webview.js") });
     await page.getByRole("button", { name: "▶ Запустить" }).waitFor();
+    const sizePicker = page.getByLabel("Интерфейс", { exact: true });
+    for (const [preset, expected] of [
+      ["compact", 12],
+      ["comfortable", 14],
+      ["large", 16],
+    ]) {
+      await sizePicker.selectOption(preset);
+      await page.waitForFunction(
+        (size) =>
+          parseFloat(getComputedStyle(document.documentElement).fontSize) ===
+          size,
+        expected,
+      );
+    }
+    const workspaceHeight = await page
+      .locator(".workspace")
+      .evaluate((el) => el.clientHeight);
+    await page.getByRole("button", { name: "Свернуть ▾", exact: true }).click();
+    if (await page.locator("#execution-content").isVisible())
+      throw new Error("Bottom panel did not collapse");
+    if (
+      (await page.locator(".workspace").evaluate((el) => el.clientHeight)) <=
+      workspaceHeight
+    )
+      throw new Error("Collapse did not free canvas space");
+    await page.getByRole("button", { name: "История", exact: true }).click();
+    if (!(await page.locator("#execution-content").isVisible()))
+      throw new Error("Tab click did not expand bottom panel");
+    const canvasWidth = await page
+      .locator(".canvas-shell")
+      .evaluate((el) => el.clientWidth);
+    await page
+      .getByRole("button", { name: "Больше холста", exact: true })
+      .click();
+    if (
+      (await page.locator(".canvas-shell").evaluate((el) => el.clientWidth)) <=
+      canvasWidth
+    )
+      throw new Error("Focus mode did not enlarge canvas");
+    if (await page.locator(".library").isVisible())
+      throw new Error("Focus mode left the library visible");
+    await page
+      .getByRole("button", { name: "Вернуть панели", exact: true })
+      .click();
+    await sizePicker.selectOption("comfortable");
+    await page
+      .getByRole("button", { name: "Читать выбранную карточку", exact: true })
+      .click();
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".react-flow__viewport")
+        .style.transform.includes("scale(1)"),
+    );
+    await page.locator(".react-flow__controls-fitview").click();
+    const persisted = await page.evaluate(() => window.__editorState);
+    if (
+      persisted.preferences.size !== "comfortable" ||
+      persisted.preferences.panelCollapsed ||
+      persisted.preferences.focusCanvas
+    )
+      throw new Error("UI preferences not persisted with workflow");
     await page.getByLabel("Название процесса").fill("Проверка UI");
     await page
       .getByLabel("Общая задача", { exact: false })
@@ -259,6 +324,36 @@ const { randomUUID } = require("node:crypto");
     });
     await page.locator(".react-flow__controls-fitview").click();
     await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await sizePicker.selectOption("large");
+    await page
+      .getByRole("button", { name: "Больше холста", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Свернуть ▾", exact: true }).click();
+    for (const width of [900, 600]) {
+      await page.setViewportSize({ width, height: 700 });
+      const geometry = await page.evaluate(() => ({
+        width: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        canvasHeight: document.querySelector(".canvas-shell").clientHeight,
+      }));
+      if (geometry.scrollWidth > geometry.width || geometry.canvasHeight < 120)
+        throw new Error("Narrow layout unusable: " + JSON.stringify(geometry));
+      if (
+        !(await page
+          .getByRole("button", { name: "Развернуть ▴", exact: true })
+          .isVisible())
+      )
+        throw new Error("Panel toggle inaccessible in narrow layout");
+    }
+    await page.setViewportSize({ width: 1500, height: 1000 });
+    await page
+      .getByRole("button", { name: "Вернуть панели", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Развернуть ▴", exact: true })
+      .click();
+    await sizePicker.selectOption("comfortable");
+    await page.locator(".react-flow__controls-fitview").click();
     const screenshot = path.resolve("docs", "flow-preview.png");
     await page.screenshot({ path: screenshot, fullPage: true });
     if (errors.length) throw new Error(errors.join("\n"));
@@ -268,6 +363,11 @@ const { randomUUID } = require("node:crypto");
         "Chromium headless, built Webview with VS Code message bridge stub",
       checks: [
         "render six nodes",
+        "three interface sizes and persisted preferences",
+        "collapse panel frees canvas space; tabs reopen it",
+        "focus canvas hides and restores side panels",
+        "read selected card at 100 percent zoom",
+        "large text and collapsed focus canvas at 900px and 600px widths",
         "edit name and tasks",
         "save correct workflow",
         "drag node",

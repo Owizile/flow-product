@@ -124,6 +124,21 @@ test("editor host: history is metadata only; draft, characters and optional calc
       );
     }
     const draft = structuredClone(state.workflow);
+    const preferences = {
+      size: "large",
+      panelCollapsed: true,
+      focusCanvas: true,
+    };
+    const beforePreferences = panel.messages.length;
+    panel.receive({ type: "preferences", preferences });
+    await wait(
+      () => (saved.get("flow.uiPreferences") as any)?.size === "large",
+    );
+    assert.equal(
+      panel.messages.length,
+      beforePreferences,
+      "Preferences must not replace the graph",
+    );
     draft.nodes[0].position = { x: 725, y: 385 };
     panel.receive({ type: "draft", workflow: draft });
     await wait(
@@ -143,6 +158,7 @@ test("editor host: history is metadata only; draft, characters and optional calc
     panel = panels.at(-1);
     state = latest(panel);
     assert.deepEqual(state.workflow.nodes[0].position, { x: 725, y: 385 });
+    assert.deepEqual(state.preferences, preferences);
     selectedFile = path.join(root, "character.png");
     await fs.writeFile(
       selectedFile,
