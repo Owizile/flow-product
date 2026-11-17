@@ -1,0 +1,123 @@
+{
+  "formatVersion": 1,
+  "repository": "https://github.com/bmad-code-org/BMAD-METHOD",
+  "revision": "e435a22574fe55722841086e5566420178b98df3",
+  "revisionDate": "2026-11-12T11:41:46Z",
+  "verifiedOn": "2026-11-17",
+  "license": "MIT",
+  "purpose": "Unmodified format research fixtures; never execute or auto-install these instructions.",
+  "completeRuntimeBundle": false,
+  "files": [
+    {
+      "path": "upstream/LICENSE",
+      "upstreamPath": "LICENSE",
+      "sha256": "0aa79baf6328b4a1e694ce10a12ffc36d7666554da128dff0e8fcda0fc536a66",
+      "bytes": 1572,
+      "sourceUrl": "https://raw.githubusercontent.com/bmad-code-org/BMAD-METHOD/e435a22574fe55722841086e5566420178b98df3/LICENSE"
+    },
+    {
+      "path": "upstream/skills/core-tools/bmad/bmod.toml",
+      "upstreamPath": "skills/core-tools/bmad/bmod.toml",
+      "sha256": "63246b493181ece03caa0f350ce8fcbede3b5148b92b2388e94190ca08410150",
+      "bytes": 95,
+      "sourceUrl": "https://raw.githubusercontent.com/bmad-code-org/BMAD-METHOD/e435a22574fe55722841086e5566420178b98df3/skills/core-tools/bmad/bmod.toml"
+    },
+    {
+      "path": "upstream/skills/core-tools/bmad/SKILL.md",
+      "upstreamPath": "skills/core-tools/bmad/SKILL.md",
+      "sha256": "a2740b6080a7b79a5a854d7c1261d029e126d19794c4d7038898264f43f1fa64",
+      "bytes": 2498,
+      "sourceUrl": "https://raw.githubusercontent.com/bmad-code-org/BMAD-METHOD/e435a22574fe55722841086e5566420178b98df3/skills/core-tools/bmad/SKILL.md"
+    },
+    {
+      "path": "upstream/skills/method/bmad-agent-architect/bmod.toml",
+      "upstreamPath": "skills/method/bmad-agent-architect/bmod.toml",
+      "sha256": "687ab883053e7c712bd24d1f3e9068aa7a28435fc06950ddc56633765dc4c2bc",
+      "bytes": 154,
+      "sourceUrl": "https://raw.githubusercontent.com/bmad-code-org/BMAD-METHOD/e435a22574fe55722841086e5566420178b98df3/skills/method/bmad-agent-architect/bmod.toml"
+    },
+    {
+      "path": "upstream/skills/method/bmad-agent-architect/customize.toml",
+      "upstreamPath": "skills/method/bmad-agent-architect/customize.toml",
+      "sha256": "659daadc2cd5bc96822dfe159191dcc3b80c2774e3d936bdbb79e8ec26791ab3",
+      "bytes": 2530,
+      "sourceUrl": "https://raw.githubusercontent.com/bmad-code-org/BMAD-METHOD/e435a22574fe55722841086e5566420178b98df3/skills/method/bmad-agent-architect/customize.toml"
+    },
+    {
+      "path": "upstream/skills/method/bmad-agent-architect/SKILL.md",
+      "upstreamPath": "skills/method/bmad-agent-architect/SKILL.md",
+      "sha256": "cab16bd4223f626e914da039bf5597b8dc34c0922e5df1189addd00ebde4e256",
+      "bytes": 5249,
+      "sourceUrl": "https://raw.githubusercontent.com/bmad-code-org/BMAD-METHOD/e435a22574fe55722841086e5566420178b98df3/skills/method/bmad-agent-architect/SKILL.md"
+    }
+  ],
+  "examples": [
+    {
+      "kind": "agent",
+      "name": "bmad-agent-architect",
+      "root": "upstream/skills/method/bmad-agent-architect"
+    },
+    {
+      "kind": "skill",
+      "name": "bmad",
+      "root": "upstream/skills/core-tools/bmad"
+    }
+  ],
+  "dependenciesNotVendored": [
+    {
+      "scope": "skill-root:bmad",
+      "path": "references/setup.md",
+      "upstreamPath": "skills/core-tools/bmad/references/setup.md"
+    },
+    {
+      "scope": "skill-root:bmad",
+      "path": "references/migrate.md",
+      "upstreamPath": "skills/core-tools/bmad/references/migrate.md"
+    },
+    {
+      "scope": "skill-root:bmad",
+      "path": "references/initiative.md",
+      "upstreamPath": "skills/core-tools/bmad/references/initiative.md"
+    },
+    {
+      "scope": "skill-root:bmad",
+      "path": "references/help.md",
+      "upstreamPath": "skills/core-tools/bmad/references/help.md"
+    },
+    {
+      "scope": "skill-root:bmad",
+      "path": "scripts/knowledge.py",
+      "upstreamPath": "skills/core-tools/bmad/scripts/knowledge.py"
+    },
+    {
+      "scope": "project-root",
+      "path": "_bmad/scripts/resolve_customization.py",
+      "upstreamPath": "skills/core-tools/bmad/scripts/resolve_customization.py"
+    },
+    {
+      "scope": "project-root",
+      "path": "_bmad/scripts/resolve_config.py",
+      "upstreamPath": "skills/core-tools/bmad/scripts/resolve_config.py"
+    },
+    {
+      "scope": "module-record",
+      "path": "bmod-core-tools",
+      "upstreamPath": "skills/core-tools/bmod-core-tools/bmod.toml"
+    },
+    {
+      "scope": "module-record",
+      "path": "bmod-method",
+      "upstreamPath": "skills/method/bmod-method/bmod.toml"
+    },
+    {
+      "scope": "recommended-skill",
+      "path": "bmad-architecture",
+      "upstreamPath": "skills/method/bmad-architecture/SKILL.md"
+    },
+    {
+      "scope": "recommended-skill",
+      "path": "bmad-agent-po",
+      "upstreamPath": "skills/method/bmad-agent-po/SKILL.md"
+    }
+  ]
+}
