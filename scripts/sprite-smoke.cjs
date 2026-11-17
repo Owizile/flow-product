@@ -65,7 +65,11 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       ctx.fillRect(2, 2, 28, 28);
       return canvas.toDataURL("image/png");
     });
+    state.characters = [
+      { path: "sprite-fixture.png", name: "Fixture", url: image },
+    ];
     const results = [];
+    const inspectorResults = [];
     for (const size of [
       "comfortable",
       "large",
@@ -149,13 +153,52 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         }
         await avatar.screenshot({ path: `${folder}/${size}-${character}.png` });
         results.push({ size, character, ...metrics });
+        if (!baseline) {
+          const buttons = page.locator(
+            ".sprite-options button[aria-label], .character-gallery button",
+          );
+          assert.equal(await buttons.count(), 4);
+          for (const button of await buttons.all()) {
+            const geometry = await button.evaluate((element) => {
+              const frame = element.getBoundingClientRect();
+              const glyph = element
+                .querySelector(".sprite-glyph, img")
+                .getBoundingClientRect();
+              return {
+                dx: glyph.x + glyph.width / 2 - frame.x - frame.width / 2,
+                dy: glyph.y + glyph.height / 2 - frame.y - frame.height / 2,
+                fits:
+                  glyph.width <= frame.width && glyph.height <= frame.height,
+              };
+            });
+            assert.ok(
+              Math.abs(geometry.dx) <= 1 &&
+                Math.abs(geometry.dy) <= 1 &&
+                geometry.fits,
+              JSON.stringify({ size, geometry }),
+            );
+          }
+          inspectorResults.push({ size, character });
+        }
       }
     }
     await page
-      .locator(".run-actions")
+      .locator(".sprite-options")
       .screenshot({
-        path: `.integration-probe/run-actions-${baseline ? "touching" : "current"}.png`,
+        path: ".integration-probe/inspector-characters-fixed.png",
       });
+    await page
+      .getByRole("button", { name: "Персонаж fox", exact: true })
+      .click();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Персонаж fox", exact: true })
+        .getAttribute("class"),
+      "chosen",
+    );
+    await page.locator(".run-actions").screenshot({
+      path: `.integration-probe/run-actions-${baseline ? "touching" : "current"}.png`,
+    });
     if (!baseline) {
       await page.evaluate(
         (host) =>
@@ -204,6 +247,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     const report = {
       status: baseline ? "baseline captured" : "passed",
       checks: results.length,
+      inspectorChecks: inspectorResults.length * 4,
       workingAnimation: !baseline,
       pageErrors: errors,
       results,
