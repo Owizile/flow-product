@@ -37,6 +37,7 @@ import {
 } from "../shared/model";
 import { HostMessageSchema, UiPreferencesSchema } from "../shared/messages";
 import { SettingsDialog } from "./SettingsDialog";
+import { FLOW_VERSION } from "../shared/version";
 
 declare function acquireVsCodeApi(): {
   postMessage(message: unknown): void;
@@ -1040,7 +1041,7 @@ function App() {
             : "Редактор"}{" "}
           · {workflow.nodes.length} узлов · {workflow.edges.length} связей
         </span>
-        <span>v0.1.4</span>
+        <span>v{FLOW_VERSION}</span>
       </footer>
       {settingsOpen && (
         <SettingsDialog

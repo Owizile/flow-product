@@ -3,6 +3,7 @@ node_modules/**
 src/**
 tests/**
 scripts/**
+builds/**
 .integration-probe/**
 .smoke-workspace/**
 .calculator-test/**
@@ -16,3 +17,4 @@ scripts/**
 *.vsix
 tsconfig.json
 package-lock.json
+WaterFall.docx

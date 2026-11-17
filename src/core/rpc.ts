@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { FLOW_VERSION } from "../shared/version";
 
 export type RpcMessage = {
   id?: string | number;
@@ -64,7 +65,7 @@ export class RpcClient {
         this.disconnect(new Error(`App Server завершился (${code}).`));
     });
     await this.request("initialize", {
-      clientInfo: { name: "flow_vscode", title: "Flow", version: "0.1.4" },
+      clientInfo: { name: "flow_vscode", title: "Flow", version: FLOW_VERSION },
     });
     this.notify("initialized", {});
   }

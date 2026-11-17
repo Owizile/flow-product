@@ -1,6 +1,7 @@
 node_modules/
 .npm-cache/
 dist/
+builds/
 .test/
 .integration-probe
 .waterfall-flow/

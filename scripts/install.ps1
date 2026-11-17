@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 $flowProjectRoot = Split-Path -Parent $PSScriptRoot
 if (-not $VsixPath) {
     $flowVersion = (Get-Content -LiteralPath (Join-Path $flowProjectRoot 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
-    $VsixPath = Join-Path $flowProjectRoot "flow-waterfall-$flowVersion.vsix"
+    $VsixPath = Join-Path $flowProjectRoot "builds/flow-waterfall-$flowVersion.vsix"
 }
 $flowVsix = (Resolve-Path -LiteralPath $VsixPath).ProviderPath
 if ([IO.Path]::GetExtension($flowVsix) -ne '.vsix') {
