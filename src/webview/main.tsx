@@ -127,7 +127,22 @@ function Card({ data: d }: NodeProps<CardNode>) {
           {d.icon ? (
             <img src={d.icon} alt="Иконка агента" />
           ) : (
-            symbols[n.sprite]
+            <span className="sprite-glyph" aria-hidden="true">
+              {n.sprite === "bot" ? (
+                <svg viewBox="0 0 32 32" focusable="false">
+                  <path
+                    d="M16 3 29 16 16 29 3 16Z M16 8 24 16 16 24 8 16Z"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  />
+                  <circle cx="13" cy="16" r="1.5" fill="#172a1b" />
+                  <circle cx="19" cy="16" r="1.5" fill="#172a1b" />
+                </svg>
+              ) : (
+                <span className="sprite-emoji">{symbols[n.sprite]}</span>
+              )}
+            </span>
           )}
         </div>
         <div>

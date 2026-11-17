@@ -565,26 +565,40 @@ label {
   margin-bottom: 3px;
 }
 .sprite {
-  width: 42px;
-  height: 42px;
+  width: 3rem;
+  height: 3rem;
   border: 1px solid #66896b;
   border-radius: 9px;
   color: #b2edc4;
   background: #35543b;
-  display: grid;
-  place-items: center;
-  font-size: 2.08333rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  line-height: 1;
   flex-shrink: 0;
   position: relative;
 }
-.sprite.bot:after {
-  content: "••";
-  position: absolute;
-  top: 8px;
-  left: 11px;
-  letter-spacing: 5px;
-  color: #172a1b;
-  font-size: 1.25rem;
+.sprite-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  line-height: 1;
+}
+.sprite-glyph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sprite-emoji {
+  display: block;
+  font-family:
+    "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  line-height: 1;
+  transform: translateY(-0.1em);
 }
 .sprite img {
   width: 100%;
