@@ -218,6 +218,31 @@ label {
   width: 1px;
   background: var(--line);
 }
+.run-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.run-actions > select,
+.run-actions > button {
+  min-height: 44px;
+}
+.run-actions > select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #1b2923;
+  color: #dce8e3;
+  line-height: 1.25;
+}
+.run-actions > button {
+  flex-shrink: 0;
+}
 .play {
   background: var(--mint);
   color: #103522;
@@ -1291,6 +1316,9 @@ label {
   }
 }
 @media (max-width: 800px) {
+  .run-actions {
+    width: 100%;
+  }
   .inspector {
     display: none;
   }
