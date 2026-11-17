@@ -110,29 +110,20 @@ const { randomUUID } = require("node:crypto");
     const workspaceHeight = await page
       .locator(".workspace")
       .evaluate((el) => el.clientHeight);
-    await setWorkspaceOption("Свернуть панель выполнения", true);
-    if (await page.locator("#execution-content").isVisible())
-      throw new Error("Bottom panel did not collapse");
+    await setWorkspaceOption("Панель выполнения", false);
+    if (await page.locator(".execution").isVisible())
+      throw new Error("Execution panel still visible");
     if (
       (await page.locator(".workspace").evaluate((el) => el.clientHeight)) <=
       workspaceHeight
     )
-      throw new Error("Collapse did not free canvas space");
+      throw new Error("Hiding panel did not free space");
+    await setWorkspaceOption("Панель выполнения", true);
     await page.getByRole("button", { name: "История", exact: true }).click();
-    if (!(await page.locator("#execution-content").isVisible()))
-      throw new Error("Tab click did not expand bottom panel");
-    const canvasWidth = await page
-      .locator(".canvas-shell")
-      .evaluate((el) => el.clientWidth);
-    await setWorkspaceOption("Больше холста", true);
-    if (
-      (await page.locator(".canvas-shell").evaluate((el) => el.clientWidth)) <=
-      canvasWidth
-    )
-      throw new Error("Focus mode did not enlarge canvas");
+    await setWorkspaceOption("Библиотека", false);
     if (await page.locator(".library").isVisible())
-      throw new Error("Focus mode left the library visible");
-    await setWorkspaceOption("Больше холста", false);
+      throw new Error("Library still visible");
+    await setWorkspaceOption("Библиотека", true);
     await setSize("comfortable");
     await page
       .getByRole("button", { name: "Читать выбранную карточку", exact: true })
@@ -386,8 +377,8 @@ const { randomUUID } = require("node:crypto");
     await page.locator(".react-flow__controls-fitview").click();
     await page.evaluate(() => window.getSelection()?.removeAllRanges());
     await setSize("large");
-    await setWorkspaceOption("Больше холста", true);
-    await setWorkspaceOption("Свернуть панель выполнения", true);
+    await setWorkspaceOption("Библиотека", false);
+    await setWorkspaceOption("Панель выполнения", false);
     for (const width of [900, 600]) {
       await page.setViewportSize({ width, height: 700 });
       const geometry = await page.evaluate(() => ({
@@ -405,8 +396,8 @@ const { randomUUID } = require("node:crypto");
         throw new Error("Settings entry inaccessible in narrow layout");
     }
     await page.setViewportSize({ width: 1500, height: 1000 });
-    await setWorkspaceOption("Больше холста", false);
-    await setWorkspaceOption("Свернуть панель выполнения", false);
+    await setWorkspaceOption("Библиотека", true);
+    await setWorkspaceOption("Панель выполнения", true);
     await setSize("comfortable");
     await page.locator(".react-flow__controls-fitview").click();
     const screenshot = path.resolve(
@@ -421,10 +412,10 @@ const { randomUUID } = require("node:crypto");
       checks: [
         "render six nodes",
         "three interface sizes and persisted preferences",
-        "collapse panel frees canvas space; tabs reopen it",
-        "focus canvas hides and restores side panels",
+        "hide execution panel frees canvas space; restore through panel list",
+        "panel list hides and restores library",
         "read selected card at 100 percent zoom",
-        "large text and collapsed focus canvas at 900px and 600px widths",
+        "large text and hidden panels at 900px and 600px widths",
         "edit name and tasks",
         "save correct workflow",
         "per-agent delegation toggle is off by default and saves both values",

@@ -141,7 +141,7 @@ export function SettingsDialog({
           hidden={section !== "workspace"}
           tabIndex={0}
         >
-          <h3>Панели и холст</h3>
+          <h3>Панели</h3>
           <fieldset className="panel-visibility">
             <legend>Показывать панели</legend>
             {panels.map((panel) => (
@@ -166,42 +166,12 @@ export function SettingsDialog({
               onClick={() =>
                 onChange({
                   panels: { ...DEFAULT_PANEL_VISIBILITY },
-                  focusCanvas: false,
-                  panelCollapsed: false,
                 })
               }
             >
               Показать все панели
             </button>
           </fieldset>
-          <label className="settings-option">
-            <input
-              type="checkbox"
-              checked={preferences.focusCanvas}
-              onChange={(event) =>
-                onChange({ focusCanvas: event.currentTarget.checked })
-              }
-            />
-            <span>Больше холста</span>
-          </label>
-          <p className="muted">
-            Временно скрыть библиотеку, свойства и общую задачу. Выбор панелей в
-            списке сохраняется и восстанавливается при отключении режима.
-          </p>
-          <label className="settings-option">
-            <input
-              type="checkbox"
-              checked={preferences.panelCollapsed}
-              onChange={(event) =>
-                onChange({ panelCollapsed: event.currentTarget.checked })
-              }
-            />
-            <span>Свернуть панель выполнения</span>
-          </label>
-          <p className="muted">
-            Оставить только заголовок панели. Выбор «Активность», «Результаты»
-            или «История» также раскрывает её.
-          </p>
         </section>
       </div>
       <footer id="settings-description">

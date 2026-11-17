@@ -1223,15 +1223,7 @@ label {
   min-height: 32px;
   gap: 16px;
 }
-.execution.collapsed {
-  height: auto;
-}
 .execution-content[hidden] {
-  display: none;
-}
-.focus-canvas .library,
-.focus-canvas .inspector,
-.focus-canvas .brief {
   display: none;
 }
 .workspace {
