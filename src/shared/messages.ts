@@ -4,11 +4,26 @@ const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
 const withWorkflow = <T extends string>(type: T) =>
   z.object({ type: z.literal(type), workflow: WorkflowSchema }).strict();
+export const DEFAULT_PANEL_VISIBILITY = Object.freeze({
+  library: true,
+  inspector: true,
+  brief: true,
+  execution: true,
+});
+export const UiPanelVisibilitySchema = z
+  .object({
+    library: z.boolean().default(true),
+    inspector: z.boolean().default(true),
+    brief: z.boolean().default(true),
+    execution: z.boolean().default(true),
+  })
+  .strict();
 export const UiPreferencesSchema = z
   .object({
     size: z.enum(["compact", "comfortable", "large"]).default("comfortable"),
     panelCollapsed: z.boolean().default(false),
     focusCanvas: z.boolean().default(false),
+    panels: UiPanelVisibilitySchema.optional(),
   })
   .strict();
 export type UiPreferences = z.infer<typeof UiPreferencesSchema>;

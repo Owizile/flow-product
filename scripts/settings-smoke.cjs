@@ -264,6 +264,126 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     checks.push(
       "partial legacy preferences retain saved size and fill old defaults",
     );
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const openWorkspace = async () => {
+      await opener.click();
+      await workspace.click();
+    };
+    const closeSettings = () =>
+      page
+        .getByRole("button", { name: "Закрыть настройки", exact: true })
+        .click();
+    const panelNames = {
+      library: "Библиотека",
+      inspector: "Свойства агента",
+      brief: "Общая задача",
+      execution: "Панель выполнения",
+    };
+    const panelOption = (id) =>
+      page.getByRole("checkbox", { name: panelNames[id], exact: true });
+    const savedWorkflow = await page.evaluate(
+      () => JSON.parse(localStorage.getItem("editorState")).workflow,
+    );
+    const oldWidth = await page
+      .locator(".canvas-shell")
+      .evaluate((el) => el.clientWidth);
+    await openWorkspace();
+    for (const id of Object.keys(panelNames))
+      assert.equal(await panelOption(id).isChecked(), true);
+    await panelOption("library").focus();
+    await page.keyboard.press("Space");
+    await closeSettings();
+    assert.equal(await page.locator(".library").isVisible(), false);
+    for (const selector of [".inspector", ".brief", ".execution"])
+      assert.equal(await page.locator(selector).isVisible(), true);
+    assert.ok(
+      (await page.locator(".canvas-shell").evaluate((el) => el.clientWidth)) >
+        oldWidth,
+    );
+    await openWorkspace();
+    await focus.check();
+    await closeSettings();
+    assert.equal(await page.locator(".inspector").isVisible(), false);
+    await openWorkspace();
+    await focus.uncheck();
+    await closeSettings();
+    assert.equal(await page.locator(".library").isVisible(), false);
+    assert.equal(await page.locator(".inspector").isVisible(), true);
+    checks.push(
+      "independent keyboard panel selection frees canvas; temporary focus mode preserves selection",
+    );
+    await openWorkspace();
+    for (const id of ["inspector", "brief", "execution"])
+      await panelOption(id).uncheck();
+    await closeSettings();
+    for (const selector of [".library", ".inspector", ".brief", ".execution"])
+      assert.equal(await page.locator(selector).isVisible(), false);
+    assert.equal(await opener.isVisible(), true);
+    await page.screenshot({ path: ".integration-probe/panels-all-hidden.png" });
+    await page.reload();
+    await mount();
+    assert.equal(await page.locator(".execution").isVisible(), false);
+    await openWorkspace();
+    for (const id of Object.keys(panelNames))
+      assert.equal(await panelOption(id).isChecked(), false);
+    await panelOption("inspector").check();
+    await closeSettings();
+    assert.equal(await page.locator(".inspector").isVisible(), true);
+    assert.equal(await page.locator(".library").isVisible(), false);
+    assert.equal(await page.locator(".execution").isVisible(), false);
+    await page.screenshot({
+      path: ".integration-probe/panels-selective-demo.png",
+    });
+    checks.push(
+      "all panels can be hidden while Settings stays reachable; reload preserves choices and one panel can be restored",
+    );
+    await page.evaluate(
+      (host) =>
+        window.dispatchEvent(new MessageEvent("message", { data: host })),
+      {
+        ...state,
+        events: [
+          {
+            eventId: "panel-event",
+            runId: "run",
+            nodeId: "requirements",
+            attemptId: "attempt",
+            at: Date.now(),
+            kind: "message",
+            message: "Событие при скрытой панели",
+          },
+        ],
+      },
+    );
+    await openWorkspace();
+    await page
+      .getByRole("button", { name: "Показать все панели", exact: true })
+      .click();
+    for (const id of Object.keys(panelNames))
+      assert.equal(await panelOption(id).isChecked(), true);
+    await page.screenshot({
+      path: ".integration-probe/panels-settings-demo.png",
+    });
+    await dialog.screenshot({
+      path: ".integration-probe/panels-settings-cropped.png",
+    });
+    await closeSettings();
+    for (const selector of [".library", ".inspector", ".brief", ".execution"])
+      assert.equal(await page.locator(selector).isVisible(), true);
+    assert.ok(
+      (await page.locator("#execution-content").innerText()).includes(
+        "Событие при скрытой панели",
+      ),
+    );
+    assert.deepEqual(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem("editorState")).workflow,
+      ),
+      savedWorkflow,
+    );
+    checks.push(
+      "restore-all returns all panels and preserves workflow and events received while execution was hidden",
+    );
     assert.deepEqual(errors, []);
     await fs.mkdir(".integration-probe", { recursive: true });
     const result = {

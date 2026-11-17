@@ -35,7 +35,11 @@ import {
   type AgentNode,
   type FlowNode,
 } from "../shared/model";
-import { HostMessageSchema, UiPreferencesSchema } from "../shared/messages";
+import {
+  DEFAULT_PANEL_VISIBILITY,
+  HostMessageSchema,
+  UiPreferencesSchema,
+} from "../shared/messages";
 import { SettingsDialog } from "./SettingsDialog";
 import { FLOW_VERSION } from "../shared/version";
 
@@ -173,6 +177,7 @@ function App() {
     return cached.success ? cached.data : UiPreferencesSchema.parse({});
   });
   const preferencesLoaded = useRef(false);
+  const visiblePanels = preferences.panels ?? DEFAULT_PANEL_VISIBILITY;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
@@ -547,7 +552,7 @@ function App() {
           )}
         </div>
       </div>
-      <div className="brief">
+      <div className="brief" hidden={!visiblePanels.brief}>
         <label htmlFor="project-task">
           ОБЩАЯ ЗАДАЧА <span>Что создаём?</span>
         </label>
@@ -601,7 +606,7 @@ function App() {
         </div>
       )}
       <section className="workspace">
-        <aside className="library">
+        <aside className="library" hidden={!visiblePanels.library}>
           <div className="section-label">
             БИБЛИОТЕКА{" "}
             <span>{String(method?.stages.length || 0).padStart(2, "0")}</span>
@@ -745,7 +750,7 @@ function App() {
             ← вход · выход → <span>✦ верхняя точка — навык</span>
           </div>
         </div>
-        <aside className="inspector">
+        <aside className="inspector" hidden={!visiblePanels.inspector}>
           <div className="section-label">
             ВЫБРАННЫЙ УЗЕЛ <span>↗</span>
           </div>
@@ -902,6 +907,7 @@ function App() {
       <section
         className={`execution ${preferences.panelCollapsed ? "collapsed" : ""}`}
         aria-label="Панель выполнения"
+        hidden={!visiblePanels.execution}
       >
         <div className="execution-heading">
           <div className="tabs">

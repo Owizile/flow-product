@@ -1,5 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { UiPreferences } from "../shared/messages";
+import { DEFAULT_PANEL_VISIBILITY } from "../shared/messages";
+
+const panels = [
+  { id: "library", label: "Библиотека" },
+  { id: "inspector", label: "Свойства агента" },
+  { id: "brief", label: "Общая задача" },
+  { id: "execution", label: "Панель выполнения" },
+] as const;
 
 const sections = [
   { id: "appearance", label: "Внешний вид" },
@@ -19,6 +27,7 @@ export function SettingsDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const [section, setSection] = useState<Section>("appearance");
+  const visiblePanels = preferences.panels ?? DEFAULT_PANEL_VISIBILITY;
   useEffect(() => {
     const previousFocus = document.activeElement;
     const element = dialog.current!;
@@ -133,6 +142,38 @@ export function SettingsDialog({
           tabIndex={0}
         >
           <h3>Панели и холст</h3>
+          <fieldset className="panel-visibility">
+            <legend>Показывать панели</legend>
+            {panels.map((panel) => (
+              <label className="settings-option" key={panel.id}>
+                <input
+                  type="checkbox"
+                  checked={visiblePanels[panel.id]}
+                  onChange={(event) =>
+                    onChange({
+                      panels: {
+                        ...visiblePanels,
+                        [panel.id]: event.currentTarget.checked,
+                      },
+                    })
+                  }
+                />
+                <span>{panel.label}</span>
+              </label>
+            ))}
+            <button
+              type="button"
+              onClick={() =>
+                onChange({
+                  panels: { ...DEFAULT_PANEL_VISIBILITY },
+                  focusCanvas: false,
+                  panelCollapsed: false,
+                })
+              }
+            >
+              Показать все панели
+            </button>
+          </fieldset>
           <label className="settings-option">
             <input
               type="checkbox"
@@ -144,8 +185,8 @@ export function SettingsDialog({
             <span>Больше холста</span>
           </label>
           <p className="muted">
-            Скрыть библиотеку, свойства и общую задачу. Снимите флажок, чтобы
-            вернуть панели.
+            Временно скрыть библиотеку, свойства и общую задачу. Выбор панелей в
+            списке сохраняется и восстанавливается при отключении режима.
           </p>
           <label className="settings-option">
             <input
