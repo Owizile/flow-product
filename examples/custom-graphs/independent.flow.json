@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 2,
+  "id": "independent-example",
+  "name": "Независимые агенты",
+  "task": "Проверяемый пример пользовательского процесса",
+  "manualApproval": false,
+  "nodes": [
+    {
+      "id": "research",
+      "type": "agent",
+      "label": "Исследование",
+      "role": "Исследователь продукта",
+      "task": "Выполнить задачу своей роли",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "sprite": "bot"
+    },
+    {
+      "id": "review",
+      "type": "agent",
+      "label": "Проверка",
+      "role": "Независимый эксперт",
+      "task": "Выполнить задачу своей роли",
+      "position": {
+        "x": 350,
+        "y": 0
+      },
+      "sprite": "bot"
+    }
+  ],
+  "edges": []
+}
