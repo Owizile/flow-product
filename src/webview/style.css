@@ -1106,6 +1106,27 @@ label {
   accent-color: var(--mint);
   margin-top: 3px;
 }
+.panel-visibility {
+  margin: 0 0 20px;
+  padding: 12px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.panel-visibility legend {
+  padding: 0 5px;
+}
+.panel-visibility .settings-option {
+  margin-bottom: 10px;
+}
+.panel-visibility button {
+  max-width: 100%;
+}
+.workspace > aside[hidden],
+.brief[hidden],
+.execution[hidden] {
+  display: none;
+}
 .settings-dialog footer {
   padding: 14px 20px;
   border-top: 1px solid var(--line);

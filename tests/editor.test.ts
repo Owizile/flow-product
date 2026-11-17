@@ -159,6 +159,25 @@ test("editor host: history is metadata only; draft, characters and optional calc
     state = latest(panel);
     assert.deepEqual(state.workflow.nodes[0].position, { x: 725, y: 385 });
     assert.deepEqual(state.preferences, preferences);
+    const panelPreferences = {
+      ...preferences,
+      panels: {
+        library: false,
+        inspector: true,
+        brief: false,
+        execution: false,
+      },
+    };
+    panel.receive({ type: "preferences", preferences: panelPreferences });
+    await wait(
+      () => (saved.get("flow.uiPreferences") as any)?.panels?.library === false,
+    );
+    panel.dispose();
+    await commands.get("flow.open")!();
+    panel = panels.at(-1);
+    state = latest(panel);
+    assert.deepEqual(state.preferences, panelPreferences);
+    assert.deepEqual(state.workflow.nodes[0].position, { x: 725, y: 385 });
     selectedFile = path.join(root, "character.png");
     await fs.writeFile(
       selectedFile,
