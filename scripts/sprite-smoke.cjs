@@ -153,7 +153,9 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     }
     await page
       .locator(".run-actions")
-      .screenshot({ path: ".integration-probe/run-actions-touching.png" });
+      .screenshot({
+        path: `.integration-probe/run-actions-${baseline ? "touching" : "current"}.png`,
+      });
     if (!baseline) {
       await page.evaluate(
         (host) =>
