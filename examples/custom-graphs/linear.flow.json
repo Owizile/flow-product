@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "id": "linear-example",
+  "name": "Линейный процесс",
+  "task": "Проверяемый пример пользовательского процесса",
+  "manualApproval": false,
+  "nodes": [
+    {
+      "id": "research",
+      "type": "agent",
+      "label": "Исследование",
+      "role": "Исследователь",
+      "task": "Выполнить задачу своей роли",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "sprite": "bot"
+    },
+    {
+      "id": "deliver",
+      "type": "agent",
+      "label": "Результат",
+      "role": "Автор решения",
+      "task": "Выполнить задачу своей роли",
+      "position": {
+        "x": 350,
+        "y": 0
+      },
+      "sprite": "bot"
+    }
+  ],
+  "edges": [
+    {
+      "id": "research-deliver",
+      "source": "research",
+      "target": "deliver",
+      "type": "depends-on"
+    }
+  ]
+}

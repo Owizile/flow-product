@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 2,
+  "id": "branching-example",
+  "name": "Ветвление",
+  "task": "Проверяемый пример пользовательского процесса",
+  "manualApproval": false,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "agent",
+      "label": "Подготовка",
+      "role": "Координатор",
+      "task": "Выполнить задачу своей роли",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "sprite": "bot"
+    },
+    {
+      "id": "left",
+      "type": "agent",
+      "label": "Проверка интерфейса",
+      "role": "UX специалист",
+      "task": "Выполнить задачу своей роли",
+      "position": {
+        "x": 350,
+        "y": -120
+      },
+      "sprite": "bot"
+    },
+    {
+      "id": "right",
+      "type": "agent",
+      "label": "Проверка данных",
+      "role": "Аналитик данных",
+      "task": "Выполнить задачу своей роли",
+      "position": {
+        "x": 350,
+        "y": 120
+      },
+      "sprite": "bot"
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-left",
+      "source": "start",
+      "target": "left",
+      "type": "depends-on"
+    },
+    {
+      "id": "start-right",
+      "source": "start",
+      "target": "right",
+      "type": "depends-on"
+    }
+  ]
+}
