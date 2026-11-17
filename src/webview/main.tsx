@@ -36,6 +36,7 @@ import {
   type FlowNode,
 } from "../shared/model";
 import { HostMessageSchema, UiPreferencesSchema } from "../shared/messages";
+import { SettingsDialog } from "./SettingsDialog";
 
 declare function acquireVsCodeApi(): {
   postMessage(message: unknown): void;
@@ -171,6 +172,7 @@ function App() {
     return cached.success ? cached.data : UiPreferencesSchema.parse({});
   });
   const preferencesLoaded = useRef(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
   const [workflow, setWorkflow] = useState<Workflow>(() => {
@@ -467,30 +469,9 @@ function App() {
         <div className="method-badge">
           <span /> {method?.label.toUpperCase()} <small>01</small>
         </div>
-        <div className="view-settings">
-          <label htmlFor="interface-size">Интерфейс</label>
-          <select
-            id="interface-size"
-            value={preferences.size}
-            onChange={(e) =>
-              changePreferences({
-                size: e.target.value as typeof preferences.size,
-              })
-            }
-          >
-            <option value="compact">Компактный</option>
-            <option value="comfortable">Обычный</option>
-            <option value="large">Крупный</option>
-          </select>
-          <button
-            aria-pressed={preferences.focusCanvas}
-            onClick={() =>
-              changePreferences({ focusCanvas: !preferences.focusCanvas })
-            }
-          >
-            {preferences.focusCanvas ? "Вернуть панели" : "Больше холста"}
-          </button>
-        </div>
+        <button aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
+          Настройки
+        </button>
         <button
           className="quiet"
           onClick={() => send("install")}
@@ -955,16 +936,6 @@ function App() {
               />
             </div>
           </div>
-          <button
-            className="panel-toggle"
-            aria-expanded={!preferences.panelCollapsed}
-            aria-controls="execution-content"
-            onClick={() =>
-              changePreferences({ panelCollapsed: !preferences.panelCollapsed })
-            }
-          >
-            {preferences.panelCollapsed ? "Развернуть ▴" : "Свернуть ▾"}
-          </button>
         </div>
         <div
           id="execution-content"
@@ -1071,6 +1042,13 @@ function App() {
         </span>
         <span>v0.1.4</span>
       </footer>
+      {settingsOpen && (
+        <SettingsDialog
+          preferences={preferences}
+          onChange={changePreferences}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
       {expanded && node?.type === "agent" && (
         <div className="modal-backdrop">
           <section

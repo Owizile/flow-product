@@ -11,6 +11,7 @@ export const UiPreferencesSchema = z
     focusCanvas: z.boolean().default(false),
   })
   .strict();
+export type UiPreferences = z.infer<typeof UiPreferencesSchema>;
 export const MessageSchema = z.discriminatedUnion("type", [
   z
     .object({

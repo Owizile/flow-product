@@ -78,12 +78,28 @@ const { randomUUID } = require("node:crypto");
     await page.addScriptTag({ path: path.resolve("dist/webview.js") });
     await page.getByRole("button", { name: "▶ Запустить" }).waitFor();
     const sizePicker = page.getByLabel("Интерфейс", { exact: true });
+    const withSettings = async (section, action) => {
+      await page
+        .getByRole("button", { name: "Настройки", exact: true })
+        .click();
+      await page.getByRole("tab", { name: section, exact: true }).click();
+      await action();
+      await page
+        .getByRole("button", { name: "Закрыть настройки", exact: true })
+        .click();
+    };
+    const setSize = (value) =>
+      withSettings("Внешний вид", () => sizePicker.selectOption(value));
+    const setWorkspaceOption = (name, checked) =>
+      withSettings("Рабочая область", () =>
+        page.getByRole("checkbox", { name, exact: true }).setChecked(checked),
+      );
     for (const [preset, expected] of [
       ["compact", 12],
       ["comfortable", 14],
       ["large", 16],
     ]) {
-      await sizePicker.selectOption(preset);
+      await setSize(preset);
       await page.waitForFunction(
         (size) =>
           parseFloat(getComputedStyle(document.documentElement).fontSize) ===
@@ -94,7 +110,7 @@ const { randomUUID } = require("node:crypto");
     const workspaceHeight = await page
       .locator(".workspace")
       .evaluate((el) => el.clientHeight);
-    await page.getByRole("button", { name: "Свернуть ▾", exact: true }).click();
+    await setWorkspaceOption("Свернуть панель выполнения", true);
     if (await page.locator("#execution-content").isVisible())
       throw new Error("Bottom panel did not collapse");
     if (
@@ -108,9 +124,7 @@ const { randomUUID } = require("node:crypto");
     const canvasWidth = await page
       .locator(".canvas-shell")
       .evaluate((el) => el.clientWidth);
-    await page
-      .getByRole("button", { name: "Больше холста", exact: true })
-      .click();
+    await setWorkspaceOption("Больше холста", true);
     if (
       (await page.locator(".canvas-shell").evaluate((el) => el.clientWidth)) <=
       canvasWidth
@@ -118,10 +132,8 @@ const { randomUUID } = require("node:crypto");
       throw new Error("Focus mode did not enlarge canvas");
     if (await page.locator(".library").isVisible())
       throw new Error("Focus mode left the library visible");
-    await page
-      .getByRole("button", { name: "Вернуть панели", exact: true })
-      .click();
-    await sizePicker.selectOption("comfortable");
+    await setWorkspaceOption("Больше холста", false);
+    await setSize("comfortable");
     await page
       .getByRole("button", { name: "Читать выбранную карточку", exact: true })
       .click();
@@ -373,11 +385,9 @@ const { randomUUID } = require("node:crypto");
     });
     await page.locator(".react-flow__controls-fitview").click();
     await page.evaluate(() => window.getSelection()?.removeAllRanges());
-    await sizePicker.selectOption("large");
-    await page
-      .getByRole("button", { name: "Больше холста", exact: true })
-      .click();
-    await page.getByRole("button", { name: "Свернуть ▾", exact: true }).click();
+    await setSize("large");
+    await setWorkspaceOption("Больше холста", true);
+    await setWorkspaceOption("Свернуть панель выполнения", true);
     for (const width of [900, 600]) {
       await page.setViewportSize({ width, height: 700 });
       const geometry = await page.evaluate(() => ({
@@ -389,21 +399,19 @@ const { randomUUID } = require("node:crypto");
         throw new Error("Narrow layout unusable: " + JSON.stringify(geometry));
       if (
         !(await page
-          .getByRole("button", { name: "Развернуть ▴", exact: true })
+          .getByRole("button", { name: "Настройки", exact: true })
           .isVisible())
       )
-        throw new Error("Panel toggle inaccessible in narrow layout");
+        throw new Error("Settings entry inaccessible in narrow layout");
     }
     await page.setViewportSize({ width: 1500, height: 1000 });
-    await page
-      .getByRole("button", { name: "Вернуть панели", exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "Развернуть ▴", exact: true })
-      .click();
-    await sizePicker.selectOption("comfortable");
+    await setWorkspaceOption("Больше холста", false);
+    await setWorkspaceOption("Свернуть панель выполнения", false);
+    await setSize("comfortable");
     await page.locator(".react-flow__controls-fitview").click();
-    const screenshot = path.resolve("docs", "flow-preview.png");
+    const screenshot = path.resolve(
+      process.env.FLOW_UI_SCREENSHOT || "docs/flow-preview.png",
+    );
     await page.screenshot({ path: screenshot, fullPage: true });
     if (errors.length) throw new Error(errors.join("\n"));
     const report = {
@@ -435,7 +443,7 @@ const { randomUUID } = require("node:crypto");
         "Native VS Code dialogs and real Codex not covered by this browser test",
       ],
       pageErrors: errors,
-      screenshot: "docs/flow-preview.png",
+      screenshot: path.relative(process.cwd(), screenshot),
     };
     await fs.writeFile(
       ".integration-probe/ui-smoke-result.json",
