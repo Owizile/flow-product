@@ -27,6 +27,23 @@ export const UiPreferencesSchema = z
   })
   .strict();
 export type UiPreferences = z.infer<typeof UiPreferencesSchema>;
+// Legacy flags are read only to migrate existing workspaces to individual visibility.
+export function normalizePanelPreferences(
+  preferences: UiPreferences,
+): UiPreferences {
+  return {
+    ...preferences,
+    panels: preferences.panels ?? {
+      library: !preferences.focusCanvas,
+      inspector: !preferences.focusCanvas,
+      brief: !preferences.focusCanvas,
+      execution: !preferences.panelCollapsed,
+    },
+    focusCanvas: false,
+    panelCollapsed: false,
+  };
+}
+
 export const MessageSchema = z.discriminatedUnion("type", [
   z
     .object({

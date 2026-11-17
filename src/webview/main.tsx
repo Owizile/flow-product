@@ -37,6 +37,7 @@ import {
 } from "../shared/model";
 import {
   DEFAULT_PANEL_VISIBILITY,
+  normalizePanelPreferences,
   HostMessageSchema,
   UiPreferencesSchema,
 } from "../shared/messages";
@@ -189,7 +190,9 @@ function elapsed(ms: number): string {
 function App() {
   const [preferences, setPreferences] = useState(() => {
     const cached = UiPreferencesSchema.safeParse(cachedEditor?.preferences);
-    return cached.success ? cached.data : UiPreferencesSchema.parse({});
+    return normalizePanelPreferences(
+      cached.success ? cached.data : UiPreferencesSchema.parse({}),
+    );
   });
   const preferencesLoaded = useRef(false);
   const visiblePanels = preferences.panels ?? DEFAULT_PANEL_VISIBILITY;
@@ -223,7 +226,8 @@ function App() {
       const message = parsed.data;
       if (message.type === "state") {
         if (!preferencesLoaded.current) {
-          if (message.preferences) setPreferences(message.preferences);
+          if (message.preferences)
+            setPreferences(normalizePanelPreferences(message.preferences));
           preferencesLoaded.current = true;
         }
         setState(message);
@@ -476,9 +480,7 @@ function App() {
       </main>
     );
   return (
-    <main
-      className={`${state.reduceMotion ? "reduce-motion" : ""} ${preferences.focusCanvas ? "focus-canvas" : ""}`}
-    >
+    <main className={state.reduceMotion ? "reduce-motion" : ""}>
       <header className="app-header">
         <div className="brand">
           <span className="brand-mark">f</span>
@@ -920,7 +922,7 @@ function App() {
         </aside>
       </section>
       <section
-        className={`execution ${preferences.panelCollapsed ? "collapsed" : ""}`}
+        className="execution"
         aria-label="Панель выполнения"
         hidden={!visiblePanels.execution}
       >
@@ -932,7 +934,6 @@ function App() {
                 className={tab === t ? "active" : ""}
                 onClick={() => {
                   setTab(t);
-                  changePreferences({ panelCollapsed: false });
                   if (t === "history") send("history");
                 }}
               >
@@ -959,11 +960,7 @@ function App() {
             </div>
           </div>
         </div>
-        <div
-          id="execution-content"
-          className="execution-content"
-          hidden={preferences.panelCollapsed}
-        >
+        <div id="execution-content" className="execution-content">
           {tab === "activity" ? (
             state.events.length ? (
               <div className="event-list">

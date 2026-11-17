@@ -80,11 +80,11 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     const dialog = page.getByRole("dialog", { name: "Настройки", exact: true });
     const size = page.getByLabel("Интерфейс", { exact: true });
     const focus = page.getByRole("checkbox", {
-      name: "Больше холста",
+      name: "Библиотека",
       exact: true,
     });
     const collapsed = page.getByRole("checkbox", {
-      name: "Свернуть панель выполнения",
+      name: "Панель выполнения",
       exact: true,
     });
     const workspace = page.getByRole("tab", {
@@ -125,8 +125,8 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await appearance.focus();
     await page.keyboard.press("ArrowRight");
     assert.equal(await workspace.getAttribute("aria-selected"), "true");
-    assert.equal(await focus.isChecked(), false);
-    assert.equal(await collapsed.isChecked(), false);
+    assert.equal(await focus.isChecked(), true);
+    assert.equal(await collapsed.isChecked(), true);
     for (let n = 0; n < 14; n++) {
       await page.keyboard.press("Tab");
       await assertFocusInside();
@@ -147,15 +147,21 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await page.keyboard.press("Space");
     await collapsed.focus();
     await page.keyboard.press("Space");
-    assert.equal(await focus.isChecked(), true);
-    assert.equal(await collapsed.isChecked(), true);
+    assert.equal(await focus.isChecked(), false);
+    assert.equal(await collapsed.isChecked(), false);
     const saved = await page.evaluate(() =>
       JSON.parse(localStorage.getItem("workspacePreferences")),
     );
     assert.deepEqual(saved, {
       size: "large",
-      focusCanvas: true,
-      panelCollapsed: true,
+      focusCanvas: false,
+      panelCollapsed: false,
+      panels: {
+        library: false,
+        inspector: true,
+        brief: true,
+        execution: false,
+      },
     });
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
@@ -171,8 +177,8 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     const beforeOpen = await preferenceMessages();
     await opener.click();
     await workspace.click();
-    assert.equal(await focus.isChecked(), true);
-    assert.equal(await collapsed.isChecked(), true);
+    assert.equal(await focus.isChecked(), false);
+    assert.equal(await collapsed.isChecked(), false);
     await page
       .getByRole("button", { name: "Закрыть настройки", exact: true })
       .click();
@@ -189,8 +195,8 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await opener.click();
     assert.equal(await size.inputValue(), "large");
     await workspace.click();
-    assert.equal(await focus.isChecked(), true);
-    assert.equal(await collapsed.isChecked(), true);
+    assert.equal(await focus.isChecked(), false);
+    assert.equal(await collapsed.isChecked(), false);
     checks.push(
       "previous workspace preferences and cached editor survive webview reload",
     );
@@ -256,10 +262,19 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await opener.click();
     assert.equal(await size.inputValue(), "compact");
     await workspace.click();
-    assert.equal(await focus.isChecked(), false);
-    assert.equal(await collapsed.isChecked(), false);
-    await focus.uncheck();
-    await collapsed.uncheck();
+    assert.equal(await focus.isChecked(), true);
+    assert.equal(await collapsed.isChecked(), true);
+    assert.equal(await page.getByRole("checkbox").count(), 4);
+    assert.equal(
+      await page.getByText("Больше холста", { exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await page
+        .getByText("Свернуть панель выполнения", { exact: true })
+        .count(),
+      0,
+    );
     await page.keyboard.press("Escape");
     checks.push(
       "partial legacy preferences retain saved size and fill old defaults",
@@ -300,18 +315,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       (await page.locator(".canvas-shell").evaluate((el) => el.clientWidth)) >
         oldWidth,
     );
-    await openWorkspace();
-    await focus.check();
-    await closeSettings();
-    assert.equal(await page.locator(".inspector").isVisible(), false);
-    await openWorkspace();
-    await focus.uncheck();
-    await closeSettings();
-    assert.equal(await page.locator(".library").isVisible(), false);
-    assert.equal(await page.locator(".inspector").isVisible(), true);
-    checks.push(
-      "independent keyboard panel selection frees canvas; temporary focus mode preserves selection",
-    );
+    checks.push("independent keyboard panel selection frees canvas");
     await openWorkspace();
     for (const id of ["inspector", "brief", "execution"])
       await panelOption(id).uncheck();

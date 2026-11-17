@@ -4,7 +4,36 @@ import {
   DEFAULT_PANEL_VISIBILITY,
   MessageSchema,
   UiPreferencesSchema,
+  normalizePanelPreferences,
 } from "../src/shared/messages";
+
+test("legacy panel modes migrate to independently editable visibility", () => {
+  const migrated = normalizePanelPreferences(
+    UiPreferencesSchema.parse({ focusCanvas: true, panelCollapsed: true }),
+  );
+  assert.deepEqual(migrated.panels, {
+    library: false,
+    inspector: false,
+    brief: false,
+    execution: false,
+  });
+  assert.equal(migrated.focusCanvas, false);
+  assert.equal(migrated.panelCollapsed, false);
+  assert.deepEqual(normalizePanelPreferences(migrated), migrated);
+});
+
+test("explicit panel choices take precedence over retired flags", () => {
+  const migrated = normalizePanelPreferences(
+    UiPreferencesSchema.parse({
+      focusCanvas: true,
+      panelCollapsed: true,
+      panels: { library: true, execution: true },
+    }),
+  );
+  assert.deepEqual(migrated.panels, DEFAULT_PANEL_VISIBILITY);
+  assert.equal(migrated.focusCanvas, false);
+  assert.equal(migrated.panelCollapsed, false);
+});
 
 test("legacy preferences preserve their shape and inherit visible panels", () => {
   const old = { size: "large", focusCanvas: true, panelCollapsed: true };
