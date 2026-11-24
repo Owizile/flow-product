@@ -515,40 +515,44 @@ function App() {
     <main className={state.reduceMotion ? "reduce-motion" : ""}>
       <header className="app-header">
         <div className="brand">
-          <span className="brand-mark">f</span>
-          <strong>
-            flow<span> / </span>
-          </strong>
-          <span className="project-caption">РАБОЧАЯ СРЕДА АГЕНТОВ</span>
+          <span className="brand-mark" aria-hidden="true">
+            f
+          </span>
+          <strong>flow</strong>
+          {method && <span className="method-label">{method.label}</span>}
         </div>
-        <div className="method-badge">
-          <span /> {method?.label.toUpperCase()} <small>01</small>
+        <div className="header-actions">
+          <button aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
+            Настройки
+          </button>
+          <button
+            className="quiet"
+            onClick={() => send("install")}
+            disabled={active}
+            title="Установить шесть ролей в .codex/agents без перезаписи"
+          >
+            Подготовить роли
+          </button>
         </div>
-        <button aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
-          Настройки
-        </button>
-        <button
-          className="quiet"
-          onClick={() => send("install")}
-          disabled={active}
-          title="Установить шесть ролей в .codex/agents без перезаписи"
-        >
-          Подготовить роли ↗
-        </button>
       </header>
       <div className="toolbar">
         <div className="workflow-title">
-          <span className="eyebrow">ПРОЦЕСС</span>
+          <label htmlFor="workflow-name">Процесс</label>
           <input
+            id="workflow-name"
             aria-label="Название процесса"
             value={workflow.name}
             disabled={locked}
             onChange={(e) => setWorkflow({ ...workflow, name: e.target.value })}
           />
         </div>
-        <div className="file-actions">
+        <div
+          className="file-actions"
+          role="group"
+          aria-label="Команды процесса"
+        >
           <button onClick={() => send("new")} disabled={active}>
-            ＋ Новый
+            Новый
           </button>
           <button onClick={() => send("open")} disabled={active}>
             Открыть
@@ -565,8 +569,11 @@ function App() {
           </button>
           <button onClick={() => act("export")}>Экспорт</button>
         </div>
-        <span className="toolbar-divider" />
-        <div className="run-actions">
+        <div
+          className="run-actions"
+          role="group"
+          aria-label="Управление запуском"
+        >
           <select
             aria-label="Начать с этапа"
             value={startStage}

@@ -107,19 +107,20 @@ label {
   font-family: var(--vscode-editor-font-family, Consolas, monospace);
 }
 .app-header {
-  height: 62px;
-  min-height: 62px;
+  min-height: 56px;
   border-bottom: 1px solid var(--line);
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  padding: 0 25px;
-  gap: 25px;
-  background: #142019;
+  padding: 8px 24px;
+  gap: 8px 16px;
+  background: var(--surface);
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
 }
 .brand-mark {
   width: 30px;
@@ -140,29 +141,19 @@ label {
   letter-spacing: -1px;
   font-weight: 650;
 }
-.brand strong span {
-  font-weight: 300;
-  color: #45604e;
-  margin-left: 13px;
-}
-.project-caption {
-  font-size: 0.75rem;
-  letter-spacing: 1.8px;
-  color: #829b88;
-}
-.method-badge {
-  border: 1px solid #3d5142;
-  border-radius: 20px;
-  padding: 6px 11px;
-  font-family: Consolas, monospace;
+.method-label {
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--line);
   font-size: 0.83333rem;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-left: auto;
-  color: #c1d7c3;
+  color: var(--muted);
 }
-.method-badge span,
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
 .live-dot {
   display: inline-block;
   width: 5px;
@@ -171,11 +162,6 @@ label {
   background: #8dd9b0;
   margin-right: 4px;
 }
-.method-badge small {
-  color: #738d7b;
-  border-left: 1px solid #3d5142;
-  padding-left: 9px;
-}
 .quiet {
   border: 0;
   background: none;
@@ -183,46 +169,50 @@ label {
   font-size: 0.83333rem;
 }
 .toolbar {
-  padding: 16px 24px;
+  padding: 12px 24px;
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  min-height: 83px;
+  gap: 12px 16px;
+  min-height: 72px;
 }
 .workflow-title {
-  min-width: 170px;
-  margin-right: auto;
+  flex: 1 1 160px;
+  min-width: 0;
 }
-.eyebrow {
-  font-size: 0.66667rem;
-  letter-spacing: 1.7px;
-  color: #789582;
+.workflow-title label {
   display: block;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
+  color: var(--muted);
+  letter-spacing: normal;
 }
 .workflow-title input {
+  display: block;
   font-size: 1.5rem;
   font-weight: 550;
-  letter-spacing: -0.4px;
   padding: 0;
   border: 0;
   background: transparent;
-  width: 220px;
+  width: min(100%, 320px);
 }
 .file-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 .file-actions button {
   background: transparent;
   border-color: transparent;
-  font-size: 0.83333rem;
-  padding: 7px;
-}
-.toolbar-divider {
-  height: 26px;
-  width: 1px;
-  background: var(--line);
+  min-height: 36px;
+  font-size: 0.91667rem;
+  padding: 4px 8px;
 }
 .run-actions {
   display: flex;
@@ -234,7 +224,9 @@ label {
 }
 .run-actions > select,
 .run-actions > button {
-  min-height: 44px;
+  height: max(44px, calc(1.25em + 18px));
+  line-height: 1.25;
+  padding-block: 8px;
 }
 .run-actions > select {
   min-width: 0;
@@ -244,7 +236,6 @@ label {
   border-radius: 5px;
   background: #1b2923;
   color: #dce8e3;
-  line-height: 1.25;
 }
 .run-actions > button {
   flex-shrink: 0;
@@ -1214,18 +1205,6 @@ label {
     padding: 12px;
   }
 }
-.app-header {
-  height: auto;
-  flex-shrink: 0;
-  flex-wrap: wrap;
-  padding-top: 10px;
-  padding-bottom: 10px;
-  gap: 12px;
-}
-.toolbar {
-  flex-wrap: wrap;
-  flex-shrink: 0;
-}
 .brief textarea {
   min-width: 0;
 }
@@ -1264,8 +1243,6 @@ label {
   min-width: 0;
 }
 @media (max-width: 600px) {
-  .project-caption,
-  .method-badge,
   .run-summary .progress-track {
     display: none;
   }
@@ -1311,18 +1288,7 @@ label {
     min-width: 170px;
     padding: 18px 12px;
   }
-  .project-caption {
-    display: none;
-  }
-  .file-actions {
-    gap: 0;
-  }
-  .file-actions button {
-    font-size: 0.75rem;
-    padding: 5px;
-  }
   .workflow-title input {
-    width: 170px;
     font-size: 1.33333rem;
   }
   .brief .approval-toggle {
@@ -1342,8 +1308,10 @@ label {
     min-width: 150px;
   }
   .toolbar {
-    flex-wrap: wrap;
     padding: 12px;
+  }
+  .workflow-title {
+    flex-basis: 100%;
   }
   .brief {
     margin: 0 12px 10px;
@@ -1358,17 +1326,10 @@ label {
     height: 180px;
   }
   .file-actions {
-    order: 3;
     width: 100%;
   }
-  .toolbar-divider {
-    display: none;
-  }
-  .method-badge {
-    font-size: 0.66667rem;
-  }
   .app-header {
-    padding: 0 15px;
+    padding-inline: 12px;
   }
   .canvas-caption span + span {
     display: none;
