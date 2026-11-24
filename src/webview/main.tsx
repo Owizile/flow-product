@@ -802,37 +802,31 @@ function App() {
                           <SpriteGlyph sprite={s} />
                         </button>
                       ))}
+                      {state.characters.map((character) => (
+                        <button
+                          key={character.path}
+                          title={character.name}
+                          aria-label={`Персонаж ${character.name}`}
+                          className={
+                            node.iconPath === character.path ? "chosen" : ""
+                          }
+                          disabled={locked}
+                          onClick={() =>
+                            update(node.id, { iconPath: character.path })
+                          }
+                        >
+                          <img src={character.url} alt={character.name} />
+                        </button>
+                      ))}
                       <button
                         disabled={locked}
                         onClick={() => act("icon", { nodeId: node.id })}
                         title="Выбрать PNG или WebP"
+                        aria-label="Добавить персонажа"
                       >
                         ＋
                       </button>
                     </div>
-                    {!!state.characters.length && (
-                      <div
-                        className="character-gallery"
-                        aria-label="Загруженные персонажи"
-                      >
-                        {state.characters.map((character) => (
-                          <button
-                            key={character.path}
-                            title={character.name}
-                            aria-label={`Персонаж ${character.name}`}
-                            className={
-                              node.iconPath === character.path ? "chosen" : ""
-                            }
-                            disabled={locked}
-                            onClick={() =>
-                              update(node.id, { iconPath: character.path })
-                            }
-                          >
-                            <img src={character.url} alt={character.name} />
-                          </button>
-                        ))}
-                      </div>
-                    )}
                   </div>
                   <div className="inspector-group">
                     <label>ЗАДАЧА</label>

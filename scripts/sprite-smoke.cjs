@@ -154,9 +154,9 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         await avatar.screenshot({ path: `${folder}/${size}-${character}.png` });
         results.push({ size, character, ...metrics });
         if (!baseline) {
-          const buttons = page.locator(
-            ".sprite-options button[aria-label], .character-gallery button",
-          );
+          const buttons = page
+            .locator(".sprite-options")
+            .getByRole("button", { name: /^Персонаж / });
           assert.equal(await buttons.count(), 4);
           for (const button of await buttons.all()) {
             const geometry = await button.evaluate((element) => {
