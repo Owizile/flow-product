@@ -42,6 +42,8 @@ import {
   UiPreferencesSchema,
 } from "../shared/messages";
 import { SettingsDialog } from "./SettingsDialog";
+import { BmadPreviewDialog } from "./BmadPreviewDialog";
+import type { BmadPreviewResult } from "../shared/bmad-preview";
 import { FLOW_VERSION } from "../shared/version";
 
 declare function acquireVsCodeApi(): {
@@ -202,6 +204,7 @@ function App() {
   const preferencesLoaded = useRef(false);
   const visiblePanels = preferences.panels ?? DEFAULT_PANEL_VISIBILITY;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [bmadPreview, setBmadPreview] = useState<BmadPreviewResult>();
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
   const [workflow, setWorkflow] = useState<Workflow>(() => {
@@ -242,6 +245,8 @@ function App() {
         setState((current) =>
           current ? { ...current, history: message.history } : current,
         );
+      } else if (message.type === "bmadPreview") {
+        setBmadPreview(message.preview);
       } else setError(message.message);
     };
     window.addEventListener("message", receive);
@@ -701,6 +706,14 @@ function App() {
               Соедините навык с верхней точкой карточки агента.
             </small>
           </div>
+          <div className="bmad-library-actions">
+            <button onClick={() => send("previewBmad", { source: "file" })}>
+              Предпросмотр агента BMAD
+            </button>
+            <button onClick={() => send("previewBmad", { source: "sample" })}>
+              Открыть пример BMAD
+            </button>
+          </div>
           <div className="library-bottom">
             <span className="live-dot" /> Локальный workspace
             <small>Codex · App Server</small>
@@ -1066,6 +1079,12 @@ function App() {
         </span>
         <span>v{FLOW_VERSION}</span>
       </footer>
+      {bmadPreview && (
+        <BmadPreviewDialog
+          preview={bmadPreview}
+          onClose={() => setBmadPreview(undefined)}
+        />
+      )}
       {settingsOpen && (
         <SettingsDialog
           preferences={preferences}

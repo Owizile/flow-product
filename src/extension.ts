@@ -20,6 +20,7 @@ import { RunOrchestrator, loadRole, loadSkills } from "./core/orchestrator";
 import { CodexAdapter, type RequestHandler } from "./core/harness";
 import { compilePrompt } from "./core/prompt";
 import { CharacterRepository } from "./core/characters";
+import { previewBmadAgent } from "./core/bmad-preview";
 
 const runFile = promisify(execFile);
 let controller: FlowController | undefined;
@@ -529,6 +530,31 @@ class FlowController {
             JSON.stringify(m.workflow, null, 2),
             "utf8",
           );
+        return;
+      }
+      case "previewBmad": {
+        const sample = vscode.Uri.joinPath(
+          this.context.extensionUri,
+          "examples",
+          "bmad",
+          "preview",
+          "bmad-agent-demo",
+          "SKILL.md",
+        );
+        const file =
+          m.source === "sample"
+            ? sample
+            : (
+                await vscode.window.showOpenDialog({
+                  canSelectMany: false,
+                  filters: { "Агент BMAD": ["md"] },
+                  title: "Выберите SKILL.md агента BMAD",
+                  openLabel: "Открыть предпросмотр",
+                })
+              )?.[0];
+        if (!file) return;
+        const preview = await previewBmadAgent(file.fsPath, this.root);
+        await this.panel.webview.postMessage({ type: "bmadPreview", preview });
         return;
       }
       case "skill": {

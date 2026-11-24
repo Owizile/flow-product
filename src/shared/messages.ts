@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
+import { BmadPreviewSchema } from "./bmad-preview";
 const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
 const withWorkflow = <T extends string>(type: T) =>
@@ -75,6 +76,12 @@ export const MessageSchema = z.discriminatedUnion("type", [
   withWorkflow("skill"),
   z
     .object({
+      type: z.literal("previewBmad"),
+      source: z.enum(["file", "sample"]),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal("icon"),
       workflow: WorkflowSchema,
       nodeId: z.string(),
@@ -124,4 +131,7 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
     .object({ type: z.literal("history"), history: z.array(RunSchema) })
     .strict(),
   z.object({ type: z.literal("error"), message: z.string() }).strict(),
+  z
+    .object({ type: z.literal("bmadPreview"), preview: BmadPreviewSchema })
+    .strict(),
 ]);
