@@ -2,6 +2,7 @@ import { z } from "zod";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
 import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
 import { WorkflowGraphSchema } from "./workflow-graph";
+import { BmadPreviewSchema } from "./bmad-preview";
 const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
 const withWorkflow = <T extends string>(type: T) =>
@@ -80,6 +81,12 @@ export const MessageSchema = z.discriminatedUnion("type", [
   withWorkflow("skill"),
   z
     .object({
+      type: z.literal("previewBmad"),
+      source: z.enum(["file", "sample"]),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal("icon"),
       workflow: WorkflowSchema,
       nodeId: z.string(),
@@ -153,5 +160,8 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
       type: z.literal("graphPreviewError"),
       diagnostics: z.array(z.string()).min(1),
     })
+    .strict(),
+  z
+    .object({ type: z.literal("bmadPreview"), preview: BmadPreviewSchema })
     .strict(),
 ]);

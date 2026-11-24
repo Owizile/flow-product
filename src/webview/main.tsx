@@ -46,6 +46,8 @@ import { SettingsDialog } from "./SettingsDialog";
 import { UI_FONT_FAMILIES } from "./font-families";
 import { INTERFACE_FONT_SIZES } from "../shared/typography";
 import { GraphPreview, type GraphPreviewContent } from "./GraphPreview";
+import { BmadPreviewDialog } from "./BmadPreviewDialog";
+import type { BmadPreviewResult } from "../shared/bmad-preview";
 import { FLOW_VERSION } from "../shared/version";
 
 declare function acquireVsCodeApi(): {
@@ -207,7 +209,10 @@ function App() {
   const preferencesLoaded = useRef(false);
   const visiblePanels = preferences.panels ?? DEFAULT_PANEL_VISIBILITY;
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [graphPreview, setGraphPreview] = useState<GraphPreviewContent>();
+  const [preview, setPreview] = useState<
+    | { kind: "graph"; content: GraphPreviewContent }
+    | { kind: "bmad"; content: BmadPreviewResult }
+  >();
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
   const [workflow, setWorkflow] = useState<Workflow>(() => {
@@ -249,9 +254,14 @@ function App() {
           current ? { ...current, history: message.history } : current,
         );
       } else if (message.type === "graphPreview") {
-        setGraphPreview({ graph: message.graph });
+        setPreview({ kind: "graph", content: { graph: message.graph } });
       } else if (message.type === "graphPreviewError") {
-        setGraphPreview({ diagnostics: message.diagnostics });
+        setPreview({
+          kind: "graph",
+          content: { diagnostics: message.diagnostics },
+        });
+      } else if (message.type === "bmadPreview") {
+        setPreview({ kind: "bmad", content: message.preview });
       } else setError(message.message);
     };
     window.addEventListener("message", receive);
@@ -720,6 +730,14 @@ function App() {
               Соедините навык с верхней точкой карточки агента.
             </small>
           </div>
+          <div className="bmad-library-actions">
+            <button onClick={() => send("previewBmad", { source: "file" })}>
+              Предпросмотр агента BMAD
+            </button>
+            <button onClick={() => send("previewBmad", { source: "sample" })}>
+              Открыть пример BMAD
+            </button>
+          </div>
           <div className="library-bottom">
             <span className="live-dot" /> Локальный workspace
             <small>Codex · App Server</small>
@@ -1085,10 +1103,16 @@ function App() {
         </span>
         <span>v{FLOW_VERSION}</span>
       </footer>
-      {graphPreview && (
+      {preview?.kind === "graph" && (
         <GraphPreview
-          content={graphPreview}
-          onClose={() => setGraphPreview(undefined)}
+          content={preview.content}
+          onClose={() => setPreview(undefined)}
+        />
+      )}
+      {preview?.kind === "bmad" && (
+        <BmadPreviewDialog
+          preview={preview.content}
+          onClose={() => setPreview(undefined)}
         />
       )}
       {settingsOpen && (

@@ -1,0 +1,55 @@
+.bmad-library-actions {
+  display: grid;
+  gap: 6px;
+  margin-block: 12px;
+}
+
+.bmad-preview {
+  width: min(680px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  overflow: auto;
+  color: inherit;
+  background: #1b2720;
+  border: 1px solid #4f6657;
+  border-radius: 10px;
+}
+
+.bmad-preview::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.bmad-preview header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  padding: 14px 16px;
+  background: #1b2720;
+  border-bottom: 1px solid #4f6657;
+}
+
+.bmad-preview h2,
+.bmad-preview h3,
+.bmad-preview dd {
+  margin: 0;
+}
+
+.bmad-preview-content {
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+.bmad-preview section {
+  margin-top: 16px;
+}
+
+.bmad-preview pre {
+  padding: 10px;
+  white-space: pre-wrap;
+  background: #101b14;
+  border: 1px solid #4f6657;
+  border-radius: 6px;
+}
