@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
+import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
 const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
 const withWorkflow = <T extends string>(type: T) =>
@@ -21,6 +22,8 @@ export const UiPanelVisibilitySchema = z
 export const UiPreferencesSchema = z
   .object({
     size: z.enum(["compact", "comfortable", "large"]).default("comfortable"),
+    fontFamily: UiFontFamilySchema.optional(),
+    fontSize: UiFontSizeSchema.optional(),
     panelCollapsed: z.boolean().default(false),
     focusCanvas: z.boolean().default(false),
     panels: UiPanelVisibilitySchema.optional(),

@@ -1,6 +1,12 @@
 :root {
   color-scheme: dark;
-  font-family: var(--vscode-font-family, Inter, "Segoe UI", sans-serif);
+  --flow-default-font-family: var(
+    --vscode-font-family,
+    Inter,
+    "Segoe UI",
+    sans-serif
+  );
+  font-family: var(--flow-default-font-family);
   font-size: 14px;
   color: #dce8e3;
   background: #101918;
@@ -493,8 +499,8 @@ label {
   overflow: auto;
 }
 .character-gallery button {
-  width: 3rem;
-  height: 3rem;
+  width: calc(3 * var(--flow-interface-unit, 1rem));
+  height: calc(3 * var(--flow-interface-unit, 1rem));
   padding: 4px;
   display: flex;
   align-items: center;
@@ -596,8 +602,8 @@ label {
   margin-bottom: 3px;
 }
 .sprite {
-  width: 3rem;
-  height: 3rem;
+  width: calc(3 * var(--flow-interface-unit, 1rem));
+  height: calc(3 * var(--flow-interface-unit, 1rem));
   border: 1px solid #66896b;
   border-radius: 9px;
   color: #b2edc4;
@@ -605,7 +611,7 @@ label {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 2rem;
+  font-size: calc(2 * var(--flow-interface-unit, 1rem));
   line-height: 1;
   flex-shrink: 0;
   position: relative;
@@ -767,9 +773,9 @@ label {
   gap: 7px;
 }
 .sprite-options button {
-  font-size: 1.66667rem;
-  width: 3rem;
-  height: 3rem;
+  font-size: calc(1.66667 * var(--flow-interface-unit, 1rem));
+  width: calc(3 * var(--flow-interface-unit, 1rem));
+  height: calc(3 * var(--flow-interface-unit, 1rem));
   padding: 4px;
   display: flex;
   align-items: center;
@@ -1105,6 +1111,11 @@ label {
 }
 .settings-heading h2 {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-heading button {
+  flex-shrink: 0;
 }
 .settings-body {
   display: grid;

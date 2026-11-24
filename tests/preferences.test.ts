@@ -68,3 +68,32 @@ test("preferences messages validate panel selections at the host boundary", () =
     );
   }
 });
+
+test("preferences carry only supported font families and integer sizes from 12 to 24", () => {
+  for (const [fontFamily, fontSize] of [
+    ["sans", 12],
+    ["serif", 24],
+    ["mono", 18],
+  ] as const) {
+    const preferences = { fontFamily, fontSize };
+    const message = MessageSchema.parse({ type: "preferences", preferences });
+    assert.equal(message.type, "preferences");
+    if (message.type === "preferences") {
+      const normalized = normalizePanelPreferences(message.preferences);
+      assert.equal(normalized.fontFamily, fontFamily);
+      assert.equal(normalized.fontSize, fontSize);
+    }
+  }
+  for (const preferences of [
+    { fontFamily: "unknown" },
+    { fontSize: 11 },
+    { fontSize: 25 },
+    { fontSize: 16.5 },
+    { fontSize: "18" },
+  ]) {
+    assert.equal(
+      MessageSchema.safeParse({ type: "preferences", preferences }).success,
+      false,
+    );
+  }
+});

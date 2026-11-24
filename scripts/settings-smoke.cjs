@@ -388,6 +388,71 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     checks.push(
       "restore-all returns all panels and preserves workflow and events received while execution was hidden",
     );
+    await opener.click();
+    const family = dialog.getByLabel("Семейство шрифта");
+    const fontSize = dialog.getByLabel("Размер текста (px)");
+    const preview = dialog.locator(".font-preview p");
+    const applyFont = dialog.getByRole("button", { name: "Применить шрифт" });
+    const computedFont = (target) =>
+      target.evaluate((element) => {
+        const { fontSize, fontFamily } = getComputedStyle(element);
+        return { size: fontSize, family: fontFamily };
+      });
+    const root = page.locator("html");
+    const originalFont = await computedFont(root);
+    assert.equal(await family.inputValue(), "");
+    assert.equal(await fontSize.inputValue(), "");
+    await family.selectOption("serif");
+    await fontSize.fill("20");
+    assert.deepEqual(await computedFont(preview), {
+      family: "Georgia, serif",
+      size: "20px",
+    });
+    assert.deepEqual(await computedFont(root), originalFont);
+    const beforeApplyFont = await preferenceMessages();
+    for (const invalid of ["11", "25", "16.5", "abc"]) {
+      await fontSize.fill(invalid);
+      assert.equal(await fontSize.getAttribute("aria-invalid"), "true");
+      assert.equal(await applyFont.isDisabled(), true);
+      assert.match(
+        await dialog.locator("#font-size-hint").innerText(),
+        /12.*24/,
+      );
+      assert.deepEqual(await computedFont(root), originalFont);
+    }
+    assert.equal(await preferenceMessages(), beforeApplyFont);
+    await fontSize.fill("20");
+    await applyFont.click();
+    await page.waitForFunction(
+      () => getComputedStyle(document.documentElement).fontSize === "20px",
+    );
+    const customFont = { family: "Georgia, serif", size: "20px" };
+    assert.deepEqual(await computedFont(root), customFont);
+    await closeSettings();
+    await page.evaluate(() => localStorage.removeItem("editorState"));
+    await page.reload();
+    await mount();
+    await opener.click();
+    assert.equal(await family.inputValue(), "serif");
+    assert.equal(await fontSize.inputValue(), "20");
+    assert.deepEqual(await computedFont(root), customFont);
+    await page.setViewportSize({ width: 360, height: 320 });
+    await fontSize.fill("24");
+    await applyFont.click();
+    assert.equal(
+      await dialog.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+      false,
+      "Appearance must fit a narrow viewport at the maximum font size",
+    );
+    await family.selectOption("");
+    await fontSize.fill("");
+    await applyFont.click();
+    assert.deepEqual(await computedFont(root), originalFont);
+    checks.push(
+      "font preview, range errors, apply, workspace reload, small viewport and reset to the preset",
+    );
     assert.deepEqual(errors, []);
     await fs.mkdir(".integration-probe", { recursive: true });
     const result = {

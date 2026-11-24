@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { UiPreferences } from "../shared/messages";
 import { DEFAULT_PANEL_VISIBILITY } from "../shared/messages";
+import { FontSettings } from "./FontSettings";
 
 const panels = [
   { id: "library", label: "Библиотека" },
@@ -132,7 +133,10 @@ export function SettingsDialog({
             <option value="comfortable">Обычный</option>
             <option value="large">Крупный</option>
           </select>
-          <p className="muted">Размер текста и элементов во всём Flow.</p>
+          <p className="muted">
+            Масштаб элементов и размер текста по умолчанию.
+          </p>
+          <FontSettings preferences={preferences} onChange={onChange} />
         </section>
         <section
           id="settings-panel-workspace"
@@ -175,7 +179,7 @@ export function SettingsDialog({
         </section>
       </div>
       <footer id="settings-description">
-        Изменения применяются сразу и сохраняются для текущего workspace.
+        Настройки сохраняются для текущего рабочего пространства.
       </footer>
     </dialog>
   );
