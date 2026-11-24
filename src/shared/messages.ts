@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
 import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
+import { WorkflowGraphSchema } from "./workflow-graph";
 const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
 const withWorkflow = <T extends string>(type: T) =>
@@ -58,6 +59,7 @@ export const MessageSchema = z.discriminatedUnion("type", [
   plain("new"),
   plain("open"),
   plain("import"),
+  plain("sampleGraph"),
   plain("stop"),
   plain("install"),
   plain("history"),
@@ -143,4 +145,13 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
     .object({ type: z.literal("history"), history: z.array(RunSchema) })
     .strict(),
   z.object({ type: z.literal("error"), message: z.string() }).strict(),
+  z
+    .object({ type: z.literal("graphPreview"), graph: WorkflowGraphSchema })
+    .strict(),
+  z
+    .object({
+      type: z.literal("graphPreviewError"),
+      diagnostics: z.array(z.string()).min(1),
+    })
+    .strict(),
 ]);

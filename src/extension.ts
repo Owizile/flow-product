@@ -20,6 +20,8 @@ import { RunOrchestrator, loadRole, loadSkills } from "./core/orchestrator";
 import { CodexAdapter, type RequestHandler } from "./core/harness";
 import { compilePrompt } from "./core/prompt";
 import { CharacterRepository } from "./core/characters";
+import { createWorkflowGraphModel } from "./shared/workflow-data";
+import { WORKFLOW_GRAPH_VERSION } from "./shared/workflow-graph";
 
 const runFile = promisify(execFile);
 let controller: FlowController | undefined;
@@ -377,6 +379,17 @@ class FlowController {
         .get("reduceMotion", false),
     });
   }
+  private async previewGraph(value: unknown): Promise<void> {
+    const result = createWorkflowGraphModel(value);
+    await this.panel.webview.postMessage(
+      result.valid
+        ? { type: "graphPreview", graph: result.model.graph }
+        : {
+            type: "graphPreviewError",
+            diagnostics: result.diagnostics.map(({ message }) => message),
+          },
+    );
+  }
   private async message(m: WebviewMessage): Promise<void> {
     switch (m.type) {
       case "preferences":
@@ -495,6 +508,19 @@ class FlowController {
         }
         break;
       }
+      case "sampleGraph": {
+        this.editable();
+        const example = vscode.Uri.joinPath(
+          this.context.extensionUri,
+          "examples",
+          "custom-graphs",
+          "branching.flow.json",
+        );
+        await this.previewGraph(
+          JSON.parse(await fs.readFile(example.fsPath, "utf8")),
+        );
+        return;
+      }
       case "import": {
         this.editable();
         const files = await vscode.window.showOpenDialog({
@@ -502,9 +528,12 @@ class FlowController {
           filters: { "Flow JSON": ["json"] },
         });
         if (!files?.[0]) return;
-        const w = WorkflowSchema.parse(
-          JSON.parse(await fs.readFile(files[0].fsPath, "utf8")),
-        );
+        const value = JSON.parse(await fs.readFile(files[0].fsPath, "utf8"));
+        if (value?.schemaVersion === WORKFLOW_GRAPH_VERSION) {
+          await this.previewGraph(value);
+          return;
+        }
+        const w = WorkflowSchema.parse(value);
         w.id = randomUUID();
         for (const n of w.nodes)
           if (n.type === "skill") n.skillPath = "__reselect__/SKILL.md";

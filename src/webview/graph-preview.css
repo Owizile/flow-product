@@ -1,0 +1,73 @@
+.graph-preview {
+  width: min(36rem, calc(100% - 2rem));
+  padding: 0;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.graph-preview-open {
+  width: calc(100% - 2rem);
+  height: calc(100% - 2rem);
+  max-width: none;
+  max-height: none;
+}
+.graph-preview::backdrop {
+  background: #0b1615d9;
+}
+.graph-preview-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.graph-preview-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-shrink: 0;
+  padding: 0.85rem 1.2rem;
+  border-bottom: 1px solid var(--line);
+}
+.graph-preview-heading h2,
+.graph-preview-heading p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.graph-preview-heading p {
+  color: var(--muted);
+}
+.graph-preview-canvas {
+  min-height: 0;
+  flex: 1;
+  background: var(--canvas);
+}
+.graph-preview-empty,
+.graph-preview-diagnostics {
+  margin: 0;
+  padding: 1.2rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.graph-preview-diagnostics {
+  padding-inline-start: 2.5rem;
+}
+.graph-preview-diagnostics li + li {
+  margin-top: 0.5rem;
+}
+.graph-node {
+  display: grid;
+  gap: 0.25rem;
+  width: 220px;
+  padding: 0.85rem 1rem;
+  border: 1px solid #417165;
+  border-radius: 6px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.graph-node span {
+  color: var(--mint);
+}
+.graph-node .react-flow__handle {
+  pointer-events: none;
+}
