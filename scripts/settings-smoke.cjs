@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { chromium } = require("playwright");
-const { createWorkflow } = require("../dist/runtime.cjs");
+const { CodexAdapter, createWorkflow } = require("../dist/runtime.cjs");
 
 (async () => {
   const executablePath = process.env.FLOW_CHROMIUM_PATH;
@@ -28,6 +28,8 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       history: [],
       icons: {},
       reduceMotion: true,
+      tool: new CodexAdapter("codex", process.cwd(), async () => ({}))
+        .descriptor,
     };
     await page.route("http://localhost/flow-settings", (route) =>
       route.fulfill({
@@ -127,6 +129,22 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     assert.equal(await workspace.getAttribute("aria-selected"), "true");
     assert.equal(await focus.isChecked(), true);
     assert.equal(await collapsed.isChecked(), true);
+    const execution = page.getByRole("tab", {
+      name: "Выполнение",
+      exact: true,
+    });
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await execution.getAttribute("aria-selected"), "true");
+    const capabilities = page.locator("#settings-panel-execution");
+    await capabilities.getByRole("heading", { name: "Codex" }).waitFor();
+    assert.equal(await capabilities.locator("dd").count(), 5);
+    assert.equal(
+      await capabilities.locator("dd").first().textContent(),
+      state.tool.capabilities.modelSelection.reason,
+    );
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await workspace.getAttribute("aria-selected"), "true");
+    checks.push("adapter capabilities shown in the execution settings tab");
     for (let n = 0; n < 14; n++) {
       await page.keyboard.press("Tab");
       await assertFocusInside();

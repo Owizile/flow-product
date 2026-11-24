@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ExecuteInput } from "../src/core/harness";
 import { FakeToolAdapter } from "../src/core/fake-tool-adapter";
 import type { StageResult } from "../src/shared/model";
 import type {
@@ -9,14 +8,13 @@ import type {
   ToolExecutionRequest,
 } from "../src/shared/tool-adapter";
 
-const legacyInput = {
+const request = {
   runId: "run",
   nodeId: "agent",
   attemptId: "attempt",
   prompt: "Check the supplied fixture",
   skills: [{ name: "example", path: "resources/skills/example/SKILL.md" }],
-} satisfies ExecuteInput;
-const request = legacyInput satisfies ToolExecutionRequest;
+} satisfies ToolExecutionRequest;
 const result = {
   schemaVersion: 1,
   runId: request.runId,

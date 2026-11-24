@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { UiPreferences } from "../shared/messages";
+import type { RuntimeTool, UiPreferences } from "../shared/messages";
 import { DEFAULT_PANEL_VISIBILITY } from "../shared/messages";
+import { ToolCapabilitiesPanel } from "./ToolCapabilitiesPanel";
 
 const panels = [
   { id: "library", label: "Библиотека" },
@@ -12,15 +13,18 @@ const panels = [
 const sections = [
   { id: "appearance", label: "Внешний вид" },
   { id: "workspace", label: "Рабочая область" },
+  { id: "execution", label: "Выполнение" },
 ] as const;
 type Section = (typeof sections)[number]["id"];
 
 export function SettingsDialog({
   preferences,
+  tool,
   onChange,
   onClose,
 }: {
   preferences: UiPreferences;
+  tool?: RuntimeTool;
   onChange: (patch: Partial<UiPreferences>) => void;
   onClose: () => void;
 }) {
@@ -172,6 +176,15 @@ export function SettingsDialog({
               Показать все панели
             </button>
           </fieldset>
+        </section>
+        <section
+          id="settings-panel-execution"
+          role="tabpanel"
+          aria-labelledby="settings-tab-execution"
+          hidden={section !== "execution"}
+          tabIndex={0}
+        >
+          <ToolCapabilitiesPanel tool={tool} />
         </section>
       </div>
       <footer id="settings-description">

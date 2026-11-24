@@ -98,6 +98,21 @@ export const MessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("artifact"), path: z.string().min(1) }).strict(),
 ]);
 export type WebviewMessage = z.infer<typeof MessageSchema>;
+const ToolSupportSchema = z.discriminatedUnion("supported", [
+  z.object({ supported: z.literal(true) }),
+  z.object({ supported: z.literal(false), reason: z.string() }),
+]);
+const RuntimeToolSchema = z.object({
+  label: z.string(),
+  capabilities: z.object({
+    modelSelection: ToolSupportSchema,
+    reasoningEffort: ToolSupportSchema,
+    events: ToolSupportSchema,
+    cancellation: ToolSupportSchema,
+    delegation: ToolSupportSchema,
+  }),
+});
+export type RuntimeTool = z.infer<typeof RuntimeToolSchema>;
 export const HostStateSchema = z
   .object({
     type: z.literal("state"),
@@ -116,6 +131,7 @@ export const HostStateSchema = z
       .default([]),
     reduceMotion: z.boolean(),
     preferences: UiPreferencesSchema.optional(),
+    tool: RuntimeToolSchema.optional(),
   })
   .strict();
 export const HostMessageSchema = z.discriminatedUnion("type", [

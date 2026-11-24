@@ -13,11 +13,19 @@ import {
   methodologies,
   validateWorkflow,
   WorkflowSchema,
-  StageResultSchema,
 } from "../shared/model";
+import type { ToolAdapter, ToolExecutionError } from "../shared/tool-adapter";
 import { WorkspaceStore, inside } from "./storage";
 import { compilePrompt } from "./prompt";
-import { type HarnessAdapter, TransportInterrupted } from "./harness";
+
+class StageExecutionError extends Error {
+  constructor(
+    readonly code: ToolExecutionError["code"],
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 export async function loadRole(root: string, role: string): Promise<string> {
   if (!/^[a-z][a-z0-9_-]{0,99}$/.test(role))
@@ -82,7 +90,7 @@ export class RunOrchestrator {
   onChange: (run: Run, event?: FlowEvent) => void = () => {};
   constructor(
     readonly store: WorkspaceStore,
-    readonly adapter: HarnessAdapter,
+    readonly adapter: ToolAdapter,
     readonly approve: (
       message: string,
       signal: AbortSignal,
@@ -285,25 +293,26 @@ export class RunOrchestrator {
               prompt,
               skills: await loadSkills(this.store.root, workflow, node.id),
             },
-            (e) => this.event(e, attempt),
-            signal,
+            { emit: (event) => this.event(event, attempt), signal },
           );
           await this.queue;
           this.closeInterval(Date.now(), attempt);
-          if (output.cancelled) {
+          if (output.status === "cancelled") {
             attempt.status = "cancelled";
             run.status = "cancelled";
             break;
           }
           if (signal.aborted)
-            throw new TransportInterrupted(
+            throw new StageExecutionError(
+              "transport_interrupted",
               "Остановка запрошена, но runtime не подтвердил итог.",
             );
-          const parsed = StageResultSchema.safeParse(output.result);
-          if (
-            !output.sawSubagent &&
-            !(parsed.success && parsed.data.outcome !== "completed")
-          )
+          if (output.status === "failed")
+            throw new StageExecutionError(
+              output.error.code,
+              output.error.message,
+            );
+          if (!output.sawSubagent && output.result.outcome === "completed")
             throw new Error(
               "Нет подтверждённого события настоящего субагента.",
             );
@@ -352,7 +361,10 @@ export class RunOrchestrator {
         } catch (error: any) {
           this.closeInterval(Date.now(), attempt);
           attempt.status =
-            error instanceof TransportInterrupted ? "interrupted" : "failed";
+            error instanceof StageExecutionError &&
+            error.code === "transport_interrupted"
+              ? "interrupted"
+              : "failed";
           attempt.failurePhase = phase;
           attempt.error = error.message;
           run.status = attempt.status;
