@@ -42,6 +42,7 @@ import {
   UiPreferencesSchema,
 } from "../shared/messages";
 import { SettingsDialog } from "./SettingsDialog";
+import { GraphPreview, type GraphPreviewContent } from "./GraphPreview";
 import { FLOW_VERSION } from "../shared/version";
 
 declare function acquireVsCodeApi(): {
@@ -202,6 +203,7 @@ function App() {
   const preferencesLoaded = useRef(false);
   const visiblePanels = preferences.panels ?? DEFAULT_PANEL_VISIBILITY;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [graphPreview, setGraphPreview] = useState<GraphPreviewContent>();
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
   const [workflow, setWorkflow] = useState<Workflow>(() => {
@@ -242,6 +244,10 @@ function App() {
         setState((current) =>
           current ? { ...current, history: message.history } : current,
         );
+      } else if (message.type === "graphPreview") {
+        setGraphPreview({ graph: message.graph });
+      } else if (message.type === "graphPreviewError") {
+        setGraphPreview({ diagnostics: message.diagnostics });
       } else setError(message.message);
     };
     window.addEventListener("message", receive);
@@ -532,6 +538,9 @@ function App() {
           <button onClick={() => act("duplicate")}>Копия</button>
           <button onClick={() => send("import")} disabled={active}>
             Импорт
+          </button>
+          <button onClick={() => send("sampleGraph")} disabled={active}>
+            Пример v2
           </button>
           <button onClick={() => act("export")}>Экспорт</button>
         </div>
@@ -1066,6 +1075,12 @@ function App() {
         </span>
         <span>v{FLOW_VERSION}</span>
       </footer>
+      {graphPreview && (
+        <GraphPreview
+          content={graphPreview}
+          onClose={() => setGraphPreview(undefined)}
+        />
+      )}
       {settingsOpen && (
         <SettingsDialog
           preferences={preferences}

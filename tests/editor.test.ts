@@ -45,6 +45,7 @@ test("editor host: history is metadata only; draft, characters and optional calc
       },
       showOpenDialog: async () =>
         selectedFile ? [uri(selectedFile)] : undefined,
+      showQuickPick: async (items: unknown[]) => items[0],
       createWebviewPanel: () => {
         const panel: any = {
           messages: [],
@@ -223,6 +224,38 @@ test("editor host: history is metadata only; draft, characters and optional calc
     state = await send(panel, { type: "new" });
     assert.equal(state.workflow.nodes.length, 6);
     assert.equal(state.characters.length, 1);
+
+    const waterfall = state.workflow;
+    await send(panel, { type: "save", workflow: waterfall });
+    const example = await send(panel, { type: "sampleGraph" });
+    assert.equal(example.type, "graphPreview");
+    assert.equal(example.graph.nodes.length, 3);
+    assert.deepEqual(
+      example.graph.edges.map(({ source, target }: any) => [source, target]),
+      [
+        ["start", "left"],
+        ["start", "right"],
+      ],
+    );
+
+    selectedFile = path.join(root, "custom.flow.json");
+    await fs.writeFile(selectedFile, JSON.stringify(example.graph), "utf8");
+    assert.deepEqual(await send(panel, { type: "import" }), example);
+
+    example.graph.edges[0].target = "missing";
+    await fs.writeFile(selectedFile, JSON.stringify(example.graph), "utf8");
+    const invalid = await send(panel, { type: "import" });
+    assert.equal(invalid.type, "graphPreviewError");
+    assert.match(invalid.diagnostics[0], /start-left.*missing/);
+    assert.deepEqual(saved.get("flow.editorDraft"), waterfall);
+    state = await send(panel, { type: "open" });
+    assert.deepEqual(state.workflow, waterfall);
+    selectedFile = path.join(root, "waterfall.flow.json");
+    await fs.writeFile(selectedFile, JSON.stringify(waterfall), "utf8");
+    const imported = await send(panel, { type: "import" });
+    assert.equal(imported.type, "state");
+    assert.notEqual(imported.workflow.id, waterfall.id);
+    assert.deepEqual(imported.workflow.nodes, waterfall.nodes);
     assert.deepEqual(errors, []);
   } finally {
     extension?.deactivate();
