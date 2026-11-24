@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CodexAdapter, TransportInterrupted } from "../src/core/harness";
+import { CodexAdapter } from "../src/core/harness";
+import type { ToolExecutionOutcome } from "../src/shared/tool-adapter";
 import type { RpcClient } from "../src/core/rpc";
 import type { FlowEvent } from "../src/shared/model";
 import { createWorkflow } from "../src/shared/model";
@@ -112,6 +113,26 @@ function harness(rpc: ScriptedRpc) {
     () => rpc as unknown as RpcClient,
   );
 }
+function execute(
+  rpc: ScriptedRpc,
+  emit: (event: FlowEvent) => void = () => {},
+  signal = new AbortController().signal,
+) {
+  return harness(rpc).execute(input, { emit, signal });
+}
+
+function assertCompleted(output: ToolExecutionOutcome) {
+  assert.equal(output.status, "completed");
+  if (output.status === "completed")
+    assert.deepEqual(output.result, completedResult);
+}
+
+function assertInterrupted(output: ToolExecutionOutcome) {
+  assert.equal(output.status, "failed");
+  if (output.status === "failed")
+    assert.equal(output.error.code, "transport_interrupted");
+}
+
 test("T10 adapter: persisted parent, native events, structured output, skill transport", async () => {
   const rpc = new ScriptedRpc((r) => {
     r.child("started");
@@ -119,14 +140,9 @@ test("T10 adapter: persisted parent, native events, structured output, skill tra
     r.complete({ outcome: "completed" });
   });
   const events: FlowEvent[] = [];
-  const output = await harness(rpc).execute(
-    input,
-    (e) => events.push(e),
-    new AbortController().signal,
-  );
+  const output = await execute(rpc, (e) => events.push(e));
   assert.equal(output.sawSubagent, true);
-  assert.equal(output.cancelled, false);
-  assert.deepEqual(output.result, completedResult);
+  assertCompleted(output);
   assert.ok(events.some((e) => e.kind === "subagent"));
   assert.ok(events.every((e) => e.attemptId === "attempt"));
   const start = rpc.requests.find((r) => r.method === "thread/start")!.params;
@@ -144,12 +160,8 @@ test("T10 adapter: idle snapshot reconciles missing child completion event", asy
     r.complete({ outcome: "completed" });
   });
   rpc.childStatus = "idle";
-  const output = await harness(rpc).execute(
-    input,
-    () => {},
-    new AbortController().signal,
-  );
-  assert.deepEqual(output.result, completedResult);
+  const output = await execute(rpc);
+  assertCompleted(output);
   assert.equal(rpc.turns, 1);
   assert.ok(rpc.closed);
 });
@@ -161,12 +173,8 @@ test("T10 adapter: multiple children can complete without interrupting the stage
     r.child("completed", "one");
     r.complete({ outcome: "completed" });
   });
-  const output = await harness(rpc).execute(
-    input,
-    () => {},
-    new AbortController().signal,
-  );
-  assert.deepEqual(output.result, completedResult);
+  const output = await execute(rpc);
+  assertCompleted(output);
   assert.equal(output.sawSubagent, true);
   assert.equal(
     rpc.requests.some((r) => r.method === "turn/interrupt"),
@@ -181,10 +189,7 @@ test("T10 adapter: active child receives continuation before reporting interrupt
     r.complete({ outcome: "completed" });
   });
   rpc.childStatus = "active";
-  await assert.rejects(
-    harness(rpc).execute(input, () => {}, new AbortController().signal),
-    TransportInterrupted,
-  );
+  assertInterrupted(await execute(rpc));
   assert.equal(rpc.turns, 3);
   assert.equal(
     rpc.requests.filter((r) => r.method === "thread/start").length,
@@ -227,13 +232,9 @@ test("T10 adapter: nested collab agents are tracked and must finish", async () =
       r.complete({ outcome: "completed" });
     });
     rpc.childStatus = "active";
-    const execution = harness(rpc).execute(
-      input,
-      () => {},
-      new AbortController().signal,
-    );
-    if (finishHelper) assert.equal((await execution).cancelled, false);
-    else await assert.rejects(execution, TransportInterrupted);
+    const execution = execute(rpc);
+    if (finishHelper) assert.equal((await execution).status, "completed");
+    else assertInterrupted(await execution);
   }
 });
 test("T10 adapter: incomplete telemetry recovers in same attempt and returns result for artifact validation", async () => {
@@ -242,12 +243,8 @@ test("T10 adapter: incomplete telemetry recovers in same attempt and returns res
     r.complete({ outcome: "completed" });
   });
   const events: FlowEvent[] = [];
-  const output = await harness(rpc).execute(
-    input,
-    (e) => events.push(e),
-    new AbortController().signal,
-  );
-  assert.deepEqual(output.result, completedResult);
+  const output = await execute(rpc, (e) => events.push(e));
+  assertCompleted(output);
   assert.equal(rpc.turns, 3);
   assert.ok(events.some((e) => e.message.includes("проверку артефактов")));
   assert.equal(
@@ -261,11 +258,7 @@ test("T10 adapter: continuation collects an unfinished child and does not rerun 
     else r.child("completed");
     r.complete({ outcome: "completed" });
   });
-  assert.deepEqual(
-    (await harness(rpc).execute(input, () => {}, new AbortController().signal))
-      .result,
-    completedResult,
-  );
+  assertCompleted(await execute(rpc));
   assert.equal(rpc.turns, 2);
 });
 test("T10 adapter: malformed final JSON is collected with a continuation", async () => {
@@ -286,11 +279,7 @@ test("T10 adapter: malformed final JSON is collected with a continuation", async
       turn: { id: r.currentTurn, status: "completed" },
     });
   });
-  assert.deepEqual(
-    (await harness(rpc).execute(input, () => {}, new AbortController().signal))
-      .result,
-    completedResult,
-  );
+  assertCompleted(await execute(rpc));
   assert.equal(rpc.turns, 2);
 });
 test("T06 adapter: cancellation confirms termination of every child", async () => {
@@ -303,9 +292,9 @@ test("T06 adapter: cancellation confirms termination of every child", async () =
       if (finishAll) r.child("interrupted", "two");
       control.abort();
     });
-    const execution = harness(rpc).execute(input, () => {}, control.signal);
-    if (finishAll) assert.equal((await execution).cancelled, true);
-    else await assert.rejects(execution, TransportInterrupted);
+    const execution = execute(rpc, () => {}, control.signal);
+    if (finishAll) assert.equal((await execution).status, "cancelled");
+    else assertInterrupted(await execution);
   }
 });
 test("T06 adapter: cancellation during startup is honored", async () => {
@@ -314,17 +303,63 @@ test("T06 adapter: cancellation during startup is honored", async () => {
   rpc.connect = async () => {
     control.abort();
   };
-  const output = await harness(rpc).execute(input, () => {}, control.signal);
-  assert.equal(output.cancelled, true);
+  const output = await execute(rpc, () => {}, control.signal);
+  assert.equal(output.status, "cancelled");
   assert.equal(rpc.requests.length, 0);
   assert.ok(rpc.closed);
 });
 test("T06 adapter: disconnect is interrupted and not fake completion", async () => {
   const rpc = new ScriptedRpc((r) => r.onDisconnect(new Error("network lost")));
-  await assert.rejects(
-    harness(rpc).execute(input, () => {}, new AbortController().signal),
-    TransportInterrupted,
-  );
+  assertInterrupted(await execute(rpc));
+});
+test("Codex adapter reports unsupported request options before starting a session", async () => {
+  const rpc = new ScriptedRpc();
+  const adapter = harness(rpc);
+  const model = { providerId: "provider", modelId: "model" };
+  for (const [request, feature] of [
+    [{ ...input, model }, "modelSelection"],
+    [
+      { ...input, model: { ...model, reasoningEffort: "high" } },
+      "reasoningEffort",
+    ],
+    [{ ...input, allowDelegation: false }, "delegation"],
+  ] as const) {
+    const output = await adapter.execute(request, {
+      emit: () => assert.fail("Rejected requests cannot emit execution events"),
+      signal: new AbortController().signal,
+    });
+    assert.equal(output.status, "failed");
+    if (output.status === "failed") {
+      assert.equal(output.error.code, "unsupported_feature");
+      assert.equal(output.error.feature, feature);
+    }
+  }
+  assert.equal(rpc.requests.length, 0);
+});
+test("Codex adapter returns a public failure without exposing transport details", async () => {
+  const rpc = new ScriptedRpc((r) => {
+    r.emit("turn/completed", {
+      turn: {
+        id: r.currentTurn,
+        status: "failed",
+        error: { message: "private fixture transport data" },
+      },
+    });
+  });
+  const output = await execute(rpc);
+  assert.equal(output.status, "failed");
+  if (output.status === "failed") {
+    assert.equal(output.error.code, "execution_failed");
+    assert.doesNotMatch(output.error.message, /private fixture/);
+  }
+});
+test("Codex adapter rejects a result with a different attempt identity", async () => {
+  const rpc = new ScriptedRpc((r) => r.complete({ attemptId: "another" }));
+  const output = await execute(rpc);
+  assert.equal(output.status, "failed");
+  if (output.status === "failed")
+    assert.equal(output.error.code, "invalid_result");
+  assert.equal(rpc.turns, 3);
 });
 test("T10 adapter: request forwarding emits waiting and resumed states", async () => {
   const rpc = new ScriptedRpc((r) => {
@@ -333,11 +368,7 @@ test("T10 adapter: request forwarding emits waiting and resumed states", async (
       .then(() => r.complete({ outcome: "blocked" }));
   });
   const events: FlowEvent[] = [];
-  const output = await harness(rpc).execute(
-    input,
-    (e) => events.push(e),
-    new AbortController().signal,
-  );
+  const output = await execute(rpc, (e) => events.push(e));
   assert.equal(output.sawSubagent, false);
   assert.ok(events.some((e) => e.kind === "waiting_approval"));
   assert.ok(events.some((e) => e.kind === "running"));

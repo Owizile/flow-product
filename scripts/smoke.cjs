@@ -50,7 +50,9 @@ const { randomUUID } = require("node:crypto");
     );
     console.log(
       "HARNESS",
+      output.status,
       output.sawSubagent,
+      output.error?.message,
       output.result?.outcome,
       output.result?.summary,
       output.result?.blockers,

@@ -40,6 +40,7 @@ import {
   normalizePanelPreferences,
   HostMessageSchema,
   UiPreferencesSchema,
+  type RuntimeTool,
 } from "../shared/messages";
 import { SettingsDialog } from "./SettingsDialog";
 import { UI_FONT_FAMILIES } from "./font-families";
@@ -66,6 +67,7 @@ type State = {
   icons: Record<string, string>;
   characters: Array<{ path: string; name: string; url: string }>;
   reduceMotion: boolean;
+  tool?: RuntimeTool;
 };
 type CardData = {
   node: FlowNode;
@@ -1077,6 +1079,7 @@ function App() {
       {settingsOpen && (
         <SettingsDialog
           preferences={preferences}
+          tool={state?.tool}
           onChange={changePreferences}
           onClose={() => setSettingsOpen(false)}
         />

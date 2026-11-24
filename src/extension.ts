@@ -367,6 +367,7 @@ class FlowController {
       run: this.run,
       events: this.events.slice(-500),
       active: this.orchestrator.active,
+      tool: this.orchestrator.adapter.descriptor,
       history,
       icons,
       characters,

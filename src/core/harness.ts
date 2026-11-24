@@ -4,35 +4,63 @@ import {
   ResultJsonSchema,
   StageResultSchema,
   type FlowEvent,
+  type StageResult,
 } from "../shared/model";
+import type {
+  ToolAdapter,
+  ToolDescriptor,
+  ToolExecutionContext,
+  ToolExecutionError,
+  ToolExecutionOutcome,
+  ToolExecutionRequest,
+} from "../shared/tool-adapter";
 
-export interface ExecuteInput {
-  runId: string;
-  nodeId: string;
-  attemptId: string;
-  prompt: string;
-  skills: Array<{ name: string; path: string }>;
-}
-export interface ExecuteOutput {
-  result?: unknown;
-  sawSubagent: boolean;
-  cancelled: boolean;
-}
-export interface HarnessAdapter {
-  execute(
-    input: ExecuteInput,
-    emit: (e: FlowEvent) => void,
-    signal: AbortSignal,
-  ): Promise<ExecuteOutput>;
-}
 export type RequestHandler = (
   method: string,
   params: any,
   signal: AbortSignal,
 ) => Promise<any>;
-export class TransportInterrupted extends Error {}
+const codex = {
+  id: "codex",
+  label: "Codex",
+  kind: "installed",
+  capabilities: {
+    modelSelection: {
+      supported: false,
+      reason: "Flow использует модель из настроек Codex.",
+    },
+    reasoningEffort: {
+      supported: false,
+      reason: "Flow наследует уровень рассуждений из настроек Codex.",
+    },
+    events: {
+      supported: true,
+      kinds: [
+        "running",
+        "waiting_input",
+        "waiting_approval",
+        "message",
+        "tool",
+        "subagent",
+        "disconnected",
+      ],
+    },
+    cancellation: { supported: true, scope: "execution-and-children" },
+    delegation: { supported: true },
+  },
+} as const satisfies ToolDescriptor;
 
-export class CodexAdapter implements HarnessAdapter {
+function cancelled(sawSubagent = false): ToolExecutionOutcome {
+  return {
+    status: "cancelled",
+    cancellation: { reason: "requested" },
+    sawSubagent,
+  };
+}
+
+export class CodexAdapter implements ToolAdapter {
+  readonly descriptor = codex;
+
   constructor(
     readonly executable: string,
     readonly cwd: string,
@@ -43,27 +71,62 @@ export class CodexAdapter implements HarnessAdapter {
       new RpcClient(executable, cwd),
   ) {}
   async execute(
-    input: ExecuteInput,
-    emit: (e: FlowEvent) => void,
-    signal: AbortSignal,
-  ): Promise<ExecuteOutput> {
-    const rpc = this.createClient();
+    input: ToolExecutionRequest,
+    { emit, signal }: ToolExecutionContext,
+  ): Promise<ToolExecutionOutcome> {
+    if (signal.aborted) return cancelled();
+    const unsupported = (
+      feature: keyof ToolDescriptor["capabilities"],
+      message: string,
+    ): ToolExecutionOutcome => ({
+      status: "failed",
+      error: { code: "unsupported_feature", feature, message },
+      sawSubagent: false,
+    });
+    if (input.model?.reasoningEffort !== undefined)
+      return unsupported(
+        "reasoningEffort",
+        codex.capabilities.reasoningEffort.reason,
+      );
+    if (input.model)
+      return unsupported(
+        "modelSelection",
+        codex.capabilities.modelSelection.reason,
+      );
+    if (input.allowDelegation === false)
+      return unsupported(
+        "delegation",
+        "Codex не позволяет отключить делегирование для отдельного запуска Flow.",
+      );
+
+    let rpc: RpcClient;
+    try {
+      rpc = this.createClient();
+    } catch {
+      return {
+        status: "failed",
+        error: {
+          code: "execution_failed",
+          message: "Не удалось создать сессию Codex.",
+        },
+        sawSubagent: false,
+      };
+    }
     let threadId = "",
       turnId = "",
       finalText = "",
-      stopping = signal.aborted;
+      stopping: boolean = false;
     let sawSubagent = false;
     let recoveryTurns = 0;
     const completedTurns = new Set<string>();
     const children = new Set<string>(),
       terminalChildren = new Set<string>();
-    let settle!: (v: ExecuteOutput) => void, fail!: (e: Error) => void;
-    const done = new Promise<ExecuteOutput>((resolve, reject) => {
+    let settle!: (value: ToolExecutionOutcome) => void;
+    const done = new Promise<ToolExecutionOutcome>((resolve) => {
       settle = resolve;
-      fail = reject;
     });
-    // Prevent an early transport rejection from becoming an unhandled rejection during initialization.
-    void done.catch(() => {});
+    const fail = (code: ToolExecutionError["code"], message: string) =>
+      settle({ status: "failed", error: { code, message }, sawSubagent });
     const send = (
       kind: FlowEvent["kind"],
       message: string,
@@ -89,7 +152,8 @@ export class CodexAdapter implements HarnessAdapter {
         await rpc.request("turn/interrupt", { threadId, turnId });
       } catch {
         fail(
-          new TransportInterrupted("Не удалось подтвердить прерывание Codex."),
+          "transport_interrupted",
+          "Не удалось подтвердить прерывание Codex.",
         );
       }
     };
@@ -112,16 +176,16 @@ export class CodexAdapter implements HarnessAdapter {
       if (stopping) void interrupt();
     };
     const finishTurn = async () => {
-      let result: unknown;
-      let validJson = false;
+      let result: StageResult | undefined;
       try {
-        result = JSON.parse(finalText);
-        const parsed = StageResultSchema.safeParse(result);
-        validJson =
+        const parsed = StageResultSchema.safeParse(JSON.parse(finalText));
+        if (
           parsed.success &&
           parsed.data.runId === input.runId &&
           parsed.data.nodeId === input.nodeId &&
-          parsed.data.attemptId === input.attemptId;
+          parsed.data.attemptId === input.attemptId
+        )
+          result = parsed.data;
       } catch {
         // Ask the same session to collect its existing work into StageResult.
       }
@@ -149,41 +213,38 @@ export class CodexAdapter implements HarnessAdapter {
       );
       if (stopping) {
         if ([...children].every((c) => terminalChildren.has(c)))
-          settle({ sawSubagent, cancelled: true });
+          settle(cancelled(sawSubagent));
         else
           fail(
-            new TransportInterrupted(
-              "Остановка всех дочерних агентов не подтверждена.",
-            ),
+            "transport_interrupted",
+            "Остановка всех дочерних агентов не подтверждена.",
           );
         return;
       }
       const pending = [...children].filter((c) => !terminalChildren.has(c));
-      if ((!validJson || pending.length) && recoveryTurns < 2) {
+      if ((!result || pending.length) && recoveryTurns < 2) {
         recoveryTurns++;
         send(
           "running",
           "Продолжаем текущий этап: собираем готовые артефакты и результаты субагентов.",
         );
         await startTurn(
-          `Continue the SAME Flow stage and attempt, preserving all identifiers and the artifact directory from the original task. Recovery ${recoveryTurns}/2. The previous turn ended ${validJson ? "without complete child lifecycle telemetry" : "without a valid final JSON result"}. Known agents requiring reconciliation: ${JSON.stringify(pending)}. Check their actual status, wait for any active agents and collect their results. Reuse files and reports already generated; do not redo finished work, launch later stages, or spawn replacement agents just to recreate artifacts. If work is unfinished, ask the existing agents to finish it. Inspect the mandatory reports in the original attempt directory and return one complete StageResult JSON with actual checks and evidence. Do not claim checks passed solely because reports exist. If agents are already idle or closed, do not wait for missing historical notifications: return the collected result.`,
+          `Continue the SAME Flow stage and attempt, preserving all identifiers and the artifact directory from the original task. Recovery ${recoveryTurns}/2. The previous turn ended ${result ? "without complete child lifecycle telemetry" : "without a valid final JSON result"}. Known agents requiring reconciliation: ${JSON.stringify(pending)}. Check their actual status, wait for any active agents and collect their results. Reuse files and reports already generated; do not redo finished work, launch later stages, or spawn replacement agents just to recreate artifacts. If work is unfinished, ask the existing agents to finish it. Inspect the mandatory reports in the original attempt directory and return one complete StageResult JSON with actual checks and evidence. Do not claim checks passed solely because reports exist. If agents are already idle or closed, do not wait for missing historical notifications: return the collected result.`,
           [],
         );
         return;
       }
       if ([...activeChildren].some((c) => !terminalChildren.has(c))) {
         fail(
-          new TransportInterrupted(
-            "Субагенты ещё работают после продолжения этапа. Готовые файлы сохранены; этап можно продолжить повторным запуском.",
-          ),
+          "transport_interrupted",
+          "Субагенты ещё работают после продолжения этапа. Готовые файлы сохранены; этап можно продолжить повторным запуском.",
         );
         return;
       }
-      if (!validJson) {
+      if (!result) {
         fail(
-          new Error(
-            "Codex не вернул корректный StageResult JSON после продолжения этапа.",
-          ),
+          "invalid_result",
+          "Codex не вернул корректный StageResult JSON после продолжения этапа.",
         );
         return;
       }
@@ -192,11 +253,11 @@ export class CodexAdapter implements HarnessAdapter {
           "message",
           "События завершения части субагентов недоступны. Полученный StageResult передан на проверку артефактов и критериев этапа.",
         );
-      settle({ result, sawSubagent, cancelled: false });
+      settle({ status: "completed", result, sawSubagent });
     };
-    rpc.onDisconnect = (error) => {
+    rpc.onDisconnect = () => {
       send("disconnected", "Соединение с Codex потеряно.");
-      fail(new TransportInterrupted(error.message));
+      fail("transport_interrupted", "Соединение с Codex потеряно.");
     };
     rpc.onRequest = async (method, p) => {
       if (!relevant(p)) throw new Error("Запрос другой сессии.");
@@ -318,45 +379,42 @@ export class CodexAdapter implements HarnessAdapter {
         completedTurns.add(p.turn.id);
         if (p.turn.status === "interrupted") {
           if (stopping && [...children].every((c) => terminalChildren.has(c)))
-            settle({ sawSubagent, cancelled: true });
+            settle(cancelled(sawSubagent));
           else
             fail(
-              new TransportInterrupted(
-                "Turn прерван; остановка всех дочерних агентов не подтверждена.",
-              ),
+              "transport_interrupted",
+              "Turn прерван; остановка всех дочерних агентов не подтверждена.",
             );
         } else if (p.turn.status === "failed")
-          fail(
-            new Error(p.turn.error?.message || "Codex завершился с ошибкой."),
-          );
+          fail("execution_failed", "Codex завершился с ошибкой.");
         else if (
           stopping &&
           [...children].every((c) => terminalChildren.has(c))
         )
-          settle({ sawSubagent, cancelled: true });
+          settle(cancelled(sawSubagent));
         else if (stopping)
           fail(
-            new TransportInterrupted(
-              "Остановка дочернего агента не подтверждена.",
-            ),
+            "transport_interrupted",
+            "Остановка дочернего агента не подтверждена.",
           );
         else {
           turnId = "";
-          void finishTurn().catch(fail);
+          void finishTurn().catch(() =>
+            fail("execution_failed", "Не удалось продолжить этап Codex."),
+          );
         }
       }
     };
     const timeout = setTimeout(() => {
       void interrupt();
       fail(
-        new TransportInterrupted(
-          "Превышено время этапа; итог работы не подтверждён.",
-        ),
+        "transport_interrupted",
+        "Превышено время этапа; итог работы не подтверждён.",
       );
     }, this.timeoutMs);
     try {
       await rpc.connect();
-      if (signal.aborted) return { sawSubagent: false, cancelled: true };
+      if (signal.aborted) return cancelled();
       // Native child creation requires a persisted parent rollout in this Codex version.
       const start = await rpc.request("thread/start", {
         cwd: this.cwd,
@@ -365,9 +423,12 @@ export class CodexAdapter implements HarnessAdapter {
         approvalPolicy: "on-request",
       });
       threadId = start.thread.id;
-      if (signal.aborted) return { sawSubagent: false, cancelled: true };
+      if (signal.aborted) return cancelled();
       send("message", "Сессия Codex создана; ожидается запуск субагента.");
       await startTurn(input.prompt);
+      return await done;
+    } catch {
+      fail("execution_failed", "Не удалось запустить сеанс Codex.");
       return await done;
     } finally {
       clearTimeout(timeout);
