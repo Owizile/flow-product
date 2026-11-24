@@ -42,6 +42,8 @@ import {
   UiPreferencesSchema,
 } from "../shared/messages";
 import { SettingsDialog } from "./SettingsDialog";
+import { UI_FONT_FAMILIES } from "./font-families";
+import { INTERFACE_FONT_SIZES } from "../shared/typography";
 import { FLOW_VERSION } from "../shared/version";
 
 declare function acquireVsCodeApi(): {
@@ -252,8 +254,14 @@ function App() {
   const locked = active || !!state?.run;
   const run = state?.run;
   useEffect(() => {
-    document.documentElement.style.fontSize = `${{ compact: 12, comfortable: 14, large: 16 }[preferences.size]}px`;
-  }, [preferences.size]);
+    const siteStyle = document.documentElement.style;
+    const presetSize = INTERFACE_FONT_SIZES[preferences.size];
+    siteStyle.fontSize = `${preferences.fontSize ?? presetSize}px`;
+    siteStyle.fontFamily = preferences.fontFamily
+      ? UI_FONT_FAMILIES[preferences.fontFamily].css
+      : "";
+    siteStyle.setProperty("--flow-interface-unit", `${presetSize}px`);
+  }, [preferences.size, preferences.fontSize, preferences.fontFamily]);
   useEffect(() => {
     if (!state) return;
     vscode.setState({ workflow, preferences });

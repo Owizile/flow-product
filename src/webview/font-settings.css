@@ -1,0 +1,42 @@
+.font-settings {
+  margin: 16px 0 0;
+  padding: 12px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.font-settings legend {
+  padding: 0 5px;
+}
+.font-settings-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.font-settings-fields input {
+  display: block;
+  margin-top: 8px;
+  width: 100%;
+}
+.font-settings-fields [aria-invalid="true"] {
+  border-color: #df9696;
+}
+.font-size-error {
+  color: #ffc2c2;
+}
+.font-preview {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--canvas);
+  padding: 10px 12px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.font-preview p {
+  margin: 6px 0 0;
+}
+@media (max-width: 500px) {
+  .font-settings-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
