@@ -50,6 +50,7 @@ import { BmadPreviewDialog } from "./BmadPreviewDialog";
 import type { BmadPreviewResult } from "../shared/bmad-preview";
 import { FLOW_VERSION } from "../shared/version";
 
+declare const __FLOW_BUILD_CHANNEL__: "develop" | "release";
 declare function acquireVsCodeApi(): {
   postMessage(message: unknown): void;
   getState(): unknown;
@@ -1101,7 +1102,10 @@ function App() {
             : "Редактор"}{" "}
           · {workflow.nodes.length} узлов · {workflow.edges.length} связей
         </span>
-        <span>v{FLOW_VERSION}</span>
+        <span>
+          v{FLOW_VERSION}
+          {__FLOW_BUILD_CHANNEL__ === "develop" && " (Develop)"}
+        </span>
       </footer>
       {preview?.kind === "graph" && (
         <GraphPreview

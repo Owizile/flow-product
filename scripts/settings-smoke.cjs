@@ -4,6 +4,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { chromium } = require("playwright");
 const { CodexAdapter, createWorkflow } = require("../dist/runtime.cjs");
+const { version } = require("../package.json");
 
 (async () => {
   const executablePath = process.env.FLOW_CHROMIUM_PATH;
@@ -107,6 +108,14 @@ const { CodexAdapter, createWorkflow } = require("../dist/runtime.cjs");
       );
     await page.goto("http://localhost/flow-settings");
     await mount();
+    const versionLabel = process.argv.includes("--release")
+      ? `v${version}`
+      : `v${version} (Develop)`;
+    await page
+      .locator(".statusbar")
+      .getByText(versionLabel, { exact: true })
+      .waitFor();
+    checks.push(`status bar version: ${versionLabel}`);
     assert.equal(await opener.count(), 1);
     assert.equal(
       await size.count(),
