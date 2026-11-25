@@ -291,7 +291,7 @@ const { version } = require("../package.json");
     await workspace.click();
     assert.equal(await focus.isChecked(), true);
     assert.equal(await collapsed.isChecked(), true);
-    assert.equal(await page.getByRole("checkbox").count(), 4);
+    assert.equal(await dialog.getByRole("checkbox").count(), 4);
     assert.equal(
       await page.getByText("Больше холста", { exact: true }).count(),
       0,

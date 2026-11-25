@@ -59,8 +59,23 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await page.addScriptTag({ path: path.resolve("dist/webview.js") });
     const group = page.locator(".run-actions");
     const select = group.locator("select");
+    const files = page.locator(".file-actions button");
     await select.waitFor();
     const results = [];
+    const measureFileActions = async (width) => {
+      const actions = await files.evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const { left, right, top } = button.getBoundingClientRect();
+          return { left, right, top };
+        }),
+      );
+      assert.equal(actions.length, 7, "All process actions remain available");
+      assert.ok(
+        actions.every(({ left, right }) => left >= 0 && right <= width + 1),
+        `Process actions overflow ${width}px viewport: ${JSON.stringify(actions)}`,
+      );
+      return new Set(actions.map(({ top }) => top)).size;
+    };
     const measure = async (size, width, active) => {
       const rects = await group.evaluate((element) => {
         const rect = (node) => {
@@ -105,6 +120,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         .click();
       for (const width of [320, 360, 600, 900, 1400]) {
         await page.setViewportSize({ width, height: 900 });
+        await measureFileActions(width);
         await measure(size, width, false);
         await page.evaluate(
           (host) =>
@@ -161,6 +177,45 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await group.screenshot({
       path: ".integration-probe/run-actions-wrapped.png",
     });
+    await page.getByRole("button", { name: "Настройки", exact: true }).click();
+    await page.getByLabel("Размер текста (px)").fill("24");
+    await page.getByRole("button", { name: "Применить шрифт" }).click();
+    await page
+      .getByRole("button", { name: "Закрыть настройки", exact: true })
+      .click();
+    assert.ok((await measureFileActions(320)) > 1, "Large text wraps at 320px");
+    await measure("24px", 320, false);
+    await files.last().focus();
+    await page.keyboard.press("Tab");
+    assert.equal(
+      await select.evaluate((element) => element === document.activeElement),
+      true,
+      "Keyboard focus follows the visible order from process actions to run controls",
+    );
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.locator(".toolbar").screenshot({
+      path: ".integration-probe/toolbar-narrow.png",
+    });
+    for (const selector of [".library", ".canvas-shell", ".inspector", ".execution"]) {
+      assert.equal(await page.locator(selector).isVisible(), true);
+    }
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= 320),
+      true,
+      "The editor should not overflow horizontally with all panels visible",
+    );
+    await page.setViewportSize({ width: 1400, height: 900 });
+    const taskOpener = page.getByRole("button", { name: "Открыть редактор", exact: true });
+    await taskOpener.click();
+    const taskEditor = page.getByRole("dialog").getByRole("textbox", { name: "Задача агенту" });
+    await taskEditor.waitFor();
+    await page.keyboard.press("Escape");
+    await taskEditor.waitFor({ state: "hidden" });
+    assert.equal(
+      await taskOpener.evaluate((element) => element === document.activeElement),
+      true,
+      "Closing the editor returns focus to the opener",
+    );
     assert.deepEqual(errors, []);
     const report = {
       status: "passed",
@@ -168,6 +223,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       pageErrors: errors,
       keyboardStartFrom: true,
       stop: true,
+      responsiveFileActions: true,
     };
     await fs.writeFile(
       ".integration-probe/run-controls-result.json",
@@ -181,6 +237,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         pageErrors: errors,
         keyboardStartFrom: true,
         stop: true,
+        responsiveFileActions: true,
       }),
     );
   } finally {
