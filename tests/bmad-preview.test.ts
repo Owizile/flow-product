@@ -21,15 +21,12 @@ test("BMAD preview shows persona, instructions and verified resources without mo
   assert.ok(preview.agent?.resources.includes("references/checklist.md"));
   assert.deepEqual(preview.diagnostics, []);
   assert.equal(await fs.readFile(file, "utf8"), original);
-  assert.ok(
-    MessageSchema.safeParse({ type: "previewBmad", source: "sample" }).success,
-  );
+  assert.ok(MessageSchema.safeParse({ type: "import" }).success);
   assert.ok(
     HostMessageSchema.safeParse({ type: "bmadPreview", preview }).success,
   );
   assert.equal(
-    MessageSchema.safeParse({ type: "previewBmad", source: "file", path: file })
-      .success,
+    MessageSchema.safeParse({ type: "import", path: file }).success,
     false,
   );
 });

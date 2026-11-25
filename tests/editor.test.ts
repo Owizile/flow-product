@@ -13,6 +13,8 @@ test("editor host: history is metadata only; draft, characters and optional calc
   const panels: any[] = [],
     errors: string[] = [];
   let selectedFile: string | undefined;
+  let quickPickIndex = 0;
+  const exportFile = path.join(root, "exported.flow.json");
   const uri = (file: string) => ({
     fsPath: file,
     scheme: "file",
@@ -45,7 +47,8 @@ test("editor host: history is metadata only; draft, characters and optional calc
       },
       showOpenDialog: async () =>
         selectedFile ? [uri(selectedFile)] : undefined,
-      showQuickPick: async (items: unknown[]) => items[0],
+      showQuickPick: async (items: unknown[]) => items[quickPickIndex],
+      showSaveDialog: async () => uri(exportFile),
       createWebviewPanel: () => {
         const panel: any = {
           messages: [],
@@ -224,10 +227,28 @@ test("editor host: history is metadata only; draft, characters and optional calc
     state = await send(panel, { type: "new" });
     assert.equal(state.workflow.nodes.length, 6);
     assert.equal(state.characters.length, 1);
+    assert.equal(
+      (await fs.readdir(path.join(root, ".codex/agents"))).length,
+      6,
+    );
 
+    const requirements = path.join(root, ".codex/agents/wf_requirements.toml");
+    const customizedRole =
+      (await fs.readFile(requirements, "utf8")) + "\n# Локальные правки\n";
+    await fs.writeFile(requirements, customizedRole, "utf8");
+    state = await send(panel, { type: "new" });
+    assert.equal(await fs.readFile(requirements, "utf8"), customizedRole);
     const waterfall = state.workflow;
     await send(panel, { type: "save", workflow: waterfall });
-    const example = await send(panel, { type: "sampleGraph" });
+    quickPickIndex = 1;
+    const custom = await send(panel, { type: "new" });
+    assert.equal(custom.type, "graphPreview");
+    assert.deepEqual(custom.graph.nodes, []);
+    assert.deepEqual(custom.graph.edges, []);
+    assert.deepEqual(saved.get("flow.editorDraft"), waterfall);
+    quickPickIndex = 0;
+    selectedFile = path.resolve("examples/custom-graphs/branching.flow.json");
+    const example = await send(panel, { type: "import" });
     assert.equal(example.type, "graphPreview");
     assert.equal(example.graph.nodes.length, 3);
     assert.deepEqual(
@@ -241,6 +262,13 @@ test("editor host: history is metadata only; draft, characters and optional calc
     selectedFile = path.join(root, "custom.flow.json");
     await fs.writeFile(selectedFile, JSON.stringify(example.graph), "utf8");
     assert.deepEqual(await send(panel, { type: "import" }), example);
+
+    panel.receive({ type: "exportGraph", graph: example.graph });
+    await wait(() => require("node:fs").existsSync(exportFile));
+    assert.deepEqual(
+      JSON.parse(await fs.readFile(exportFile, "utf8")),
+      example.graph,
+    );
 
     example.graph.edges[0].target = "missing";
     await fs.writeFile(selectedFile, JSON.stringify(example.graph), "utf8");
@@ -256,6 +284,12 @@ test("editor host: history is metadata only; draft, characters and optional calc
     assert.equal(imported.type, "state");
     assert.notEqual(imported.workflow.id, waterfall.id);
     assert.deepEqual(imported.workflow.nodes, waterfall.nodes);
+    selectedFile = path.resolve(
+      "examples/bmad/preview/bmad-agent-demo/SKILL.md",
+    );
+    const bmad = await send(panel, { type: "import" });
+    assert.equal(bmad.type, "bmadPreview");
+    assert.ok(bmad.preview.agent);
     assert.deepEqual(errors, []);
   } finally {
     extension?.deactivate();
