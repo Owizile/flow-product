@@ -1,0 +1,378 @@
+﻿import React, { useMemo, useState } from "react";
+import { Background, Controls, ReactFlow, type Edge } from "@xyflow/react";
+import {
+  validateWorkflowGraph,
+  type GraphNode,
+  type WorkflowGraph,
+} from "../shared/workflow-graph";
+import "./custom-graph.css";
+import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
+
+export const gridPosition = (index: number) => ({
+  x: (index % 3) * 350,
+  y: Math.floor(index / 3) * 340,
+});
+
+export function upgradeGridPositions(graph: WorkflowGraph): WorkflowGraph {
+  const onOldGrid = graph.nodes.map(
+    ({ position }, index) =>
+      position?.x === (index % 3) * 260 &&
+      position.y === Math.floor(index / 3) * 125,
+  );
+  const occupied = graph.nodes.flatMap(({ position }, index) =>
+    onOldGrid[index] ? [] : [position ?? gridPosition(index)],
+  );
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node, index) => {
+      if (!onOldGrid[index]) return node;
+      let slot = index;
+      let position = gridPosition(slot);
+      while (
+        occupied.some(
+          ({ x, y }) =>
+            Math.abs(x - position.x) < 290 && Math.abs(y - position.y) < 320,
+        )
+      )
+        position = gridPosition(++slot);
+      occupied.push(position);
+      return { ...node, position };
+    }),
+  };
+}
+
+export function CustomGraphEditor({
+  graph,
+  onChange,
+  onPickSkill,
+}: {
+  graph: WorkflowGraph;
+  onChange: (next: WorkflowGraph) => void;
+  onPickSkill: (nodeId?: string) => void;
+}) {
+  const [selectedId, setSelectedId] = useState(graph.nodes[0]?.id ?? "");
+  const [sourceId, setSourceId] = useState("");
+  const [targetId, setTargetId] = useState("");
+  const [edgeId, setEdgeId] = useState("");
+  const [error, setError] = useState("");
+  const selected = graph.nodes.find(({ id }) => id === selectedId);
+  const validSource = graph.nodes.some(({ id }) => id === sourceId);
+  const validTarget = graph.nodes.some(({ id }) => id === targetId);
+  const validEdge = graph.edges.some(({ id }) => id === edgeId);
+  const nodes = useMemo<CardNode[]>(() => {
+    let number = 0;
+    return graph.nodes.map((item, index) => ({
+      id: item.id,
+      type: item.type,
+      position: item.position ?? gridPosition(index),
+      data: {
+        node: item,
+        number: item.type === "agent" ? ++number : 0,
+        selected: item.id === selectedId,
+        locked: false,
+        limits: { label: 200, task: 100000 },
+        select: setSelectedId,
+        update: (_, patch) => {
+          if (item.type === "agent") changeNode({ ...item, ...patch });
+        },
+      },
+      selected: item.id === selectedId,
+      ariaLabel: item.label,
+    }));
+  }, [graph, onChange, selectedId]);
+  const names = useMemo(
+    () => new Map(graph.nodes.map(({ id, label }) => [id, label])),
+    [graph.nodes],
+  );
+  const edges = useMemo<Edge[]>(
+    () =>
+      graph.edges.map((item) => {
+        const { id, source, target, type } = item;
+        const edge = canvasEdge(item, type === "uses-skill");
+        return {
+          ...edge,
+          selected: id === edgeId,
+          style: {
+            ...edge.style,
+            strokeWidth: id === edgeId ? 3 : 2,
+          },
+          ariaLabel: `${names.get(source)} → ${names.get(target)}`,
+        };
+      }),
+    [graph.edges, names, edgeId],
+  );
+
+  function addAgent() {
+    const index = graph.nodes.length;
+    if (index >= 200) return;
+    const id = crypto.randomUUID();
+    const position = gridPosition(index);
+    const node: GraphNode = {
+      id,
+      type: "agent",
+      label: `Агент ${index + 1}`,
+      role: "Пользовательская роль",
+      task: "",
+      sprite: "bot",
+      position,
+    };
+    onChange({ ...graph, nodes: [...graph.nodes, node] });
+    setSelectedId(id);
+    setError("");
+  }
+
+  function changeNode(node: GraphNode) {
+    onChange({
+      ...graph,
+      nodes: graph.nodes.map((item) => (item.id === node.id ? node : item)),
+    });
+  }
+
+  function removeNode(id: string) {
+    const remaining = graph.nodes.filter((item) => item.id !== id);
+    onChange({
+      ...graph,
+      nodes: remaining,
+      edges: graph.edges.filter(
+        ({ source, target }) => source !== id && target !== id,
+      ),
+    });
+    setSelectedId(remaining[0]?.id ?? "");
+    setError("");
+  }
+
+  function connect(source: string, target: string) {
+    const sourceNode = graph.nodes.find(({ id }) => id === source);
+    if (!sourceNode) return;
+    const id = crypto.randomUUID();
+    const candidate: WorkflowGraph = {
+      ...graph,
+      edges: [
+        ...graph.edges,
+        {
+          id,
+          source,
+          target,
+          type: sourceNode.type === "skill" ? "uses-skill" : "depends-on",
+        },
+      ],
+    };
+    const result = validateWorkflowGraph(candidate);
+    if (!result.valid) {
+      setError(result.diagnostics.map(({ message }) => message).join(" "));
+      return;
+    }
+    onChange(result.graph);
+    setEdgeId(id);
+    setError("");
+  }
+
+  return (
+    <>
+      <div
+        className="canvas-shell custom-canvas"
+        aria-label="Холст пользовательского графа"
+      >
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          onEdgeClick={(_, edge) => setEdgeId(edge.id)}
+          isValidConnection={({ source, target, sourceHandle, targetHandle }) =>
+            source !== target &&
+            ((sourceHandle === "out" && targetHandle === "in") ||
+              (sourceHandle === "skill-out" && targetHandle === "skill"))
+          }
+          onConnect={({ source, target }) => connect(source, target)}
+          onNodesChange={(changes) => {
+            const positions = new Map(
+              changes.flatMap((change) =>
+                change.type === "position" && change.position
+                  ? [[change.id, change.position] as const]
+                  : [],
+              ),
+            );
+            if (positions.size)
+              onChange({
+                ...graph,
+                nodes: graph.nodes.map((node) => {
+                  const position = positions.get(node.id);
+                  return position ? { ...node, position } : node;
+                }),
+              });
+          }}
+          deleteKeyCode={null}
+          fitView
+          fitViewOptions={{ padding: 0.18, maxZoom: 1 }}
+          minZoom={0.12}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background color="#33413e" gap={24} size={1} />
+          <Controls showInteractive={false} />
+        </ReactFlow>
+        {!nodes.length && (
+          <p className="graph-editor-hint">
+            Добавьте агента, чтобы начать схему.
+          </p>
+        )}
+      </div>
+      <aside
+        className="inspector graph-editor-panel"
+        aria-label="Редактирование графа"
+      >
+        <div className="graph-editor-buttons">
+          <button onClick={addAgent} disabled={graph.nodes.length >= 200}>
+            Добавить агента
+          </button>
+          <button
+            onClick={() => onPickSkill()}
+            disabled={graph.nodes.length >= 200}
+          >
+            Добавить навык
+          </button>
+        </div>
+        {selected && (
+          <>
+            <label>
+              Узел
+              <select
+                value={selected.id}
+                onChange={(event) => setSelectedId(event.target.value)}
+              >
+                {graph.nodes.map(({ id, label }) => (
+                  <option value={id} key={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Название узла
+              <input
+                value={selected.label}
+                maxLength={200}
+                onChange={(event) =>
+                  changeNode({ ...selected, label: event.target.value })
+                }
+              />
+            </label>
+            {selected.type === "agent" ? (
+              <>
+                <label>
+                  Роль
+                  <input
+                    value={selected.role}
+                    maxLength={200}
+                    onChange={(event) =>
+                      changeNode({ ...selected, role: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Задача агента
+                  <textarea
+                    value={selected.task}
+                    maxLength={100000}
+                    onChange={(event) =>
+                      changeNode({ ...selected, task: event.target.value })
+                    }
+                  />
+                </label>
+              </>
+            ) : (
+              <>
+                <label>
+                  Путь к навыку
+                  <input value={selected.skillPath} readOnly />
+                </label>
+                <button onClick={() => onPickSkill(selected.id)}>
+                  Выбрать другой SKILL.md
+                </button>
+              </>
+            )}
+            <button onClick={() => removeNode(selected.id)}>
+              Удалить узел
+            </button>
+          </>
+        )}
+        {graph.nodes.length >= 2 && (
+          <fieldset>
+            <legend>Связи</legend>
+            <label>
+              От узла
+              <select
+                value={validSource ? sourceId : ""}
+                onChange={(event) => setSourceId(event.target.value)}
+              >
+                <option value="">Выберите узел</option>
+                {graph.nodes.map(({ id, label }) => (
+                  <option value={id} key={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              К агенту
+              <select
+                value={validTarget ? targetId : ""}
+                onChange={(event) => setTargetId(event.target.value)}
+              >
+                <option value="">Выберите агента</option>
+                {graph.nodes
+                  .filter(({ type }) => type === "agent")
+                  .map(({ id, label }) => (
+                    <option value={id} key={id}>
+                      {label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <button
+              disabled={!validSource || !validTarget}
+              onClick={() => connect(sourceId, targetId)}
+            >
+              Добавить связь
+            </button>
+            {graph.edges.length > 0 && (
+              <>
+                <label>
+                  Связь
+                  <select
+                    value={validEdge ? edgeId : ""}
+                    onChange={(event) => setEdgeId(event.target.value)}
+                  >
+                    <option value="">Выберите связь</option>
+                    {graph.edges.map(({ id, source, target }) => (
+                      <option value={id} key={id}>
+                        {names.get(source)} → {names.get(target)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  disabled={!validEdge}
+                  onClick={() => {
+                    onChange({
+                      ...graph,
+                      edges: graph.edges.filter(({ id }) => id !== edgeId),
+                    });
+                    setEdgeId("");
+                    setError("");
+                  }}
+                >
+                  Удалить связь
+                </button>
+              </>
+            )}
+          </fieldset>
+        )}
+        {error && (
+          <p role="alert" className="error-text">
+            {error}
+          </p>
+        )}
+      </aside>
+    </>
+  );
+}

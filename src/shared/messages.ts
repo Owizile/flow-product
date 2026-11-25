@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
+import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
+import { GraphSkillNodeSchema, WorkflowGraphSchema } from "./workflow-graph";
+import { BmadPreviewSchema } from "./bmad-preview";
 const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
 const withWorkflow = <T extends string>(type: T) =>
@@ -21,6 +24,8 @@ export const UiPanelVisibilitySchema = z
 export const UiPreferencesSchema = z
   .object({
     size: z.enum(["compact", "comfortable", "large"]).default("comfortable"),
+    fontFamily: UiFontFamilySchema.optional(),
+    fontSize: UiFontSizeSchema.optional(),
     panelCollapsed: z.boolean().default(false),
     focusCanvas: z.boolean().default(false),
     panels: UiPanelVisibilitySchema.optional(),
@@ -52,17 +57,24 @@ export const MessageSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   plain("ready"),
-  plain("new"),
+  z
+    .object({
+      type: z.literal("new"),
+      template: z.literal("Custom").optional(),
+    })
+    .strict(),
   plain("open"),
   plain("import"),
   plain("stop"),
-  plain("install"),
   plain("history"),
   withWorkflow("draft"),
   withWorkflow("sampleSkill"),
   withWorkflow("save"),
   withWorkflow("duplicate"),
   withWorkflow("export"),
+  z
+    .object({ type: z.literal("exportGraph"), graph: WorkflowGraphSchema })
+    .strict(),
   withWorkflow("play"),
   z
     .object({
@@ -73,6 +85,9 @@ export const MessageSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   withWorkflow("skill"),
+  z
+    .object({ type: z.literal("pickGraphSkill"), requestId: z.string().uuid() })
+    .strict(),
   z
     .object({
       type: z.literal("icon"),
@@ -98,6 +113,21 @@ export const MessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("artifact"), path: z.string().min(1) }).strict(),
 ]);
 export type WebviewMessage = z.infer<typeof MessageSchema>;
+const ToolSupportSchema = z.discriminatedUnion("supported", [
+  z.object({ supported: z.literal(true) }),
+  z.object({ supported: z.literal(false), reason: z.string() }),
+]);
+const RuntimeToolSchema = z.object({
+  label: z.string(),
+  capabilities: z.object({
+    modelSelection: ToolSupportSchema,
+    reasoningEffort: ToolSupportSchema,
+    events: ToolSupportSchema,
+    cancellation: ToolSupportSchema,
+    delegation: ToolSupportSchema,
+  }),
+});
+export type RuntimeTool = z.infer<typeof RuntimeToolSchema>;
 export const HostStateSchema = z
   .object({
     type: z.literal("state"),
@@ -105,6 +135,7 @@ export const HostStateSchema = z
     run: RunSchema.optional(),
     events: z.array(FlowEventSchema),
     active: z.boolean(),
+    waterfallOpened: z.literal(true).optional(),
     history: z.array(RunSchema),
     icons: z.record(z.string()),
     characters: z
@@ -116,6 +147,7 @@ export const HostStateSchema = z
       .default([]),
     reduceMotion: z.boolean(),
     preferences: UiPreferencesSchema.optional(),
+    tool: RuntimeToolSchema.optional(),
   })
   .strict();
 export const HostMessageSchema = z.discriminatedUnion("type", [
@@ -124,4 +156,23 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
     .object({ type: z.literal("history"), history: z.array(RunSchema) })
     .strict(),
   z.object({ type: z.literal("error"), message: z.string() }).strict(),
+  z
+    .object({
+      type: z.literal("graphSkill"),
+      requestId: z.string().uuid(),
+      node: GraphSkillNodeSchema,
+    })
+    .strict(),
+  z
+    .object({ type: z.literal("graphPreview"), graph: WorkflowGraphSchema })
+    .strict(),
+  z
+    .object({
+      type: z.literal("graphPreviewError"),
+      diagnostics: z.array(z.string()).min(1),
+    })
+    .strict(),
+  z
+    .object({ type: z.literal("bmadPreview"), preview: BmadPreviewSchema })
+    .strict(),
 ]);

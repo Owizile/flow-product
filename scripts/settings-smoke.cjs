@@ -3,7 +3,8 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { chromium } = require("playwright");
-const { createWorkflow } = require("../dist/runtime.cjs");
+const { CodexAdapter, createWorkflow } = require("../dist/runtime.cjs");
+const { version } = require("../package.json");
 
 (async () => {
   const executablePath = process.env.FLOW_CHROMIUM_PATH;
@@ -28,6 +29,8 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       history: [],
       icons: {},
       reduceMotion: true,
+      tool: new CodexAdapter("codex", process.cwd(), async () => ({}))
+        .descriptor,
     };
     await page.route("http://localhost/flow-settings", (route) =>
       route.fulfill({
@@ -71,6 +74,9 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     }, state);
     const mount = async () => {
       await page.addStyleTag({ path: path.resolve("dist/webview.css") });
+      await page.addStyleTag({
+        content: "body { font-family: Arial, sans-serif; font-size: 13px; }",
+      });
       await page.addScriptTag({ path: path.resolve("dist/webview.js") });
       await page
         .getByRole("button", { name: "Настройки", exact: true })
@@ -105,6 +111,14 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       );
     await page.goto("http://localhost/flow-settings");
     await mount();
+    const versionLabel = process.argv.includes("--release")
+      ? `v${version}`
+      : `v${version} (Develop)`;
+    await page
+      .locator(".statusbar")
+      .getByText(versionLabel, { exact: true })
+      .waitFor();
+    checks.push(`status bar version: ${versionLabel}`);
     assert.equal(await opener.count(), 1);
     assert.equal(
       await size.count(),
@@ -127,6 +141,22 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     assert.equal(await workspace.getAttribute("aria-selected"), "true");
     assert.equal(await focus.isChecked(), true);
     assert.equal(await collapsed.isChecked(), true);
+    const execution = page.getByRole("tab", {
+      name: "Выполнение",
+      exact: true,
+    });
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await execution.getAttribute("aria-selected"), "true");
+    const capabilities = page.locator("#settings-panel-execution");
+    await capabilities.getByRole("heading", { name: "Codex" }).waitFor();
+    assert.equal(await capabilities.locator("dd").count(), 5);
+    assert.equal(
+      await capabilities.locator("dd").first().textContent(),
+      state.tool.capabilities.modelSelection.reason,
+    );
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await workspace.getAttribute("aria-selected"), "true");
+    checks.push("adapter capabilities shown in the execution settings tab");
     for (let n = 0; n < 14; n++) {
       await page.keyboard.press("Tab");
       await assertFocusInside();
@@ -264,7 +294,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await workspace.click();
     assert.equal(await focus.isChecked(), true);
     assert.equal(await collapsed.isChecked(), true);
-    assert.equal(await page.getByRole("checkbox").count(), 4);
+    assert.equal(await dialog.getByRole("checkbox").count(), 4);
     assert.equal(
       await page.getByText("Больше холста", { exact: true }).count(),
       0,
@@ -387,6 +417,109 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     );
     checks.push(
       "restore-all returns all panels and preserves workflow and events received while execution was hidden",
+    );
+    await opener.click();
+    const family = dialog.getByLabel("Семейство шрифта");
+    const fontSize = dialog.getByLabel("Размер текста (px)");
+    const preview = dialog.locator(".font-preview p");
+    const applyFont = dialog.getByRole("button", { name: "Применить шрифт" });
+    const computedFont = (target) =>
+      target.evaluate((element) => {
+        const { fontSize, fontFamily } = getComputedStyle(element);
+        return { size: fontSize, family: fontFamily };
+      });
+    const root = page.locator("html");
+    const originalFont = await computedFont(root);
+    assert.equal(await family.inputValue(), "");
+    assert.equal(await fontSize.inputValue(), "");
+    await family.selectOption("serif");
+    await fontSize.fill("20");
+    assert.deepEqual(await computedFont(preview), {
+      family: "Georgia, serif",
+      size: "20px",
+    });
+    assert.deepEqual(await computedFont(root), originalFont);
+    const beforeApplyFont = await preferenceMessages();
+    for (const invalid of ["11", "25", "16.5", "abc"]) {
+      await fontSize.fill(invalid);
+      assert.equal(await fontSize.getAttribute("aria-invalid"), "true");
+      assert.equal(await applyFont.isDisabled(), true);
+      assert.match(
+        await dialog.locator("#font-size-hint").innerText(),
+        /12.*24/,
+      );
+      assert.deepEqual(await computedFont(root), originalFont);
+    }
+    assert.equal(await preferenceMessages(), beforeApplyFont);
+    await fontSize.fill("20");
+    await applyFont.click();
+    await page.waitForFunction(
+      () => getComputedStyle(document.documentElement).fontSize === "20px",
+    );
+    const customFont = { family: "Georgia, serif", size: "20px" };
+    assert.deepEqual(await computedFont(root), customFont);
+    await execution.click();
+    assert.deepEqual(
+      await computedFont(capabilities.locator("dt").first()),
+      customFont,
+    );
+    assert.deepEqual(
+      await computedFont(capabilities.locator("dd").first()),
+      customFont,
+    );
+    await closeSettings();
+    for (const control of [
+      opener,
+      page.getByLabel("Режим схемы"),
+      page.getByLabel("Начать с этапа"),
+    ]) {
+      assert.deepEqual(await computedFont(control), customFont);
+    }
+    const selectStyle = (select) =>
+      select.evaluate((element) => {
+        const { backgroundColor, borderRadius, color, height, padding } =
+          getComputedStyle(element);
+        return { backgroundColor, borderRadius, color, height, padding };
+      });
+    assert.deepEqual(
+      await selectStyle(page.getByLabel("Режим схемы")),
+      await selectStyle(page.getByLabel("Начать с этапа")),
+    );
+    checks.push(
+      "toolbar and execution settings use the chosen font over VS Code body styles",
+    );
+    await page.evaluate(() => localStorage.removeItem("editorState"));
+    await page.reload();
+    await mount();
+    await opener.click();
+    assert.equal(await family.inputValue(), "serif");
+    assert.equal(await fontSize.inputValue(), "20");
+    assert.deepEqual(await computedFont(root), customFont);
+    await page.setViewportSize({ width: 360, height: 320 });
+    await fontSize.fill("24");
+    await applyFont.click();
+    assert.equal(
+      await dialog.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+      false,
+      "Appearance must fit a narrow viewport at the maximum font size",
+    );
+    await execution.click();
+    assert.equal(
+      await capabilities.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+      false,
+      "Execution must fit a narrow viewport at the maximum font size",
+    );
+    await appearance.click();
+    await family.selectOption("");
+    await fontSize.fill("");
+    await applyFont.click();
+    assert.deepEqual(await computedFont(root), originalFont);
+    checks.push(
+      "font preview, range errors, apply, workspace reload, small viewport and reset to the preset",
     );
     assert.deepEqual(errors, []);
     await fs.mkdir(".integration-probe", { recursive: true });

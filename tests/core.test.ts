@@ -17,12 +17,12 @@ import { CharacterRepository } from "../src/core/characters";
 import { compilePrompt } from "../src/core/prompt";
 import { WorkspaceStore, inside } from "../src/core/storage";
 import { RunOrchestrator, loadSkills } from "../src/core/orchestrator";
-import {
-  TransportInterrupted,
-  type HarnessAdapter,
-  type ExecuteInput,
-  type ExecuteOutput,
-} from "../src/core/harness";
+import { FakeToolAdapter } from "../src/core/fake-tool-adapter";
+import type {
+  ToolAdapter,
+  ToolExecutionOutcome,
+  ToolExecutionRequest,
+} from "../src/shared/tool-adapter";
 
 function workflow() {
   const w = createWorkflow(randomUUID);
@@ -102,17 +102,18 @@ async function fixture() {
 }
 function adapter(
   behavior?: (
-    input: ExecuteInput,
+    input: ToolExecutionRequest,
     emit: (e: FlowEvent) => void,
     signal: AbortSignal,
     result: StageResult,
     number: number,
-  ) => Promise<ExecuteOutput>,
+  ) => Promise<ToolExecutionOutcome>,
   root = "",
-): HarnessAdapter {
+): ToolAdapter {
   let number = 0;
   return {
-    async execute(input, emit, signal) {
+    descriptor: new FakeToolAdapter({ outcome: "wait-for-cancel" }).descriptor,
+    async execute(input, { emit, signal }) {
       number++;
       const ids = JSON.parse(
         /Identifiers: (\{[^\n]+\})/.exec(input.prompt)![1],
@@ -146,7 +147,7 @@ function adapter(
       };
       return behavior
         ? behavior(input, emit, signal, result, number)
-        : { result, sawSubagent: true, cancelled: false };
+        : { status: "completed", result, sawSubagent: true };
     },
   };
 }
@@ -330,7 +331,11 @@ test("T05: failed gate stops before next agent (checks and missing file)", async
         if (bad === "check") r.checks[0].result = "not_run";
         if (bad === "artifact") r.artifacts.pop();
         if (bad === "identity") r.runId = "wrong";
-        return { result: r, sawSubagent: bad !== "native", cancelled: false };
+        return {
+          status: "completed",
+          result: r,
+          sawSubagent: bad !== "native",
+        };
       }, f.root);
       const run = await new RunOrchestrator(f.store, fake).start(workflow());
       assert.equal(run.status, "failed", bad);
@@ -350,7 +355,7 @@ test("T05: explicit blocked outcome persisted and does not advance", async () =>
         calls++;
         r.outcome = "blocked";
         r.blockers = ["missing input"];
-        return { result: r, sawSubagent: true, cancelled: false };
+        return { status: "completed", result: r, sawSubagent: true };
       }, f.root),
     ).start(workflow());
     assert.equal(run.status, "blocked");
@@ -377,7 +382,11 @@ test("T04/T06: mutex and Stop while executing; no next stage", async () => {
       await new Promise<void>((resolve) =>
         signal.addEventListener("abort", () => resolve(), { once: true }),
       );
-      return { sawSubagent: true, cancelled: true };
+      return {
+        status: "cancelled",
+        cancellation: { reason: "requested" },
+        sawSubagent: true,
+      };
     }, f.root);
     const orch = new RunOrchestrator(f.store, fake);
     const done = orch.start(workflow());
@@ -398,7 +407,11 @@ test("T06: transport failure means interrupted, not cancelled", async () => {
     const run = await new RunOrchestrator(
       f.store,
       adapter(async () => {
-        throw new TransportInterrupted("lost");
+        return {
+          status: "failed",
+          error: { code: "transport_interrupted", message: "lost" },
+          sawSubagent: false,
+        };
       }, f.root),
     ).start(workflow());
     assert.equal(run.status, "interrupted");
@@ -450,7 +463,7 @@ test("start from stage: fresh run executes only selected stage and successors wi
       f.store,
       adapter(async (i, _e, _s, result) => {
         prompts.push(i.prompt);
-        return { result, sawSubagent: true, cancelled: false };
+        return { status: "completed", result, sawSubagent: true };
       }, f.root),
     );
     const run = await orch.start(workflow(), undefined, "quality", true);
@@ -478,7 +491,7 @@ test("start from stage: failed attempt artifacts are offered for recovery and on
       f.store,
       adapter(async (_i, _e, _s, result, number) => {
         if (number === 2) throw new Error("Lost final agent notification");
-        return { result, sawSubagent: true, cancelled: false };
+        return { status: "completed", result, sawSubagent: true };
       }, f.root),
     ).start(workflow());
     const prompts: string[] = [];
@@ -486,7 +499,7 @@ test("start from stage: failed attempt artifacts are offered for recovery and on
       f.store,
       adapter(async (i, _e, _s, result) => {
         prompts.push(i.prompt);
-        return { result, sawSubagent: true, cancelled: false };
+        return { status: "completed", result, sawSubagent: true };
       }, f.root),
     );
     const resumed = await orch.start(
@@ -570,7 +583,7 @@ test("T08: duplicates and previous attempts ignored; waiting excluded from obser
         message: "late",
         at: 350,
       });
-      return { result: r, sawSubagent: true, cancelled: false };
+      return { status: "completed", result: r, sawSubagent: true };
     }, f.root);
     const run = await new RunOrchestrator(f.store, fake).start(workflow());
     assert.equal(run.status, "completed");
@@ -633,6 +646,11 @@ test("B-R09: skill metadata checked; missing and malformed skills fail", async (
     await assert.rejects(loadSkills(f.root, w), /frontmatter/);
     await fs.writeFile(
       path.join(f.root, "SKILL.md"),
+      "---\n---\nname: demo\ndescription: Metadata outside the header\n---",
+    );
+    await assert.rejects(loadSkills(f.root, w), /frontmatter/);
+    await fs.writeFile(
+      path.join(f.root, "SKILL.md"),
       "---\nname: demo\ndescription: A test skill\n---\nInstructions",
     );
     const selected = await loadSkills(f.root, w);
@@ -663,7 +681,7 @@ test("T05: useful blocked result is preserved when delegation is unavailable", a
       adapter(async (_i, _e, _s, r) => {
         r.outcome = "blocked";
         r.blockers = ["Native spawning unavailable"];
-        return { result: r, sawSubagent: false, cancelled: false };
+        return { status: "completed", result: r, sawSubagent: false };
       }, f.root),
     ).start(workflow());
     assert.equal(run.status, "blocked");

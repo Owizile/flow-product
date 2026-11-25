@@ -16,10 +16,18 @@ import {
 } from "./shared/model";
 import { MessageSchema, type WebviewMessage } from "./shared/messages";
 import { WorkspaceStore, inside } from "./core/storage";
-import { RunOrchestrator, loadRole, loadSkills } from "./core/orchestrator";
+import {
+  RunOrchestrator,
+  loadRole,
+  loadSkills,
+  readSkill,
+} from "./core/orchestrator";
 import { CodexAdapter, type RequestHandler } from "./core/harness";
 import { compilePrompt } from "./core/prompt";
 import { CharacterRepository } from "./core/characters";
+import { createWorkflowGraphModel } from "./shared/workflow-data";
+import { WORKFLOW_GRAPH_VERSION } from "./shared/workflow-graph";
+import { previewBmadAgent } from "./core/bmad-preview";
 
 const runFile = promisify(execFile);
 let controller: FlowController | undefined;
@@ -75,6 +83,7 @@ export function deactivate(): void {
 async function installAgents(
   context: vscode.ExtensionContext,
   root: string,
+  notify = true,
 ): Promise<void> {
   const target = await inside(root, ".codex/agents", false);
   await fs.mkdir(target, { recursive: true });
@@ -99,9 +108,10 @@ async function installAgents(
       else throw error;
     }
   }
-  void vscode.window.showInformationMessage(
-    `Flow: установлено ${installed} ролей; сохранено существующих ${existing}.`,
-  );
+  if (notify)
+    void vscode.window.showInformationMessage(
+      `Flow: установлено ${installed} ролей; сохранено существующих ${existing}.`,
+    );
 }
 
 async function consent(message: string, signal: AbortSignal): Promise<boolean> {
@@ -329,14 +339,14 @@ class FlowController {
         }
       }
   }
-  private async sendState(): Promise<void> {
+  private async sendState(waterfallOpened?: true): Promise<void> {
     const next = this.stateQueue
       .catch(() => {})
-      .then(() => this.sendStateNow());
+      .then(() => this.sendStateNow(waterfallOpened));
     this.stateQueue = next;
     return next;
   }
-  private async sendStateNow(): Promise<void> {
+  private async sendStateNow(waterfallOpened?: true): Promise<void> {
     if (this.closed) return;
     const icons: Record<string, string> = {};
     for (const n of this.workflow.nodes)
@@ -367,6 +377,8 @@ class FlowController {
       run: this.run,
       events: this.events.slice(-500),
       active: this.orchestrator.active,
+      ...(waterfallOpened && { waterfallOpened }),
+      tool: this.orchestrator.adapter.descriptor,
       history,
       icons,
       characters,
@@ -376,7 +388,19 @@ class FlowController {
         .get("reduceMotion", false),
     });
   }
+  private async previewGraph(value: unknown): Promise<void> {
+    const result = createWorkflowGraphModel(value);
+    await this.panel.webview.postMessage(
+      result.valid
+        ? { type: "graphPreview", graph: result.model.graph }
+        : {
+            type: "graphPreviewError",
+            diagnostics: result.diagnostics.map(({ message }) => message),
+          },
+    );
+  }
   private async message(m: WebviewMessage): Promise<void> {
+    let waterfallOpened: true | undefined;
     switch (m.type) {
       case "preferences":
         await this.context.workspaceState.update(
@@ -443,16 +467,45 @@ class FlowController {
         this.workflow = w;
         break;
       }
-      case "install":
+      case "new": {
         this.editable();
-        await installAgents(this.context, this.root);
-        return;
-      case "new":
-        this.editable();
+        const template =
+          m.template ??
+          (
+            await vscode.window.showQuickPick(
+              [
+                {
+                  label: "Waterfall",
+                  description: "Шесть последовательных этапов",
+                },
+                {
+                  label: "Custom",
+                  description: "Агенты и связи в произвольном порядке",
+                },
+              ],
+              { title: "Шаблон процесса Flow" },
+            )
+          )?.label;
+        if (!template) return;
+        if (template === "Custom") {
+          await this.previewGraph({
+            schemaVersion: WORKFLOW_GRAPH_VERSION,
+            id: randomUUID(),
+            name: "Пользовательский процесс",
+            task: "",
+            manualApproval: false,
+            nodes: [],
+            edges: [],
+          });
+          return;
+        }
+        await installAgents(this.context, this.root, false);
         this.workflow = createWorkflow(randomUUID);
+        waterfallOpened = true;
         this.run = undefined;
         this.events = [];
         break;
+      }
       case "save":
         this.editable();
         this.workflow = await this.store.saveWorkflow(m.workflow);
@@ -489,6 +542,7 @@ class FlowController {
         );
         if (choice) {
           this.workflow = choice.workflow;
+          waterfallOpened = true;
           this.run = undefined;
           this.events = [];
         }
@@ -498,17 +552,31 @@ class FlowController {
         this.editable();
         const files = await vscode.window.showOpenDialog({
           canSelectMany: false,
-          filters: { "Flow JSON": ["json"] },
+          filters: { "Процесс Flow или агент BMAD": ["json", "md"] },
+          title: "Выберите схему Flow или SKILL.md агента BMAD",
         });
         if (!files?.[0]) return;
-        const w = WorkflowSchema.parse(
-          JSON.parse(await fs.readFile(files[0].fsPath, "utf8")),
-        );
+        const file = files[0].fsPath;
+        if (path.extname(file).toLowerCase() === ".md") {
+          const preview = await previewBmadAgent(file, this.root);
+          await this.panel.webview.postMessage({
+            type: "bmadPreview",
+            preview,
+          });
+          return;
+        }
+        const value = JSON.parse(await fs.readFile(file, "utf8"));
+        if (value?.schemaVersion === WORKFLOW_GRAPH_VERSION) {
+          await this.previewGraph(value);
+          return;
+        }
+        const w = WorkflowSchema.parse(value);
         w.id = randomUUID();
         for (const n of w.nodes)
           if (n.type === "skill") n.skillPath = "__reselect__/SKILL.md";
           else delete n.iconPath;
         this.workflow = w;
+        waterfallOpened = true;
         this.run = undefined;
         this.events = [];
         void vscode.window.showInformationMessage(
@@ -516,21 +584,31 @@ class FlowController {
         );
         break;
       }
+      case "exportGraph":
       case "export": {
+        const value = m.type === "exportGraph" ? m.graph : m.workflow;
+        if (m.type === "exportGraph") {
+          const result = createWorkflowGraphModel(value);
+          if (!result.valid)
+            throw new Error(
+              result.diagnostics.map(({ message }) => message).join("\n"),
+            );
+        }
         const uri = await vscode.window.showSaveDialog({
           defaultUri: vscode.Uri.file(
-            path.join(this.root, `${m.workflow.id}.flow.json`),
+            path.join(this.root, `${value.id}.flow.json`),
           ),
           filters: { "Flow JSON": ["json"] },
         });
         if (uri)
           await fs.writeFile(
             uri.fsPath,
-            JSON.stringify(m.workflow, null, 2),
+            JSON.stringify(value, null, 2),
             "utf8",
           );
         return;
       }
+      case "pickGraphSkill":
       case "skill": {
         this.editable();
         const files = await vscode.window.showOpenDialog({
@@ -542,20 +620,30 @@ class FlowController {
         const selected = files[0].fsPath;
         if (path.basename(selected) !== "SKILL.md")
           throw new Error("Выберите файл с именем SKILL.md.");
-        const w = WorkflowSchema.parse(m.workflow);
         const relative = path.relative(this.root, selected);
         const skillPath = relative.startsWith("..") ? selected : relative;
+        const label = path.basename(path.dirname(selected));
+        if (m.type === "pickGraphSkill") {
+          await readSkill(this.root, { label, skillPath });
+          await this.panel.webview.postMessage({
+            type: "graphSkill",
+            requestId: m.requestId,
+            node: { id: randomUUID(), type: "skill", label, skillPath },
+          });
+          return;
+        }
+        const w = WorkflowSchema.parse(m.workflow);
         const replace = w.nodes.find(
           (n) => n.type === "skill" && n.skillPath === "__reselect__/SKILL.md",
         );
         if (replace?.type === "skill") {
           replace.skillPath = skillPath;
-          replace.label = path.basename(path.dirname(selected));
+          replace.label = label;
         } else
           w.nodes.push({
             id: randomUUID(),
             type: "skill",
-            label: path.basename(path.dirname(selected)),
+            label,
             skillPath,
             position: { x: 100, y: 450 },
           });
@@ -598,6 +686,7 @@ class FlowController {
           (s) => s.id === node.stageId,
         );
         if (!stage) throw new Error("Неизвестный этап.");
+        await installAgents(this.context, this.root, false);
         const prompt = compilePrompt(
           w,
           node,
@@ -706,11 +795,12 @@ class FlowController {
         throw new Error("Неизвестная команда.");
     }
     await this.context.workspaceState.update("flow.editorDraft", this.workflow);
-    await this.sendState();
+    await this.sendState(waterfallOpened);
   }
   private async preflight(w: Workflow): Promise<void> {
     await this.authorizeSkills(w);
     await loadSkills(this.root, w);
+    await installAgents(this.context, this.root, false);
     for (const n of w.nodes)
       if (n.type === "agent") await loadRole(this.root, n.role);
     const executable = vscode.workspace

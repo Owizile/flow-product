@@ -1,0 +1,49 @@
+.bmad-preview {
+  width: min(680px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  overflow: auto;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.bmad-preview::backdrop {
+  background: var(--dialog-backdrop);
+}
+
+.bmad-preview header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  padding: 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.bmad-preview h2,
+.bmad-preview h3,
+.bmad-preview dd {
+  margin: 0;
+}
+
+.bmad-preview-content {
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+.bmad-preview section {
+  margin-top: 16px;
+}
+
+.bmad-preview pre {
+  padding: 10px;
+  white-space: pre-wrap;
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}

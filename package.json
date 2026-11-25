@@ -2,7 +2,7 @@
   "name": "flow-waterfall",
   "displayName": "Flow — Waterfall для Codex",
   "description": "Визуальные цепочки субагентов Codex по методике Waterfall",
-  "version": "0.3.2",
+  "version": "0.5.3",
   "publisher": "flow-education",
   "license": "MIT",
   "engines": {
@@ -72,6 +72,7 @@
   "dependencies": {
     "@iarna/toml": "^2.2.5",
     "@xyflow/react": "^12.3.6",
+    "js-yaml": "^4.3.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zod": "^3.24.2"

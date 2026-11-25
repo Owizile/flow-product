@@ -4,6 +4,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createWorkflow, WorkflowSchema } from "../src/shared/model";
 import {
+  createWorkflowGraphModel,
+  createWorkflowGraphModelFromWaterfall,
+} from "../src/shared/workflow-data";
+import {
   graphFromWaterfall,
   validateWorkflowGraph,
   WorkflowGraphSchema,
@@ -252,4 +256,66 @@ test("Waterfall conversion refuses malformed or mismatched legacy input", () => 
   legacy.edges[0].target = "missing";
   assert.throws(() => graphFromWaterfall(legacy));
   assert.throws(() => graphFromWaterfall({ schemaVersion: 1 }));
+});
+
+test("workflow data model exposes custom nodes and directed dependencies", () => {
+  const graph = example("branching");
+  graph.nodes.push({
+    id: "guide",
+    type: "skill",
+    label: "Руководство",
+    skillPath: "skills/guide/SKILL.md",
+  });
+  graph.edges.push({
+    id: "guide-use",
+    source: "guide",
+    target: "left",
+    type: "uses-skill",
+  });
+  const result = createWorkflowGraphModel(graph);
+  assert.equal(result.valid, true);
+  const { model } = result;
+  assert.equal(model.getNode("start"), model.graph.nodes[0]);
+  const left = model.getNode("left");
+  assert.equal(left?.type, "agent");
+  assert.equal(left.role, "UX специалист");
+  assert.equal(model.getNode("unknown"), undefined);
+  assert.deepEqual(model.getDependencies("left").map((edge) => edge.id), [
+    "start-left",
+  ]);
+  assert.deepEqual(model.getDependents("start").map((edge) => edge.target), [
+    "left",
+    "right",
+  ]);
+  assert.deepEqual(model.getDependents("guide"), []);
+  assert.equal(model.graph.edges.at(-1)?.type, "uses-skill");
+  graph.nodes[0].id = "changed";
+  graph.edges[0].target = "changed";
+  assert.equal(model.getNode("start")?.id, "start");
+  assert.equal(model.getDependencies("left")[0]?.source, "start");
+});
+
+test("workflow data model refuses invalid graphs without discarding diagnostics", () => {
+  const graph = example("branching");
+  graph.edges[1].target = "missing";
+  const expected = validateWorkflowGraph(graph);
+  assert.equal(expected.valid, false);
+  const result = createWorkflowGraphModel(graph);
+  assert.deepEqual(result, expected);
+  assert.equal("model" in result, false);
+});
+
+test("legacy Waterfall data uses the same model and dependency accessors", () => {
+  const legacy = createWorkflow(() => "previous-workflow");
+  const snapshot = structuredClone(legacy);
+  const model = createWorkflowGraphModelFromWaterfall(legacy);
+  assert.equal(model.graph.schemaVersion, 2);
+  assert.equal(model.graph.id, legacy.id);
+  assert.deepEqual(model.graph.nodes, legacy.nodes);
+  for (const { id, source, target } of legacy.edges) {
+    assert.deepEqual(model.getDependencies(target), [
+      { id, source, target, type: "depends-on" },
+    ]);
+  }
+  assert.deepEqual(legacy, snapshot);
 });

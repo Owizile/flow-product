@@ -13,11 +13,19 @@ import {
   methodologies,
   validateWorkflow,
   WorkflowSchema,
-  StageResultSchema,
 } from "../shared/model";
+import type { ToolAdapter, ToolExecutionError } from "../shared/tool-adapter";
 import { WorkspaceStore, inside } from "./storage";
 import { compilePrompt } from "./prompt";
-import { type HarnessAdapter, TransportInterrupted } from "./harness";
+
+class StageExecutionError extends Error {
+  constructor(
+    readonly code: ToolExecutionError["code"],
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 export async function loadRole(root: string, role: string): Promise<string> {
   if (!/^[a-z][a-z0-9_-]{0,99}$/.test(role))
@@ -35,6 +43,24 @@ export async function loadRole(root: string, role: string): Promise<string> {
     throw new Error(`Неверная конфигурация ${role}.`);
   return conf.developer_instructions;
 }
+export async function readSkill(
+  root: string,
+  skill: { label: string; skillPath: string },
+) {
+  const file = path.resolve(root, skill.skillPath);
+  if (path.basename(file) !== "SKILL.md")
+    throw new Error(`${skill.label}: выберите SKILL.md.`);
+  const content = await fs.readFile(file, "utf8");
+  const frontmatter = /^---\r?\n([\s\S]*?)^---[ \t]*\r?$/m.exec(content);
+  const header = frontmatter?.index === 0 ? frontmatter[1] : "";
+  const name = /^name:[ \t]*["']?([^\r\n"']+)/m.exec(header)?.[1]?.trim();
+  if (!name || !/^description:[ \t]*\S/m.test(header))
+    throw new Error(
+      `${skill.label}: SKILL.md должен иметь frontmatter name и description.`,
+    );
+  return { name, path: file };
+}
+
 export async function loadSkills(
   root: string,
   w: Workflow,
@@ -55,20 +81,7 @@ export async function loadSkills(
   const result: Array<{ name: string; path: string }> = [];
   for (const skill of selected) {
     if (skill.type !== "skill") continue;
-    const file = path.resolve(root, skill.skillPath);
-    if (path.basename(file) !== "SKILL.md")
-      throw new Error(`${skill.label}: выберите SKILL.md.`);
-    const content = await fs.readFile(file, "utf8");
-    const name = /^name:\s*["']?([^\r\n"']+)/m.exec(content)?.[1]?.trim();
-    if (
-      !content.startsWith("---") ||
-      !name ||
-      !/^description:\s*\S/m.test(content)
-    )
-      throw new Error(
-        `${skill.label}: SKILL.md должен иметь frontmatter name и description.`,
-      );
-    result.push({ name, path: file });
+    result.push(await readSkill(root, skill));
   }
   return result;
 }
@@ -82,7 +95,7 @@ export class RunOrchestrator {
   onChange: (run: Run, event?: FlowEvent) => void = () => {};
   constructor(
     readonly store: WorkspaceStore,
-    readonly adapter: HarnessAdapter,
+    readonly adapter: ToolAdapter,
     readonly approve: (
       message: string,
       signal: AbortSignal,
@@ -285,25 +298,26 @@ export class RunOrchestrator {
               prompt,
               skills: await loadSkills(this.store.root, workflow, node.id),
             },
-            (e) => this.event(e, attempt),
-            signal,
+            { emit: (event) => this.event(event, attempt), signal },
           );
           await this.queue;
           this.closeInterval(Date.now(), attempt);
-          if (output.cancelled) {
+          if (output.status === "cancelled") {
             attempt.status = "cancelled";
             run.status = "cancelled";
             break;
           }
           if (signal.aborted)
-            throw new TransportInterrupted(
+            throw new StageExecutionError(
+              "transport_interrupted",
               "Остановка запрошена, но runtime не подтвердил итог.",
             );
-          const parsed = StageResultSchema.safeParse(output.result);
-          if (
-            !output.sawSubagent &&
-            !(parsed.success && parsed.data.outcome !== "completed")
-          )
+          if (output.status === "failed")
+            throw new StageExecutionError(
+              output.error.code,
+              output.error.message,
+            );
+          if (!output.sawSubagent && output.result.outcome === "completed")
             throw new Error(
               "Нет подтверждённого события настоящего субагента.",
             );
@@ -352,7 +366,10 @@ export class RunOrchestrator {
         } catch (error: any) {
           this.closeInterval(Date.now(), attempt);
           attempt.status =
-            error instanceof TransportInterrupted ? "interrupted" : "failed";
+            error instanceof StageExecutionError &&
+            error.code === "transport_interrupted"
+              ? "interrupted"
+              : "failed";
           attempt.failurePhase = phase;
           attempt.error = error.message;
           run.status = attempt.status;

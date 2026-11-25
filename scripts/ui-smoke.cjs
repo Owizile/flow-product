@@ -230,7 +230,7 @@ const { randomUUID } = require("node:crypto");
     );
     if (connected.workflow.edges.length !== 5)
       throw new Error("Creating next edge failed");
-    await page.getByRole("button", { name: "＋ Добавить навык" }).click();
+    await page.getByRole("button", { name: "Добавить навык", exact: true }).click();
     if (
       !(await page.evaluate(() =>
         window.__messages.some((m) => m.type === "skill"),
@@ -277,7 +277,7 @@ const { randomUUID } = require("node:crypto");
     if (!(await page.locator('[data-id="requirements"] img').count()))
       throw new Error("Selected custom icon lost after History");
     await page
-      .getByRole("button", { name: "✦ Тестирование калькулятора", exact: true })
+      .getByRole("button", { name: "Тестирование калькулятора", exact: true })
       .click();
     const sample = await page.evaluate(() =>
       window.__messages.filter((m) => m.type === "sampleSkill").at(-1),
