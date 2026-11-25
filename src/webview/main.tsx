@@ -45,8 +45,11 @@ import {
 import { SettingsDialog } from "./SettingsDialog";
 import { UI_FONT_FAMILIES } from "./font-families";
 import { INTERFACE_FONT_SIZES } from "../shared/typography";
-import { GraphPreview } from "./GraphPreview";
-import { WorkflowGraphSchema } from "../shared/workflow-graph";
+import { CustomGraphEditor } from "./CustomGraphEditor";
+import {
+  validateWorkflowGraph,
+  WorkflowGraphSchema,
+} from "../shared/workflow-graph";
 import { BmadPreviewDialog } from "./BmadPreviewDialog";
 import type { BmadPreviewResult } from "../shared/bmad-preview";
 import { FLOW_VERSION } from "../shared/version";
@@ -59,7 +62,12 @@ declare function acquireVsCodeApi(): {
 };
 const vscode = acquireVsCodeApi();
 const cachedEditor = vscode.getState() as
-  | { workflow?: unknown; preferences?: unknown; customGraph?: unknown }
+  | {
+      workflow?: unknown;
+      preferences?: unknown;
+      customGraph?: unknown;
+      editorMode?: string;
+    }
   | undefined;
 const send = (type: string, data: Record<string, unknown> = {}) =>
   vscode.postMessage({ type, ...data });
@@ -214,11 +222,13 @@ function App() {
     const cached = WorkflowGraphSchema.safeParse(cachedEditor?.customGraph);
     return cached.success ? cached.data : undefined;
   });
-  const [preview, setPreview] = useState<
-    | { kind: "graph" }
-    | { kind: "graphError"; diagnostics: string[] }
-    | { kind: "bmad"; content: BmadPreviewResult }
-  >();
+  const [editorMode, setEditorMode] = useState<"waterfall" | "custom">(
+    cachedEditor?.editorMode === "custom" ? "custom" : "waterfall",
+  );
+  const [customGraphRevision, setCustomGraphRevision] = useState(0);
+  const lastValidCustomGraph = useRef(customGraph);
+  const custom = editorMode === "custom" ? customGraph : undefined;
+  const [bmadPreview, setBmadPreview] = useState<BmadPreviewResult>();
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
   const [workflow, setWorkflow] = useState<Workflow>(() => {
@@ -254,6 +264,8 @@ function App() {
         }
         setState(message);
         setWorkflow(message.workflow);
+        if (message.waterfallOpened || message.active)
+          setEditorMode("waterfall");
         setError("");
       } else if (message.type === "history") {
         setState((current) =>
@@ -261,14 +273,13 @@ function App() {
         );
       } else if (message.type === "graphPreview") {
         setCustomGraph(message.graph);
-        setPreview({ kind: "graph" });
+        setCustomGraphRevision((revision) => revision + 1);
+        setEditorMode("custom");
+        setError("");
       } else if (message.type === "graphPreviewError") {
-        setPreview({
-          kind: "graphError",
-          diagnostics: message.diagnostics,
-        });
+        setError(message.diagnostics.join(" "));
       } else if (message.type === "bmadPreview") {
-        setPreview({ kind: "bmad", content: message.preview });
+        setBmadPreview(message.preview);
       } else setError(message.message);
     };
     window.addEventListener("message", receive);
@@ -289,8 +300,15 @@ function App() {
   }, [preferences.size, preferences.fontSize, preferences.fontFamily]);
   useEffect(() => {
     if (!state) return;
-    vscode.setState({ workflow, preferences, customGraph });
-  }, [workflow, preferences, customGraph, !!state]);
+    const parsed = WorkflowGraphSchema.safeParse(customGraph);
+    if (parsed.success) lastValidCustomGraph.current = parsed.data;
+    vscode.setState({
+      workflow,
+      preferences,
+      customGraph: lastValidCustomGraph.current,
+      editorMode,
+    });
+  }, [workflow, preferences, customGraph, editorMode, !!state]);
   const changePreferences = (patch: Partial<typeof preferences>) => {
     const next = { ...preferences, ...patch };
     setPreferences(next);
@@ -525,7 +543,9 @@ function App() {
             f
           </span>
           <strong>flow</strong>
-          {method && <span className="method-label">{method.label}</span>}
+          <span className="method-label">
+            {custom ? "Custom" : method?.label}
+          </span>
         </div>
         <div className="header-actions">
           <button aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
@@ -539,9 +559,14 @@ function App() {
           <input
             id="workflow-name"
             aria-label="Название процесса"
-            value={workflow.name}
-            disabled={locked}
-            onChange={(e) => setWorkflow({ ...workflow, name: e.target.value })}
+            value={(custom ?? workflow).name}
+            maxLength={200}
+            disabled={!custom && locked}
+            onChange={(e) => {
+              const name = e.target.value;
+              if (custom) setCustomGraph({ ...custom, name });
+              else setWorkflow({ ...workflow, name });
+            }}
           />
         </div>
         <div
@@ -555,10 +580,12 @@ function App() {
           <button onClick={() => send("open")} disabled={active}>
             Открыть
           </button>
-          <button onClick={() => act("save")} disabled={locked}>
-            Сохранить
-          </button>
-          <button onClick={() => act("duplicate")}>Копия</button>
+          {!custom && (
+            <button onClick={() => act("save")} disabled={locked}>
+              Сохранить
+            </button>
+          )}
+          {!custom && <button onClick={() => act("duplicate")}>Копия</button>}
           <button
             onClick={() => send("import")}
             disabled={active}
@@ -568,16 +595,31 @@ function App() {
           </button>
           {customGraph && (
             <button
-              onClick={() => setPreview({ kind: "graph" })}
+              onClick={() => {
+                setEditorMode(custom ? "waterfall" : "custom");
+                setError("");
+              }}
               disabled={active}
             >
-              Продолжить Custom
+              {custom ? "Вернуться к Waterfall" : "Продолжить Custom"}
             </button>
           )}
-          <button onClick={() => act("export")}>Экспорт</button>
+          <button
+            onClick={() => {
+              if (!custom) return act("export");
+              const result = validateWorkflowGraph(custom);
+              if (result.valid) send("exportGraph", { graph: result.graph });
+              setError(
+                result.diagnostics.map(({ message }) => message).join(" "),
+              );
+            }}
+          >
+            Экспорт
+          </button>
         </div>
         <div
           className="run-actions"
+          hidden={!!custom}
           role="group"
           aria-label="Управление запуском"
         >
@@ -623,30 +665,34 @@ function App() {
         <textarea
           id="project-task"
           rows={2}
-          disabled={locked}
-          value={workflow.task}
+          maxLength={100000}
+          disabled={!custom && locked}
+          value={(custom ?? workflow).task}
           placeholder="Например: создать локальный CLI для списка задач с сохранением в JSON…"
           onInput={(e) => {
             const task = e.currentTarget.value;
-            setWorkflow((w) => ({ ...w, task }));
+            if (custom) setCustomGraph({ ...custom, task });
+            else setWorkflow((w) => ({ ...w, task }));
           }}
         />
-        <label className="approval-toggle">
-          <input
-            type="checkbox"
-            checked={workflow.manualApproval}
-            disabled={locked}
-            onChange={(e) =>
-              setWorkflow({ ...workflow, manualApproval: e.target.checked })
-            }
-          />{" "}
-          Принимать этапы вручную
-        </label>
+        {!custom && (
+          <label className="approval-toggle">
+            <input
+              type="checkbox"
+              checked={workflow.manualApproval}
+              disabled={locked}
+              onChange={(e) =>
+                setWorkflow({ ...workflow, manualApproval: e.target.checked })
+              }
+            />{" "}
+            Принимать этапы вручную
+          </label>
+        )}
       </div>
-      {(error || errors.length > 0) && (
+      {(error || (!custom && errors.length > 0)) && (
         <div className="issues" role="alert">
           <span>{error || errors[0]}</span>
-          {errors.length > 1 && (
+          {!custom && errors.length > 1 && (
             <details>
               <summary>Ещё {errors.length - 1}</summary>
               {errors.slice(1).map((e, i) => (
@@ -672,292 +718,319 @@ function App() {
         </div>
       )}
       <section className="workspace">
-        <aside
-          className="library"
-          aria-label="Библиотека"
-          hidden={!visiblePanels.library}
-        >
-          <h2 className="panel-title">Команда проекта</h2>
-          <div className="catalog">
-            {method?.stages.map((s, i) => (
-              <button
-                key={s.id}
-                className="catalog-item"
-                disabled={locked}
-                draggable={!locked}
-                onDragStart={(e) =>
-                  e.dataTransfer.setData("application/flow-stage", s.id)
-                }
-                onClick={() => {
-                  const exists = workflow.nodes.find(
-                    (n) => n.type === "agent" && n.stageId === s.id,
-                  );
-                  if (exists) setSelected(exists.id);
-                  else addAgent(s.id);
+        {custom ? (
+          <CustomGraphEditor
+            key={`${custom.id}:${customGraphRevision}`}
+            graph={custom}
+            onChange={setCustomGraph}
+          />
+        ) : (
+          <>
+            <aside
+              className="library"
+              aria-label="Библиотека"
+              hidden={!visiblePanels.library}
+            >
+              <h2 className="panel-title">Команда проекта</h2>
+              <div className="catalog">
+                {method?.stages.map((s, i) => (
+                  <button
+                    key={s.id}
+                    className="catalog-item"
+                    disabled={locked}
+                    draggable={!locked}
+                    onDragStart={(e) =>
+                      e.dataTransfer.setData("application/flow-stage", s.id)
+                    }
+                    onClick={() => {
+                      const exists = workflow.nodes.find(
+                        (n) => n.type === "agent" && n.stageId === s.id,
+                      );
+                      if (exists) setSelected(exists.id);
+                      else addAgent(s.id);
+                    }}
+                  >
+                    <span className="catalog-number">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <span>
+                      {s.label}
+                      <small>{s.role}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="library-skills">
+                <h3 className="panel-title">Навыки</h3>
+                <button
+                  className="sample-skill"
+                  disabled={locked}
+                  onClick={() => act("sampleSkill")}
+                  title="Добавить тестовый навык на холст"
+                >
+                  Тестирование калькулятора
+                </button>
+                <button
+                  className="add-skill"
+                  disabled={locked}
+                  onClick={() => act("skill")}
+                >
+                  Добавить навык
+                </button>
+                <small className="hint">
+                  Соедините навык с верхней точкой карточки агента.
+                </small>
+              </div>
+              <div className="library-bottom">
+                <span>Локальная рабочая область</span>
+                <small>Codex App Server</small>
+              </div>
+            </aside>
+            <div className="canvas-shell">
+              <div className="canvas-caption">
+                <span>Схема выполнения</span>
+                <span>Последовательно · {method?.stages.length} этапов</span>
+              </div>
+              <ReactFlow
+                onInit={(instance) => {
+                  flow.current = instance;
+                }}
+                autoPanOnNodeFocus={false}
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={nodeTypes}
+                onNodesChange={onNodesChange}
+                onEdgesChange={onEdgesChange}
+                onConnect={onConnect}
+                onNodeClick={(_, n) => setSelected(n.id)}
+                nodesConnectable={!locked}
+                nodesDraggable={!locked}
+                elementsSelectable
+                deleteKeyCode={locked ? null : ["Backspace", "Delete"]}
+                fitView
+                minZoom={0.18}
+                maxZoom={1.4}
+                fitViewOptions={fitViewOptions}
+                proOptions={{ hideAttribution: true }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  addAgent(e.dataTransfer.getData("application/flow-stage"));
                 }}
               >
-                <span className="catalog-number">
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                <span>
-                  {s.label}
-                  <small>{s.role}</small>
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="library-skills">
-            <h3 className="panel-title">Навыки</h3>
-            <button
-              className="sample-skill"
-              disabled={locked}
-              onClick={() => act("sampleSkill")}
-              title="Добавить тестовый навык на холст"
-            >
-              Тестирование калькулятора
-            </button>
-            <button
-              className="add-skill"
-              disabled={locked}
-              onClick={() => act("skill")}
-            >
-              Добавить навык
-            </button>
-            <small className="hint">
-              Соедините навык с верхней точкой карточки агента.
-            </small>
-          </div>
-          <div className="library-bottom">
-            <span>Локальная рабочая область</span>
-            <small>Codex App Server</small>
-          </div>
-        </aside>
-        <div className="canvas-shell">
-          <div className="canvas-caption">
-            <span>Схема выполнения</span>
-            <span>Последовательно · {method?.stages.length} этапов</span>
-          </div>
-          <ReactFlow
-            onInit={(instance) => {
-              flow.current = instance;
-            }}
-            autoPanOnNodeFocus={false}
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            onNodeClick={(_, n) => setSelected(n.id)}
-            nodesConnectable={!locked}
-            nodesDraggable={!locked}
-            elementsSelectable
-            deleteKeyCode={locked ? null : ["Backspace", "Delete"]}
-            fitView
-            minZoom={0.18}
-            maxZoom={1.4}
-            fitViewOptions={fitViewOptions}
-            proOptions={{ hideAttribution: true }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "move";
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              addAgent(e.dataTransfer.getData("application/flow-stage"));
-            }}
-          >
-            <Background color="#33413e" gap={24} size={1} />
-            <Controls showInteractive={false} fitViewOptions={fitViewOptions}>
-              <button
-                className="react-flow__controls-button"
-                title="Читать выбранную карточку"
-                aria-label="Читать выбранную карточку"
-                onClick={() =>
-                  void flow.current?.fitView({
-                    nodes: [{ id: selected }],
-                    minZoom: 1,
-                    maxZoom: 1,
-                    duration: state.reduceMotion ? 0 : 200,
-                  })
-                }
-              >
-                Аа
-              </button>
-            </Controls>
-            <MiniMap
-              style={{ width: 160, height: 100, overflow: "hidden" }}
-              ariaLabel="Мини-карта проекта"
-              pannable
-              zoomable
-              nodeColor={(n) => (n.type === "skill" ? "#9b8abd" : "#69cdb8")}
-              maskColor="#0e1718bd"
-            />
-          </ReactFlow>
-          <div className="canvas-note">
-            Вход слева · выход справа · навык сверху
-          </div>
-        </div>
-        <aside
-          className="inspector"
-          aria-label="Свойства агента"
-          hidden={!visiblePanels.inspector}
-        >
-          <div className="section-label">Выбранный узел</div>
-          {node ? (
-            <>
-              <h2>{node.label}</h2>
-              <span className="mono dim">
-                {node.type === "agent" ? node.role : "SKILL.md"}
-              </span>
-              {node.type === "agent" ? (
-                <>
-                  <div className="inspector-group">
-                    <h3 className="panel-title">Персонаж</h3>
-                    <div className="sprite-options">
-                      {(["bot", "fox", "owl"] as const).map((s) => (
-                        <button
-                          key={s}
-                          aria-label={`Персонаж ${s}`}
-                          className={
-                            node.sprite === s && !node.iconPath ? "chosen" : ""
-                          }
-                          disabled={locked}
-                          onClick={() =>
-                            update(node.id, { sprite: s, iconPath: undefined })
-                          }
-                        >
-                          <SpriteGlyph sprite={s} />
-                        </button>
-                      ))}
-                      <button
-                        disabled={locked}
-                        onClick={() => act("icon", { nodeId: node.id })}
-                        title="Выбрать PNG или WebP"
-                        aria-label="Добавить персонажа"
-                      >
-                        ＋
-                      </button>
-                    </div>
-                    {!!state.characters.length && (
-                      <div
-                        className="character-gallery"
-                        aria-label="Загруженные персонажи"
-                      >
-                        {state.characters.map((character) => (
-                          <button
-                            key={character.path}
-                            title={character.name}
-                            aria-label={`Персонаж ${character.name}`}
-                            className={
-                              node.iconPath === character.path ? "chosen" : ""
-                            }
-                            disabled={locked}
-                            onClick={() =>
-                              update(node.id, { iconPath: character.path })
-                            }
-                          >
-                            <img src={character.url} alt={character.name} />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="inspector-group">
-                    <h3 className="panel-title">Задача</h3>
-                    <p className="task-preview">{node.task}</p>
-                    <button
-                      className="text-button"
-                      onClick={() => setExpanded(true)}
-                    >
-                      Открыть редактор
-                    </button>
-                  </div>
+                <Background color="#33413e" gap={24} size={1} />
+                <Controls
+                  showInteractive={false}
+                  fitViewOptions={fitViewOptions}
+                >
                   <button
-                    className="wide"
-                    onClick={() => act("preview", { nodeId: node.id })}
+                    className="react-flow__controls-button"
+                    title="Читать выбранную карточку"
+                    aria-label="Читать выбранную карточку"
+                    onClick={() =>
+                      void flow.current?.fitView({
+                        nodes: [{ id: selected }],
+                        minZoom: 1,
+                        maxZoom: 1,
+                        duration: state.reduceMotion ? 0 : 200,
+                      })
+                    }
                   >
-                    Посмотреть промпт
+                    Аа
                   </button>
-                  <div className="inspector-group">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={node.allowDelegation === true}
-                        disabled={locked}
-                        onChange={(e) =>
-                          update(node.id, {
-                            allowDelegation: e.currentTarget.checked,
-                          })
-                        }
-                      />{" "}
-                      Разрешить агенту создавать субагентов
-                    </label>
-                    <p className="muted">
-                      Если выключено, приложение добавляет в промпт агента
-                      запрет на дальнейшее делегирование. Харнес может запускать
-                      несколько агентов текущего этапа.
-                    </p>
-                  </div>
-                  <div className="inspector-group">
-                    <h3 className="panel-title">Навыки</h3>
-                    {workflow.edges
-                      .filter(
-                        (e) => e.type === "uses-skill" && e.target === node.id,
-                      )
-                      .map((e) => (
-                        <div key={e.id} className="attached-skill">
-                          {workflow.nodes.find((n) => n.id === e.source)?.label}
+                </Controls>
+                <MiniMap
+                  style={{ width: 160, height: 100, overflow: "hidden" }}
+                  ariaLabel="Мини-карта проекта"
+                  pannable
+                  zoomable
+                  nodeColor={(n) =>
+                    n.type === "skill" ? "#9b8abd" : "#69cdb8"
+                  }
+                  maskColor="#0e1718bd"
+                />
+              </ReactFlow>
+              <div className="canvas-note">
+                Вход слева · выход справа · навык сверху
+              </div>
+            </div>
+            <aside
+              className="inspector"
+              aria-label="Свойства агента"
+              hidden={!visiblePanels.inspector}
+            >
+              <div className="section-label">Выбранный узел</div>
+              {node ? (
+                <>
+                  <h2>{node.label}</h2>
+                  <span className="mono dim">
+                    {node.type === "agent" ? node.role : "SKILL.md"}
+                  </span>
+                  {node.type === "agent" ? (
+                    <>
+                      <div className="inspector-group">
+                        <h3 className="panel-title">Персонаж</h3>
+                        <div className="sprite-options">
+                          {(["bot", "fox", "owl"] as const).map((s) => (
+                            <button
+                              key={s}
+                              aria-label={`Персонаж ${s}`}
+                              className={
+                                node.sprite === s && !node.iconPath
+                                  ? "chosen"
+                                  : ""
+                              }
+                              disabled={locked}
+                              onClick={() =>
+                                update(node.id, {
+                                  sprite: s,
+                                  iconPath: undefined,
+                                })
+                              }
+                            >
+                              <SpriteGlyph sprite={s} />
+                            </button>
+                          ))}
+                          <button
+                            disabled={locked}
+                            onClick={() => act("icon", { nodeId: node.id })}
+                            title="Выбрать PNG или WebP"
+                            aria-label="Добавить персонажа"
+                          >
+                            ＋
+                          </button>
                         </div>
-                      ))}
-                    {!workflow.edges.some(
-                      (e) => e.type === "uses-skill" && e.target === node.id,
-                    ) && <p className="muted">Пока не подключены</p>}
-                  </div>
-                  {attempt && (
-                    <div className="attempt-summary">
-                      <span className={`status-tag ${attempt.status}`}>
-                        {labels[attempt.status]}
-                      </span>
-                      <p>
-                        Наблюдаемая длительность: {elapsed(attempt.observedMs)}{" "}
-                        ≈
-                      </p>
-                      <small>
-                        Точное активное время не подтверждено.
-                        {attempt.inheritedFrom
-                          ? " Вход из предыдущей ревизии."
-                          : ""}
-                      </small>
-                      {attempt.error && (
-                        <p className="error-text">{attempt.error}</p>
+                        {!!state.characters.length && (
+                          <div
+                            className="character-gallery"
+                            aria-label="Загруженные персонажи"
+                          >
+                            {state.characters.map((character) => (
+                              <button
+                                key={character.path}
+                                title={character.name}
+                                aria-label={`Персонаж ${character.name}`}
+                                className={
+                                  node.iconPath === character.path
+                                    ? "chosen"
+                                    : ""
+                                }
+                                disabled={locked}
+                                onClick={() =>
+                                  update(node.id, { iconPath: character.path })
+                                }
+                              >
+                                <img src={character.url} alt={character.name} />
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="inspector-group">
+                        <h3 className="panel-title">Задача</h3>
+                        <p className="task-preview">{node.task}</p>
+                        <button
+                          className="text-button"
+                          onClick={() => setExpanded(true)}
+                        >
+                          Открыть редактор
+                        </button>
+                      </div>
+                      <button
+                        className="wide"
+                        onClick={() => act("preview", { nodeId: node.id })}
+                      >
+                        Посмотреть промпт
+                      </button>
+                      <div className="inspector-group">
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={node.allowDelegation === true}
+                            disabled={locked}
+                            onChange={(e) =>
+                              update(node.id, {
+                                allowDelegation: e.currentTarget.checked,
+                              })
+                            }
+                          />{" "}
+                          Разрешить агенту создавать субагентов
+                        </label>
+                        <p className="muted">
+                          Если выключено, приложение добавляет в промпт агента
+                          запрет на дальнейшее делегирование. Харнес может
+                          запускать несколько агентов текущего этапа.
+                        </p>
+                      </div>
+                      <div className="inspector-group">
+                        <h3 className="panel-title">Навыки</h3>
+                        {workflow.edges
+                          .filter(
+                            (e) =>
+                              e.type === "uses-skill" && e.target === node.id,
+                          )
+                          .map((e) => (
+                            <div key={e.id} className="attached-skill">
+                              {
+                                workflow.nodes.find((n) => n.id === e.source)
+                                  ?.label
+                              }
+                            </div>
+                          ))}
+                        {!workflow.edges.some(
+                          (e) =>
+                            e.type === "uses-skill" && e.target === node.id,
+                        ) && <p className="muted">Пока не подключены</p>}
+                      </div>
+                      {attempt && (
+                        <div className="attempt-summary">
+                          <span className={`status-tag ${attempt.status}`}>
+                            {labels[attempt.status]}
+                          </span>
+                          <p>
+                            Наблюдаемая длительность:{" "}
+                            {elapsed(attempt.observedMs)} ≈
+                          </p>
+                          <small>
+                            Точное активное время не подтверждено.
+                            {attempt.inheritedFrom
+                              ? " Вход из предыдущей ревизии."
+                              : ""}
+                          </small>
+                          {attempt.error && (
+                            <p className="error-text">{attempt.error}</p>
+                          )}
+                        </div>
                       )}
+                    </>
+                  ) : (
+                    <div className="inspector-group">
+                      <p className="mono path">{node.skillPath}</p>
+                      <p className="muted">
+                        Навык предоставляет инструкции и не запускается как
+                        отдельный процесс.
+                      </p>
                     </div>
                   )}
                 </>
               ) : (
-                <div className="inspector-group">
-                  <p className="mono path">{node.skillPath}</p>
-                  <p className="muted">
-                    Навык предоставляет инструкции и не запускается как
-                    отдельный процесс.
-                  </p>
-                </div>
+                <p className="muted">Выберите карточку на холсте.</p>
               )}
-            </>
-          ) : (
-            <p className="muted">Выберите карточку на холсте.</p>
-          )}
-          <div className="method-rule">
-            <small>Правило {method?.label}</small>
-            <p>{method?.transitionHint}</p>
-          </div>
-        </aside>
+              <div className="method-rule">
+                <small>Правило {method?.label}</small>
+                <p>{method?.transitionHint}</p>
+              </div>
+            </aside>
+          </>
+        )}
       </section>
       <section
         className="execution"
         aria-label="Панель выполнения"
-        hidden={!visiblePanels.execution}
+        hidden={!!custom || !visiblePanels.execution}
       >
         <div className="execution-heading">
           <div className="tabs" role="group" aria-label="Разделы выполнения">
@@ -1084,36 +1157,26 @@ function App() {
       <footer className="statusbar">
         <span>
           <span className="live-dot" /> FLOW{" "}
-          <span className="dim"> / Waterfall</span>
+          <span className="dim"> / {custom ? "Custom" : "Waterfall"}</span>
         </span>
         <span>
-          {locked
-            ? "Снимок запуска · для изменений создайте копию"
-            : "Редактор"}{" "}
-          · {workflow.nodes.length} узлов · {workflow.edges.length} связей
+          {custom
+            ? "Редактор Custom"
+            : locked
+              ? "Снимок запуска · для изменений создайте копию"
+              : "Редактор"}{" "}
+          · {(custom ?? workflow).nodes.length} узлов ·{" "}
+          {(custom ?? workflow).edges.length} связей
         </span>
         <span>
           v{FLOW_VERSION}
           {__FLOW_BUILD_CHANNEL__ === "develop" && " (Develop)"}
         </span>
       </footer>
-      {((preview?.kind === "graph" && customGraph) ||
-        preview?.kind === "graphError") && (
-        <GraphPreview
-          content={
-            preview.kind === "graphError"
-              ? { diagnostics: preview.diagnostics }
-              : { graph: customGraph! }
-          }
-          onChange={setCustomGraph}
-          onExport={(graph) => send("exportGraph", { graph })}
-          onClose={() => setPreview(undefined)}
-        />
-      )}
-      {preview?.kind === "bmad" && (
+      {bmadPreview && (
         <BmadPreviewDialog
-          preview={preview.content}
-          onClose={() => setPreview(undefined)}
+          preview={bmadPreview}
+          onClose={() => setBmadPreview(undefined)}
         />
       )}
       {settingsOpen && (

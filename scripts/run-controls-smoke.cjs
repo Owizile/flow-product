@@ -258,9 +258,21 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         await page.getByRole("button", { name: label, exact: true }).count(),
         0,
       );
+    const processName = page.getByLabel("Название процесса");
+    await processName.fill("Черновик Waterfall");
     await page.getByRole("button", { name: "Новый", exact: true }).click();
-    const custom = page.getByRole("dialog", { name: "Редактор Custom" });
+    const custom = page.locator(".workspace .graph-editor-panel");
+    const customCanvas = page.locator(".workspace .canvas-shell.custom-canvas");
+    const exportButton = page.getByRole("button", {
+      name: "Экспорт",
+      exact: true,
+    });
     await custom.waitFor();
+    await customCanvas.waitFor();
+    assert.equal(await page.getByRole("dialog").count(), 0);
+    assert.equal(await select.isVisible(), false);
+    await processName.fill("Сценарий Custom");
+    await page.getByLabel("Общая задача").fill("Собрать сборку");
     for (let index = 0; index < 4; index++)
       await custom
         .getByRole("button", { name: "Добавить агента", exact: true })
@@ -282,29 +294,92 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await connect("Агент 3", "Сборка");
     await connect("Сборка", "Агент 1");
     await custom.getByRole("alert").getByText(/цикл/i).waitFor();
-    await custom
-      .getByRole("button", { name: "Экспорт JSON", exact: true })
-      .click();
+    await exportButton.click();
     const exported = await page.evaluate(() => window.__messages.at(-1));
     assert.equal(exported.type, "exportGraph");
     assert.equal(exported.graph.nodes.length, 4);
     assert.equal(exported.graph.edges.length, 4);
     assert.equal(exported.graph.nodes.at(-1).role, "Выпускающий инженер");
+    assert.equal(exported.graph.name, "Сценарий Custom");
+    assert.equal(exported.graph.task, "Собрать сборку");
+    await processName.fill("");
+    await page.waitForFunction(
+      () => window.__editor.customGraph.name === "Сценарий Custom",
+    );
+    await processName.fill("Сценарий Custom");
     await custom
       .getByRole("button", { name: "Удалить связь", exact: true })
       .click();
-    await custom
-      .getByRole("button", { name: "Экспорт JSON", exact: true })
-      .click();
+    await exportButton.click();
     assert.equal(
       await page.evaluate(() => window.__messages.at(-1).graph.edges.length),
       3,
     );
-    await page.keyboard.press("Escape");
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            type: "graphPreviewError",
+            diagnostics: ["Некорректный граф"],
+          },
+        }),
+      ),
+    );
+    await page.getByRole("alert").getByText("Некорректный граф").waitFor();
+    await customCanvas
+      .getByText("Выпускающий инженер", { exact: true })
+      .waitFor();
+    await page
+      .getByRole("button", { name: "Вернуться к Waterfall", exact: true })
+      .click();
+    assert.equal(await processName.inputValue(), "Черновик Waterfall");
     await page
       .getByRole("button", { name: "Продолжить Custom", exact: true })
       .click();
-    await custom.getByText("Выпускающий инженер", { exact: true }).waitFor();
+    await page.evaluate(
+      (host) =>
+        window.dispatchEvent(new MessageEvent("message", { data: host })),
+      state,
+    );
+    assert.equal(await processName.inputValue(), "Сценарий Custom");
+    await page.evaluate(
+      (host) =>
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: { ...host, waterfallOpened: true },
+          }),
+        ),
+      state,
+    );
+    await select.waitFor();
+    await page
+      .getByRole("button", { name: "Продолжить Custom", exact: true })
+      .click();
+    await customCanvas
+      .getByText("Выпускающий инженер", { exact: true })
+      .waitFor();
+    await page.evaluate(
+      (graph) =>
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: { type: "graphPreview", graph },
+          }),
+        ),
+      {
+        ...exported.graph,
+        nodes: [
+          { ...exported.graph.nodes[0], id: "replacement", label: "Замена" },
+        ],
+        edges: [],
+      },
+    );
+    const nodeName = custom.getByLabel("Название узла", { exact: true });
+    await nodeName.waitFor();
+    assert.equal(await nodeName.inputValue(), "Замена");
+    await page
+      .getByRole("button", { name: "Вернуться к Waterfall", exact: true })
+      .click();
+    await select.waitFor();
     assert.deepEqual(errors, []);
     const report = {
       status: "passed",
