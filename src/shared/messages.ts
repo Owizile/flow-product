@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
 import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
-import { WorkflowGraphSchema } from "./workflow-graph";
+import { GraphSkillNodeSchema, WorkflowGraphSchema } from "./workflow-graph";
 import { BmadPreviewSchema } from "./bmad-preview";
 const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
@@ -57,7 +57,12 @@ export const MessageSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   plain("ready"),
-  plain("new"),
+  z
+    .object({
+      type: z.literal("new"),
+      template: z.literal("Custom").optional(),
+    })
+    .strict(),
   plain("open"),
   plain("import"),
   plain("stop"),
@@ -80,6 +85,9 @@ export const MessageSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   withWorkflow("skill"),
+  z
+    .object({ type: z.literal("pickGraphSkill"), requestId: z.string().uuid() })
+    .strict(),
   z
     .object({
       type: z.literal("icon"),
@@ -148,6 +156,13 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
     .object({ type: z.literal("history"), history: z.array(RunSchema) })
     .strict(),
   z.object({ type: z.literal("error"), message: z.string() }).strict(),
+  z
+    .object({
+      type: z.literal("graphSkill"),
+      requestId: z.string().uuid(),
+      node: GraphSkillNodeSchema,
+    })
+    .strict(),
   z
     .object({ type: z.literal("graphPreview"), graph: WorkflowGraphSchema })
     .strict(),

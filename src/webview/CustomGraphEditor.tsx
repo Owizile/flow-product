@@ -34,7 +34,7 @@ function GraphNodeCard({ data: { item } }: NodeProps<EditorNode>) {
 }
 
 const nodeTypes = { graphEditor: GraphNodeCard };
-const gridPosition = (index: number) => ({
+export const gridPosition = (index: number) => ({
   x: (index % 3) * 260,
   y: Math.floor(index / 3) * 125,
 });
@@ -42,9 +42,11 @@ const gridPosition = (index: number) => ({
 export function CustomGraphEditor({
   graph,
   onChange,
+  onPickSkill,
 }: {
   graph: WorkflowGraph;
   onChange: (next: WorkflowGraph) => void;
+  onPickSkill: (nodeId?: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState(graph.nodes[0]?.id ?? "");
   const [sourceId, setSourceId] = useState("");
@@ -92,29 +94,20 @@ export function CustomGraphEditor({
     [graph.edges, names, edgeId],
   );
 
-  function addNode(type: GraphNode["type"]) {
+  function addAgent() {
     const index = graph.nodes.length;
     if (index >= 200) return;
     const id = crypto.randomUUID();
     const position = gridPosition(index);
-    const node: GraphNode =
-      type === "agent"
-        ? {
-            id,
-            type,
-            label: `Агент ${index + 1}`,
-            role: "Пользовательская роль",
-            task: "",
-            sprite: "bot",
-            position,
-          }
-        : {
-            id,
-            type,
-            label: `Навык ${index + 1}`,
-            skillPath: "SKILL.md",
-            position,
-          };
+    const node: GraphNode = {
+      id,
+      type: "agent",
+      label: `Агент ${index + 1}`,
+      role: "Пользовательская роль",
+      task: "",
+      sprite: "bot",
+      position,
+    };
     onChange({ ...graph, nodes: [...graph.nodes, node] });
     setSelectedId(id);
     setError("");
@@ -218,14 +211,11 @@ export function CustomGraphEditor({
         aria-label="Редактирование графа"
       >
         <div className="graph-editor-buttons">
-          <button
-            onClick={() => addNode("agent")}
-            disabled={graph.nodes.length >= 200}
-          >
+          <button onClick={addAgent} disabled={graph.nodes.length >= 200}>
             Добавить агента
           </button>
           <button
-            onClick={() => addNode("skill")}
+            onClick={() => onPickSkill()}
             disabled={graph.nodes.length >= 200}
           >
             Добавить навык
@@ -280,15 +270,15 @@ export function CustomGraphEditor({
                 </label>
               </>
             ) : (
-              <label>
-                Путь к навыку
-                <input
-                  value={selected.skillPath}
-                  onChange={(event) =>
-                    changeNode({ ...selected, skillPath: event.target.value })
-                  }
-                />
-              </label>
+              <>
+                <label>
+                  Путь к навыку
+                  <input value={selected.skillPath} readOnly />
+                </label>
+                <button onClick={() => onPickSkill(selected.id)}>
+                  Выбрать другой SKILL.md
+                </button>
+              </>
             )}
             <button onClick={() => removeNode(selected.id)}>
               Удалить узел

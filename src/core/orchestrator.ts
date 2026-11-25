@@ -43,6 +43,24 @@ export async function loadRole(root: string, role: string): Promise<string> {
     throw new Error(`Неверная конфигурация ${role}.`);
   return conf.developer_instructions;
 }
+export async function readSkill(
+  root: string,
+  skill: { label: string; skillPath: string },
+) {
+  const file = path.resolve(root, skill.skillPath);
+  if (path.basename(file) !== "SKILL.md")
+    throw new Error(`${skill.label}: выберите SKILL.md.`);
+  const content = await fs.readFile(file, "utf8");
+  const frontmatter = /^---\r?\n([\s\S]*?)^---[ \t]*\r?$/m.exec(content);
+  const header = frontmatter?.index === 0 ? frontmatter[1] : "";
+  const name = /^name:[ \t]*["']?([^\r\n"']+)/m.exec(header)?.[1]?.trim();
+  if (!name || !/^description:[ \t]*\S/m.test(header))
+    throw new Error(
+      `${skill.label}: SKILL.md должен иметь frontmatter name и description.`,
+    );
+  return { name, path: file };
+}
+
 export async function loadSkills(
   root: string,
   w: Workflow,
@@ -63,20 +81,7 @@ export async function loadSkills(
   const result: Array<{ name: string; path: string }> = [];
   for (const skill of selected) {
     if (skill.type !== "skill") continue;
-    const file = path.resolve(root, skill.skillPath);
-    if (path.basename(file) !== "SKILL.md")
-      throw new Error(`${skill.label}: выберите SKILL.md.`);
-    const content = await fs.readFile(file, "utf8");
-    const name = /^name:\s*["']?([^\r\n"']+)/m.exec(content)?.[1]?.trim();
-    if (
-      !content.startsWith("---") ||
-      !name ||
-      !/^description:\s*\S/m.test(content)
-    )
-      throw new Error(
-        `${skill.label}: SKILL.md должен иметь frontmatter name и description.`,
-      );
-    result.push({ name, path: file });
+    result.push(await readSkill(root, skill));
   }
   return result;
 }

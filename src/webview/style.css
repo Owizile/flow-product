@@ -144,11 +144,17 @@ label {
   font-size: 2.25rem;
   font-weight: 600;
 }
-.method-label {
+.method-control {
   padding-inline-start: 12px;
   border-inline-start: 1px solid var(--line);
   font-size: 0.83333rem;
-  color: var(--muted);
+}
+.method-control select {
+  padding: 4px 8px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
 }
 .header-actions {
   display: flex;
@@ -181,7 +187,7 @@ label {
   min-height: 72px;
 }
 .workflow-title {
-  flex: 1 1 160px;
+  flex: 1 1 min(100%, 28rem);
   min-width: 0;
 }
 .workflow-title label {
@@ -190,14 +196,19 @@ label {
   color: var(--muted);
   letter-spacing: normal;
 }
-.workflow-title input {
+.workflow-title textarea {
   display: block;
   font-size: 1.5rem;
   font-weight: 550;
+  line-height: 1.25;
   padding: 0;
   border: 0;
   background: transparent;
-  width: min(100%, 320px);
+  width: 100%;
+  field-sizing: content;
+  max-height: 4lh;
+  overflow-wrap: anywhere;
+  resize: none;
 }
 .file-actions {
   display: flex;
@@ -1227,7 +1238,7 @@ label {
     min-width: 170px;
     padding: 18px 12px;
   }
-  .workflow-title input {
+  .workflow-title textarea {
     font-size: 1.33333rem;
   }
   .brief .approval-toggle {

@@ -45,7 +45,7 @@ import {
 import { SettingsDialog } from "./SettingsDialog";
 import { UI_FONT_FAMILIES } from "./font-families";
 import { INTERFACE_FONT_SIZES } from "../shared/typography";
-import { CustomGraphEditor } from "./CustomGraphEditor";
+import { CustomGraphEditor, gridPosition } from "./CustomGraphEditor";
 import {
   validateWorkflowGraph,
   WorkflowGraphSchema,
@@ -226,6 +226,7 @@ function App() {
     cachedEditor?.editorMode === "custom" ? "custom" : "waterfall",
   );
   const [customGraphRevision, setCustomGraphRevision] = useState(0);
+  const skillRequest = useRef<{ id: string; nodeId?: string }>();
   const lastValidCustomGraph = useRef(customGraph);
   const custom = editorMode === "custom" ? customGraph : undefined;
   const [bmadPreview, setBmadPreview] = useState<BmadPreviewResult>();
@@ -272,9 +273,43 @@ function App() {
           current ? { ...current, history: message.history } : current,
         );
       } else if (message.type === "graphPreview") {
+        skillRequest.current = undefined;
         setCustomGraph(message.graph);
         setCustomGraphRevision((revision) => revision + 1);
         setEditorMode("custom");
+        setError("");
+      } else if (message.type === "graphSkill") {
+        const request = skillRequest.current;
+        if (request?.id !== message.requestId) return;
+        skillRequest.current = undefined;
+        setCustomGraph((graph) => {
+          if (!graph) return graph;
+          if (request.nodeId)
+            return {
+              ...graph,
+              nodes: graph.nodes.map((node) =>
+                node.type === "skill" && node.id === request.nodeId
+                  ? {
+                      ...node,
+                      label: message.node.label,
+                      skillPath: message.node.skillPath,
+                    }
+                  : node,
+              ),
+            };
+          return graph.nodes.length < 200
+            ? {
+                ...graph,
+                nodes: [
+                  ...graph.nodes,
+                  {
+                    ...message.node,
+                    position: gridPosition(graph.nodes.length),
+                  },
+                ],
+              }
+            : graph;
+        });
         setError("");
       } else if (message.type === "graphPreviewError") {
         setError(message.diagnostics.join(" "));
@@ -543,9 +578,26 @@ function App() {
             f
           </span>
           <strong>flow</strong>
-          <span className="method-label">
-            {custom ? "Custom" : method?.label}
-          </span>
+          <div className="method-control">
+            <select
+              aria-label="Режим схемы"
+              value={custom ? "custom" : "waterfall"}
+              disabled={active}
+              onChange={(event) => {
+                const mode =
+                  event.currentTarget.value === "custom"
+                    ? "custom"
+                    : "waterfall";
+                setError("");
+                if (mode === "custom" && !customGraph)
+                  send("new", { template: "Custom" });
+                else setEditorMode(mode);
+              }}
+            >
+              <option value="waterfall">Waterfall</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
         </div>
         <div className="header-actions">
           <button aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
@@ -556,14 +608,20 @@ function App() {
       <div className="toolbar">
         <div className="workflow-title">
           <label htmlFor="workflow-name">Процесс</label>
-          <input
+          <textarea
             id="workflow-name"
             aria-label="Название процесса"
             value={(custom ?? workflow).name}
+            title={(custom ?? workflow).name}
+            rows={1}
             maxLength={200}
             disabled={!custom && locked}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing)
+                event.preventDefault();
+            }}
             onChange={(e) => {
-              const name = e.target.value;
+              const name = e.currentTarget.value.replace(/[\r\n]+/g, " ");
               if (custom) setCustomGraph({ ...custom, name });
               else setWorkflow({ ...workflow, name });
             }}
@@ -593,17 +651,6 @@ function App() {
           >
             Импорт
           </button>
-          {customGraph && (
-            <button
-              onClick={() => {
-                setEditorMode(custom ? "waterfall" : "custom");
-                setError("");
-              }}
-              disabled={active}
-            >
-              {custom ? "Вернуться к Waterfall" : "Продолжить Custom"}
-            </button>
-          )}
           <button
             onClick={() => {
               if (!custom) return act("export");
@@ -723,6 +770,12 @@ function App() {
             key={`${custom.id}:${customGraphRevision}`}
             graph={custom}
             onChange={setCustomGraph}
+            onPickSkill={(nodeId) => {
+              const id = crypto.randomUUID();
+              skillRequest.current = { id, nodeId };
+              setError("");
+              send("pickGraphSkill", { requestId: id });
+            }}
           />
         ) : (
           <>
