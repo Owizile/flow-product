@@ -1,43 +1,45 @@
 ﻿import React, { useMemo, useState } from "react";
-import {
-  Background,
-  Controls,
-  Handle,
-  MarkerType,
-  Position,
-  ReactFlow,
-  type Connection,
-  type Edge,
-  type Node,
-  type NodeProps,
-} from "@xyflow/react";
+import { Background, Controls, ReactFlow, type Edge } from "@xyflow/react";
 import {
   validateWorkflowGraph,
   type GraphNode,
   type WorkflowGraph,
 } from "../shared/workflow-graph";
 import "./custom-graph.css";
+import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
 
-type EditorNode = Node<{ item: GraphNode }>;
-
-function GraphNodeCard({ data: { item } }: NodeProps<EditorNode>) {
-  return (
-    <article className="graph-node">
-      {item.type === "agent" && (
-        <Handle type="target" position={Position.Left} />
-      )}
-      <strong>{item.label}</strong>
-      <span>{item.type === "agent" ? item.role : "Навык"}</span>
-      <Handle type="source" position={Position.Right} />
-    </article>
-  );
-}
-
-const nodeTypes = { graphEditor: GraphNodeCard };
 export const gridPosition = (index: number) => ({
-  x: (index % 3) * 260,
-  y: Math.floor(index / 3) * 125,
+  x: (index % 3) * 350,
+  y: Math.floor(index / 3) * 340,
 });
+
+export function upgradeGridPositions(graph: WorkflowGraph): WorkflowGraph {
+  const onOldGrid = graph.nodes.map(
+    ({ position }, index) =>
+      position?.x === (index % 3) * 260 &&
+      position.y === Math.floor(index / 3) * 125,
+  );
+  const occupied = graph.nodes.flatMap(({ position }, index) =>
+    onOldGrid[index] ? [] : [position ?? gridPosition(index)],
+  );
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node, index) => {
+      if (!onOldGrid[index]) return node;
+      let slot = index;
+      let position = gridPosition(slot);
+      while (
+        occupied.some(
+          ({ x, y }) =>
+            Math.abs(x - position.x) < 290 && Math.abs(y - position.y) < 320,
+        )
+      )
+        position = gridPosition(++slot);
+      occupied.push(position);
+      return { ...node, position };
+    }),
+  };
+}
 
 export function CustomGraphEditor({
   graph,
@@ -57,36 +59,42 @@ export function CustomGraphEditor({
   const validSource = graph.nodes.some(({ id }) => id === sourceId);
   const validTarget = graph.nodes.some(({ id }) => id === targetId);
   const validEdge = graph.edges.some(({ id }) => id === edgeId);
-  const nodes = useMemo<EditorNode[]>(
-    () =>
-      graph.nodes.map((item, index) => ({
-        id: item.id,
-        type: "graphEditor",
-        position: item.position ?? gridPosition(index),
-        data: { item },
+  const nodes = useMemo<CardNode[]>(() => {
+    let number = 0;
+    return graph.nodes.map((item, index) => ({
+      id: item.id,
+      type: item.type,
+      position: item.position ?? gridPosition(index),
+      data: {
+        node: item,
+        number: item.type === "agent" ? ++number : 0,
         selected: item.id === selectedId,
-        ariaLabel: item.label,
-      })),
-    [graph.nodes, selectedId],
-  );
+        locked: false,
+        limits: { label: 200, task: 100000 },
+        select: setSelectedId,
+        update: (_, patch) => {
+          if (item.type === "agent") changeNode({ ...item, ...patch });
+        },
+      },
+      selected: item.id === selectedId,
+      ariaLabel: item.label,
+    }));
+  }, [graph, onChange, selectedId]);
   const names = useMemo(
     () => new Map(graph.nodes.map(({ id, label }) => [id, label])),
     [graph.nodes],
   );
   const edges = useMemo<Edge[]>(
     () =>
-      graph.edges.map(({ id, source, target, type }) => {
-        const color = type === "depends-on" ? "#89dfc6" : "#b9a9dc";
+      graph.edges.map((item) => {
+        const { id, source, target, type } = item;
+        const edge = canvasEdge(item, type === "uses-skill");
         return {
-          id,
-          source,
-          target,
+          ...edge,
           selected: id === edgeId,
-          markerEnd: { type: MarkerType.ArrowClosed, color },
           style: {
-            stroke: color,
+            ...edge.style,
             strokeWidth: id === edgeId ? 3 : 2,
-            strokeDasharray: type === "uses-skill" ? "5 4" : undefined,
           },
           ariaLabel: `${names.get(source)} → ${names.get(target)}`,
         };
@@ -169,11 +177,13 @@ export function CustomGraphEditor({
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
-          onNodeClick={(_, node) => setSelectedId(node.id)}
           onEdgeClick={(_, edge) => setEdgeId(edge.id)}
-          onConnect={({ source, target }: Connection) =>
-            connect(source, target)
+          isValidConnection={({ source, target, sourceHandle, targetHandle }) =>
+            source !== target &&
+            ((sourceHandle === "out" && targetHandle === "in") ||
+              (sourceHandle === "skill-out" && targetHandle === "skill"))
           }
+          onConnect={({ source, target }) => connect(source, target)}
           onNodesChange={(changes) => {
             const positions = new Map(
               changes.flatMap((change) =>

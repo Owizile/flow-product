@@ -6,7 +6,6 @@
     "Segoe UI",
     sans-serif
   );
-  font-family: var(--flow-default-font-family);
   font-size: 14px;
   color: var(--ink);
   background: var(--base);
@@ -21,6 +20,13 @@
   --surface-raised: #242e2a;
   --dialog-backdrop: rgb(0 0 0 / 62%);
   --radius: 8px;
+}
+:root,
+#root {
+  font-family: var(--flow-ui-font-family, var(--flow-default-font-family));
+}
+#root {
+  font-size: 1rem;
 }
 * {
   box-sizing: border-box;
@@ -125,8 +131,11 @@ label {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 .brand-mark {
+  flex: none;
   width: 30px;
   height: 33px;
   border-radius: 9px 9px 9px 1px;
@@ -145,16 +154,9 @@ label {
   font-weight: 600;
 }
 .method-control {
+  min-width: 0;
   padding-inline-start: 12px;
   border-inline-start: 1px solid var(--line);
-  font-size: 0.83333rem;
-}
-.method-control select {
-  padding: 4px 8px;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 5px;
 }
 .header-actions {
   display: flex;
@@ -236,7 +238,7 @@ label {
   min-width: 0;
   max-width: 100%;
 }
-.run-actions > select,
+.toolbar-select,
 .run-actions > button {
   height: max(44px, calc(1.25em + 18px));
   line-height: 1.25;
@@ -245,14 +247,14 @@ label {
 .run-actions[hidden] {
   display: none;
 }
-.run-actions > select {
+.toolbar-select {
   min-width: 0;
   max-width: 100%;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 5px;
-  background: #1b2923;
-  color: #dce8e3;
+  background: var(--surface-raised);
+  color: var(--ink);
 }
 .run-actions > button {
   flex-shrink: 0;
@@ -585,12 +587,16 @@ label {
   gap: 12px;
   padding: 12px;
 }
+.agent-identity > div:last-child {
+  min-width: 0;
+}
 .agent-identity small {
   font-family: Consolas, monospace;
   font-size: 0.75rem;
   color: var(--muted);
   display: block;
   margin-bottom: 4px;
+  overflow-wrap: anywhere;
 }
 .sprite {
   width: calc(3 * var(--flow-interface-unit, 1rem));
@@ -699,6 +705,10 @@ label {
   background: var(--surface-raised);
   color: var(--ink);
   padding: 12px;
+}
+.skill-card > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .skill-card.selected {
   border-color: var(--mint);
@@ -1101,6 +1111,17 @@ label {
 }
 .settings-body [hidden] {
   display: none;
+}
+.tool-capabilities {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.tool-capabilities dt {
+  font-weight: 600;
+}
+.tool-capabilities dd {
+  margin: 2px 0 12px;
+  color: var(--secondary);
 }
 .settings-body h3 {
   margin: 0 0 20px;

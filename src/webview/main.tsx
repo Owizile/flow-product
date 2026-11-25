@@ -11,12 +11,7 @@ import {
   Background,
   Controls,
   MiniMap,
-  Handle,
-  Position,
-  MarkerType,
   type Connection,
-  type NodeProps,
-  type Node,
   type NodeChange,
   type EdgeChange,
   type ReactFlowInstance,
@@ -42,10 +37,20 @@ import {
   UiPreferencesSchema,
   type RuntimeTool,
 } from "../shared/messages";
+import {
+  canvasEdge,
+  nodeTypes,
+  SpriteGlyph,
+  type CardNode,
+} from "./CanvasCards";
 import { SettingsDialog } from "./SettingsDialog";
 import { UI_FONT_FAMILIES } from "./font-families";
 import { INTERFACE_FONT_SIZES } from "../shared/typography";
-import { CustomGraphEditor, gridPosition } from "./CustomGraphEditor";
+import {
+  CustomGraphEditor,
+  gridPosition,
+  upgradeGridPositions,
+} from "./CustomGraphEditor";
 import {
   validateWorkflowGraph,
   WorkflowGraphSchema,
@@ -66,6 +71,7 @@ const cachedEditor = vscode.getState() as
       workflow?: unknown;
       preferences?: unknown;
       customGraph?: unknown;
+      customCardLayout?: true;
       editorMode?: string;
     }
   | undefined;
@@ -82,123 +88,6 @@ type State = {
   reduceMotion: boolean;
   tool?: RuntimeTool;
 };
-type CardData = {
-  node: FlowNode;
-  status: string;
-  icon?: string;
-  duration: string;
-  locked: boolean;
-  update: (id: string, patch: Partial<AgentNode>) => void;
-  select: (id: string) => void;
-  selected: boolean;
-  number: number;
-  stageLabel: string;
-};
-type CardNode = Node<CardData>;
-const symbols = { bot: "◈", fox: "🦊", owl: "🦉" };
-function SpriteGlyph({ sprite }: { sprite: keyof typeof symbols }) {
-  return (
-    <span className="sprite-glyph" aria-hidden="true">
-      {sprite === "bot" ? (
-        <svg viewBox="0 0 32 32" focusable="false">
-          <path
-            d="M16 3 29 16 16 29 3 16Z M16 8 24 16 16 24 8 16Z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          />
-          <circle cx="13" cy="16" r="1.5" fill="#172a1b" />
-          <circle cx="19" cy="16" r="1.5" fill="#172a1b" />
-        </svg>
-      ) : (
-        <span className="sprite-emoji">{symbols[sprite]}</span>
-      )}
-    </span>
-  );
-}
-const statusSymbol = (s: string) =>
-  s === "completed"
-    ? "✓"
-    : s === "running"
-      ? "●"
-      : ["failed", "blocked", "interrupted"].includes(s)
-        ? "!"
-        : "○";
-function Card({ data: d }: NodeProps<CardNode>) {
-  const n = d.node;
-  if (n.type === "skill")
-    return (
-      <div
-        className={`skill-card ${d.selected ? "selected" : ""}`}
-        onClick={() => d.select(n.id)}
-      >
-        <Handle type="source" position={Position.Top} />
-        <div>
-          <small>Навык</small>
-          <strong>{n.label}</strong>
-          <p>{n.skillPath}</p>
-        </div>
-      </div>
-    );
-  return (
-    <article
-      className={`agent-card status-${d.status} ${d.selected ? "selected" : ""}`}
-      onClick={() => d.select(n.id)}
-    >
-      <Handle type="target" position={Position.Left} id="in" />
-      <Handle type="target" position={Position.Top} id="skill" />
-      <Handle type="source" position={Position.Right} id="out" />
-      <div className="card-head">
-        <span className="stage-number">
-          {String(d.number).padStart(2, "0")}
-        </span>
-        <span className={`status-tag ${d.status}`}>
-          {statusSymbol(d.status)} {labels[d.status] || d.status}
-        </span>
-      </div>
-      <div className="agent-identity">
-        <div
-          className={`sprite ${n.sprite} ${d.status === "running" ? "working" : ""}`}
-          aria-label={labels[d.status]}
-        >
-          {d.icon ? (
-            <img src={d.icon} alt="Иконка агента" />
-          ) : (
-            <SpriteGlyph sprite={n.sprite} />
-          )}
-        </div>
-        <div>
-          <small>{n.role}</small>
-          <input
-            className="nodrag agent-name"
-            aria-label="Имя агента"
-            value={n.label}
-            disabled={d.locked}
-            onChange={(e) => d.update(n.id, { label: e.target.value })}
-          />
-        </div>
-      </div>
-      <label className="task-label" htmlFor={`task-${n.id}`}>
-        Задача агенту
-      </label>
-      <textarea
-        id={`task-${n.id}`}
-        className="nodrag nowheel node-task"
-        value={n.task}
-        disabled={d.locked}
-        onInput={(e) => d.update(n.id, { task: e.currentTarget.value })}
-        placeholder="Что должен сделать агент?"
-      />
-      <footer>
-        <span>↳ {d.stageLabel}</span>
-        <span title="Длительность по наблюдаемым событиям, точное активное время не подтверждено">
-          ◷ {d.duration}
-        </span>
-      </footer>
-    </article>
-  );
-}
-const nodeTypes = { agent: Card, skill: Card };
 const fitViewOptions = {
   padding: { top: "45px", left: "45px", right: "190px", bottom: "45px" },
 } as const;
@@ -220,7 +109,10 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customGraph, setCustomGraph] = useState(() => {
     const cached = WorkflowGraphSchema.safeParse(cachedEditor?.customGraph);
-    return cached.success ? cached.data : undefined;
+    if (!cached.success) return undefined;
+    return cachedEditor?.customCardLayout
+      ? cached.data
+      : upgradeGridPositions(cached.data);
   });
   const [editorMode, setEditorMode] = useState<"waterfall" | "custom">(
     cachedEditor?.editorMode === "custom" ? "custom" : "waterfall",
@@ -328,9 +220,12 @@ function App() {
     const siteStyle = document.documentElement.style;
     const presetSize = INTERFACE_FONT_SIZES[preferences.size];
     siteStyle.fontSize = `${preferences.fontSize ?? presetSize}px`;
-    siteStyle.fontFamily = preferences.fontFamily
-      ? UI_FONT_FAMILIES[preferences.fontFamily].css
-      : "";
+    if (preferences.fontFamily)
+      siteStyle.setProperty(
+        "--flow-ui-font-family",
+        UI_FONT_FAMILIES[preferences.fontFamily].css,
+      );
+    else siteStyle.removeProperty("--flow-ui-font-family");
     siteStyle.setProperty("--flow-interface-unit", `${presetSize}px`);
   }, [preferences.size, preferences.fontSize, preferences.fontFamily]);
   useEffect(() => {
@@ -341,6 +236,7 @@ function App() {
       workflow,
       preferences,
       customGraph: lastValidCustomGraph.current,
+      customCardLayout: true,
       editorMode,
     });
   }, [workflow, preferences, customGraph, editorMode, !!state]);
@@ -437,38 +333,26 @@ function App() {
         const transferring =
           source?.status === "completed" && target?.status === "queued";
         const complete = source?.status === "completed" && !!target;
+        const skill = e.type === "uses-skill";
         const color =
-          e.type === "uses-skill"
-            ? "#8e7eb8"
-            : target?.failurePhase === "preparation"
-              ? "#e09d88"
-              : transferring
-                ? "#6bafff"
-                : complete
-                  ? "#6edcc4"
-                  : "#435451";
+          target?.failurePhase === "preparation"
+            ? "#e09d88"
+            : transferring
+              ? "#6bafff"
+              : complete
+                ? "#6edcc4"
+                : undefined;
+        const edge = canvasEdge(e, skill, skill ? undefined : color);
         return {
-          ...e,
-          type: "smoothstep",
-          sourceHandle: e.type === "next" ? "out" : undefined,
-          targetHandle: e.type === "next" ? "in" : "skill",
+          ...edge,
           animated: transferring && !state?.reduceMotion,
-          style: {
-            stroke: color,
-            strokeWidth: 2,
-            strokeDasharray: e.type === "uses-skill" ? "5 5" : undefined,
-          },
-          markerEnd: { type: MarkerType.ArrowClosed, color },
-          label:
-            e.type === "uses-skill"
-              ? "навык"
-              : target?.failurePhase === "preparation"
-                ? "!"
-                : complete
-                  ? "✓"
-                  : undefined,
-          labelStyle: { fill: color },
-          labelBgStyle: { fill: "#172321" },
+          label: skill
+            ? edge.label
+            : target?.failurePhase === "preparation"
+              ? "!"
+              : complete
+                ? "✓"
+                : undefined,
         };
       }),
     [workflow.edges, run, state?.reduceMotion],
@@ -580,6 +464,7 @@ function App() {
           <strong>flow</strong>
           <div className="method-control">
             <select
+              className="toolbar-select"
               aria-label="Режим схемы"
               value={custom ? "custom" : "waterfall"}
               disabled={active}
@@ -671,6 +556,7 @@ function App() {
           aria-label="Управление запуском"
         >
           <select
+            className="toolbar-select"
             aria-label="Начать с этапа"
             value={startStage}
             disabled={active}

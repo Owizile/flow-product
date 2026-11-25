@@ -15,7 +15,7 @@ export function ToolCapabilitiesPanel({ tool }: { tool?: RuntimeTool }) {
   return (
     <>
       <h3>{tool.label}</h3>
-      <dl>
+      <dl className="tool-capabilities">
         {Object.entries(features).map(([key, label]) => {
           const support = tool.capabilities[key as keyof typeof features];
           return (
