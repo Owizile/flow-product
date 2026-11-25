@@ -310,7 +310,29 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         .getByRole("button", { name: "Добавить связь", exact: true })
         .click();
     };
-    await connect("Агент 1", "Агент 2");
+    const dragConnection = async (source, target) => {
+      const from = await source.boundingBox();
+      const to = await target.boundingBox();
+      assert.ok(from && to);
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+        steps: 15,
+      });
+      await page.mouse.up();
+    };
+    await customCanvas.locator(".react-flow__controls-fitview").click();
+    const firstAgent = customCanvas.locator(".agent-card").first();
+    await dragConnection(
+      firstAgent.locator('[data-handleid="out"]'),
+      customCanvas
+        .locator(".agent-card")
+        .nth(1)
+        .locator('[data-handleid="in"]'),
+    );
+    await page.waitForFunction(
+      () => window.__editor.customGraph.edges.length === 1,
+    );
     await connect("Агент 1", "Агент 3");
     await connect("Агент 2", "Сборка");
     await connect("Агент 3", "Сборка");
@@ -363,7 +385,28 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     assert.equal(await customCanvas.locator(".react-flow__node").count(), 4);
     await completeSkillPick("test-calculator");
     await customCanvas.getByText("test-calculator", { exact: true }).waitFor();
-    await connect("test-calculator", "Агент 1");
+    assert.equal(await customCanvas.locator(".agent-card").count(), 4);
+    await customCanvas.locator(".react-flow__controls-fitview").click();
+    const skillHandle = customCanvas.locator(
+      '.skill-card [data-handleid="skill-out"]',
+    );
+    const skillInput = firstAgent.locator(
+      '.react-flow__handle-top[data-handleid="skill"]',
+    );
+    await dragConnection(
+      skillHandle,
+      firstAgent.locator('[data-handleid="in"]'),
+    );
+    assert.equal(
+      await page.evaluate(() => window.__editor.customGraph.edges.length),
+      3,
+    );
+    assert.equal(
+      await customCanvas.getByText("навык", { exact: true }).count(),
+      0,
+    );
+    await dragConnection(skillHandle, skillInput);
+    await customCanvas.getByText("навык", { exact: true }).waitFor();
     await customCanvas.getByText("test-calculator", { exact: true }).click();
     await custom
       .getByRole("button", { name: "Выбрать другой SKILL.md", exact: true })
@@ -431,6 +474,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         ...exported.graph,
         nodes: [
           { ...exported.graph.nodes[0], id: "replacement", label: "Замена" },
+          { ...exported.graph.nodes[1], position: { x: 260, y: 0 } },
         ],
         edges: [],
       },
@@ -438,6 +482,15 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     const nodeName = custom.getByLabel("Название узла", { exact: true });
     await nodeName.waitFor();
     assert.equal(await nodeName.inputValue(), "Замена");
+    await exportButton.click();
+    assert.deepEqual(
+      await page.evaluate(
+        () =>
+          window.__messages.findLast(({ type }) => type === "exportGraph").graph
+            .nodes[1].position,
+      ),
+      { x: 260, y: 0 },
+    );
     await mode.selectOption("waterfall");
     await select.waitFor();
     assert.deepEqual(errors, []);

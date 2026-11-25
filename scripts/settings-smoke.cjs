@@ -74,6 +74,9 @@ const { version } = require("../package.json");
     }, state);
     const mount = async () => {
       await page.addStyleTag({ path: path.resolve("dist/webview.css") });
+      await page.addStyleTag({
+        content: "body { font-family: Arial, sans-serif; font-size: 13px; }",
+      });
       await page.addScriptTag({ path: path.resolve("dist/webview.js") });
       await page
         .getByRole("button", { name: "Настройки", exact: true })
@@ -455,7 +458,36 @@ const { version } = require("../package.json");
     );
     const customFont = { family: "Georgia, serif", size: "20px" };
     assert.deepEqual(await computedFont(root), customFont);
+    await execution.click();
+    assert.deepEqual(
+      await computedFont(capabilities.locator("dt").first()),
+      customFont,
+    );
+    assert.deepEqual(
+      await computedFont(capabilities.locator("dd").first()),
+      customFont,
+    );
     await closeSettings();
+    for (const control of [
+      opener,
+      page.getByLabel("Режим схемы"),
+      page.getByLabel("Начать с этапа"),
+    ]) {
+      assert.deepEqual(await computedFont(control), customFont);
+    }
+    const selectStyle = (select) =>
+      select.evaluate((element) => {
+        const { backgroundColor, borderRadius, color, height, padding } =
+          getComputedStyle(element);
+        return { backgroundColor, borderRadius, color, height, padding };
+      });
+    assert.deepEqual(
+      await selectStyle(page.getByLabel("Режим схемы")),
+      await selectStyle(page.getByLabel("Начать с этапа")),
+    );
+    checks.push(
+      "toolbar and execution settings use the chosen font over VS Code body styles",
+    );
     await page.evaluate(() => localStorage.removeItem("editorState"));
     await page.reload();
     await mount();
@@ -473,6 +505,15 @@ const { version } = require("../package.json");
       false,
       "Appearance must fit a narrow viewport at the maximum font size",
     );
+    await execution.click();
+    assert.equal(
+      await capabilities.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+      false,
+      "Execution must fit a narrow viewport at the maximum font size",
+    );
+    await appearance.click();
     await family.selectOption("");
     await fontSize.fill("");
     await applyFont.click();
