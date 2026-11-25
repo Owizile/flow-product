@@ -127,6 +127,7 @@ export const HostStateSchema = z
     run: RunSchema.optional(),
     events: z.array(FlowEventSchema),
     active: z.boolean(),
+    waterfallOpened: z.literal(true).optional(),
     history: z.array(RunSchema),
     icons: z.record(z.string()),
     characters: z

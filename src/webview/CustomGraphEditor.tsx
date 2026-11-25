@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from "react";
+﻿import React, { useMemo, useState } from "react";
 import {
   Background,
   Controls,
@@ -16,11 +16,7 @@ import {
   type GraphNode,
   type WorkflowGraph,
 } from "../shared/workflow-graph";
-import "./graph-preview.css";
-
-export type GraphPreviewContent =
-  | { graph: WorkflowGraph }
-  | { diagnostics: string[] };
+import "./custom-graph.css";
 
 type EditorNode = Node<{ item: GraphNode }>;
 
@@ -43,7 +39,7 @@ const gridPosition = (index: number) => ({
   y: Math.floor(index / 3) * 125,
 });
 
-function GraphCanvas({
+export function CustomGraphEditor({
   graph,
   onChange,
 }: {
@@ -171,9 +167,9 @@ function GraphCanvas({
   }
 
   return (
-    <div className="graph-editor">
+    <>
       <div
-        className="graph-preview-canvas"
+        className="canvas-shell custom-canvas"
         aria-label="Холст пользовательского графа"
       >
         <ReactFlow
@@ -217,7 +213,10 @@ function GraphCanvas({
           </p>
         )}
       </div>
-      <aside className="graph-editor-panel" aria-label="Редактирование графа">
+      <aside
+        className="inspector graph-editor-panel"
+        aria-label="Редактирование графа"
+      >
         <div className="graph-editor-buttons">
           <button
             onClick={() => addNode("agent")}
@@ -374,105 +373,6 @@ function GraphCanvas({
           </p>
         )}
       </aside>
-    </div>
-  );
-}
-
-export function GraphPreview({
-  content,
-  onChange,
-  onExport,
-  onClose,
-}: {
-  content: GraphPreviewContent;
-  onChange: (graph: WorkflowGraph) => void;
-  onExport: (graph: WorkflowGraph) => void;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [shown, setShown] = useState(false);
-  const graph = "graph" in content ? content.graph : undefined;
-  const [exportError, setExportError] = useState("");
-  useEffect(() => {
-    const previousFocus = document.activeElement;
-    const element = dialog.current!;
-    element.showModal();
-    setShown(true);
-    return () => {
-      element.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected)
-        previousFocus.focus();
-    };
-  }, []);
-
-  return (
-    <dialog
-      className={`graph-preview${graph ? " graph-preview-open" : ""}`}
-      aria-labelledby="graph-preview-title"
-      ref={dialog}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    >
-      <div className="graph-preview-content">
-        <header className="graph-preview-heading">
-          <div>
-            <h2 id="graph-preview-title">
-              {graph ? "Редактор Custom" : "Ошибка схемы v2"}
-            </h2>
-            {graph && (
-              <label>
-                Название процесса Custom
-                <input
-                  value={graph.name}
-                  maxLength={200}
-                  onChange={(event) =>
-                    onChange({ ...graph, name: event.target.value })
-                  }
-                />
-              </label>
-            )}
-          </div>
-          <div className="graph-editor-buttons">
-            {graph && (
-              <button
-                onClick={() => {
-                  const result = validateWorkflowGraph(graph);
-                  if (result.valid) {
-                    setExportError("");
-                    onExport(result.graph);
-                  } else
-                    setExportError(
-                      result.diagnostics
-                        .map(({ message }) => message)
-                        .join(" "),
-                    );
-                }}
-              >
-                Экспорт JSON
-              </button>
-            )}
-            <button aria-label="Закрыть редактор Custom" onClick={onClose}>
-              Закрыть
-            </button>
-          </div>
-        </header>
-        {exportError && (
-          <p className="graph-editor-hint error-text" role="alert">
-            {exportError}
-          </p>
-        )}
-        {"diagnostics" in content ? (
-          <ul className="graph-preview-diagnostics">
-            {content.diagnostics.map((diagnostic, index) => (
-              <li key={index}>{diagnostic}</li>
-            ))}
-          </ul>
-        ) : shown && graph ? (
-          <GraphCanvas key={graph.id} graph={graph} onChange={onChange} />
-        ) : null}
-      </div>
-    </dialog>
+    </>
   );
 }

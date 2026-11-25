@@ -1,0 +1,68 @@
+.graph-node {
+  display: grid;
+  gap: 0.25rem;
+  width: 220px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.graph-node span {
+  color: var(--secondary);
+}
+.graph-editor-panel {
+  min-width: 0;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-inline-start: 1px solid var(--line);
+}
+.graph-editor-panel label {
+  display: grid;
+  gap: 4px;
+}
+.graph-editor-panel select,
+.graph-editor-panel input,
+.graph-editor-panel textarea {
+  width: 100%;
+  min-width: 0;
+}
+.graph-editor-panel select {
+  color: var(--ink);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px;
+}
+.graph-editor-panel fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.graph-editor-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.custom-canvas {
+  position: relative;
+}
+.graph-editor-hint {
+  margin: 8px 16px;
+}
+.custom-canvas > .graph-editor-hint {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
+.react-flow__node.selected .graph-node {
+  border-color: var(--mint);
+}

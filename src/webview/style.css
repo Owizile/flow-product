@@ -231,6 +231,9 @@ label {
   line-height: 1.25;
   padding-block: 8px;
 }
+.run-actions[hidden] {
+  display: none;
+}
 .run-actions > select {
   min-width: 0;
   max-width: 100%;

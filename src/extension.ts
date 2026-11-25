@@ -334,14 +334,14 @@ class FlowController {
         }
       }
   }
-  private async sendState(): Promise<void> {
+  private async sendState(waterfallOpened?: true): Promise<void> {
     const next = this.stateQueue
       .catch(() => {})
-      .then(() => this.sendStateNow());
+      .then(() => this.sendStateNow(waterfallOpened));
     this.stateQueue = next;
     return next;
   }
-  private async sendStateNow(): Promise<void> {
+  private async sendStateNow(waterfallOpened?: true): Promise<void> {
     if (this.closed) return;
     const icons: Record<string, string> = {};
     for (const n of this.workflow.nodes)
@@ -372,6 +372,7 @@ class FlowController {
       run: this.run,
       events: this.events.slice(-500),
       active: this.orchestrator.active,
+      ...(waterfallOpened && { waterfallOpened }),
       tool: this.orchestrator.adapter.descriptor,
       history,
       icons,
@@ -394,6 +395,7 @@ class FlowController {
     );
   }
   private async message(m: WebviewMessage): Promise<void> {
+    let waterfallOpened: true | undefined;
     switch (m.type) {
       case "preferences":
         await this.context.workspaceState.update(
@@ -490,6 +492,7 @@ class FlowController {
         }
         await installAgents(this.context, this.root, false);
         this.workflow = createWorkflow(randomUUID);
+        waterfallOpened = true;
         this.run = undefined;
         this.events = [];
         break;
@@ -530,6 +533,7 @@ class FlowController {
         );
         if (choice) {
           this.workflow = choice.workflow;
+          waterfallOpened = true;
           this.run = undefined;
           this.events = [];
         }
@@ -563,6 +567,7 @@ class FlowController {
           if (n.type === "skill") n.skillPath = "__reselect__/SKILL.md";
           else delete n.iconPath;
         this.workflow = w;
+        waterfallOpened = true;
         this.run = undefined;
         this.events = [];
         void vscode.window.showInformationMessage(
@@ -770,7 +775,7 @@ class FlowController {
         throw new Error("Неизвестная команда.");
     }
     await this.context.workspaceState.update("flow.editorDraft", this.workflow);
-    await this.sendState();
+    await this.sendState(waterfallOpened);
   }
   private async preflight(w: Workflow): Promise<void> {
     await this.authorizeSkills(w);
