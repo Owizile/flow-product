@@ -124,9 +124,8 @@ function Card({ data: d }: NodeProps<CardNode>) {
         onClick={() => d.select(n.id)}
       >
         <Handle type="source" position={Position.Top} />
-        <span className="skill-glyph">✦</span>
         <div>
-          <small>НАВЫК · ИНСТРУКЦИИ</small>
+          <small>Навык</small>
           <strong>{n.label}</strong>
           <p>{n.skillPath}</p>
         </div>
@@ -171,7 +170,7 @@ function Card({ data: d }: NodeProps<CardNode>) {
         </div>
       </div>
       <label className="task-label" htmlFor={`task-${n.id}`}>
-        ЗАДАЧА АГЕНТУ
+        Задача агенту
       </label>
       <textarea
         id={`task-${n.id}`}
@@ -612,9 +611,7 @@ function App() {
         </div>
       </div>
       <div className="brief" hidden={!visiblePanels.brief}>
-        <label htmlFor="project-task">
-          ОБЩАЯ ЗАДАЧА <span>Что создаём?</span>
-        </label>
+        <label htmlFor="project-task">Общая задача</label>
         <textarea
           id="project-task"
           rows={2}
@@ -640,7 +637,7 @@ function App() {
       </div>
       {(error || errors.length > 0) && (
         <div className="issues" role="alert">
-          <span>ⓘ {error || errors[0]}</span>
+          <span>{error || errors[0]}</span>
           {errors.length > 1 && (
             <details>
               <summary>Ещё {errors.length - 1}</summary>
@@ -659,23 +656,16 @@ function App() {
               ))}
             </details>
           )}
-          <button className="quiet" onClick={() => setError("")}>
-            {error ? "×" : ""}
-          </button>
+          {error && (
+            <button className="quiet" onClick={() => setError("")}>
+              Закрыть сообщение
+            </button>
+          )}
         </div>
       )}
       <section className="workspace">
-        <aside className="library" hidden={!visiblePanels.library}>
-          <div className="section-label">
-            БИБЛИОТЕКА{" "}
-            <span>{String(method?.stages.length || 0).padStart(2, "0")}</span>
-          </div>
-          <h2>Команда проекта</h2>
-          <p className="muted">
-            Каждая роль отвечает
-            <br />
-            за свой этап.
-          </p>
+        <aside className="library" aria-label="Библиотека" hidden={!visiblePanels.library}>
+          <h2 className="panel-title">Команда проекта</h2>
           <div className="catalog">
             {method?.stages.map((s, i) => (
               <button
@@ -701,38 +691,25 @@ function App() {
                   {s.label}
                   <small>{s.role}</small>
                 </span>
-                <span className="catalog-add">
-                  {workflow.nodes.some(
-                    (n) => n.type === "agent" && n.stageId === s.id,
-                  )
-                    ? "↗"
-                    : "＋"}
-                </span>
               </button>
             ))}
           </div>
           <div className="library-skills">
-            <div className="section-label">
-              НАВЫКИ <span>✦</span>
-            </div>
-            <p className="muted">
-              Подключите инструкции
-              <br />к нужному агенту.
-            </p>
+            <h3 className="panel-title">Навыки</h3>
             <button
               className="sample-skill"
               disabled={locked}
               onClick={() => act("sampleSkill")}
               title="Добавить тестовый навык на холст"
             >
-              ✦ Тестирование калькулятора
+              Тестирование калькулятора
             </button>
             <button
               className="add-skill"
               disabled={locked}
               onClick={() => act("skill")}
             >
-              ＋ Добавить навык
+              Добавить навык
             </button>
             <small className="hint">
               Соедините навык с верхней точкой карточки агента.
@@ -747,13 +724,13 @@ function App() {
             </button>
           </div>
           <div className="library-bottom">
-            <span className="live-dot" /> Локальный workspace
-            <small>Codex · App Server</small>
+            <span>Локальная рабочая область</span>
+            <small>Codex App Server</small>
           </div>
         </aside>
         <div className="canvas-shell">
           <div className="canvas-caption">
-            <span>СХЕМА ВЫПОЛНЕНИЯ</span>
+            <span>Схема выполнения</span>
             <span>Последовательно · {method?.stages.length} этапов</span>
           </div>
           <ReactFlow
@@ -814,13 +791,11 @@ function App() {
             />
           </ReactFlow>
           <div className="canvas-note">
-            ← вход · выход → <span>✦ верхняя точка — навык</span>
+            Вход слева · выход справа · навык сверху
           </div>
         </div>
-        <aside className="inspector" hidden={!visiblePanels.inspector}>
-          <div className="section-label">
-            ВЫБРАННЫЙ УЗЕЛ <span>↗</span>
-          </div>
+        <aside className="inspector" aria-label="Свойства агента" hidden={!visiblePanels.inspector}>
+          <div className="section-label">Выбранный узел</div>
           {node ? (
             <>
               <h2>{node.label}</h2>
@@ -830,7 +805,7 @@ function App() {
               {node.type === "agent" ? (
                 <>
                   <div className="inspector-group">
-                    <label>ПЕРСОНАЖ</label>
+                    <h3 className="panel-title">Персонаж</h3>
                     <div className="sprite-options">
                       {(["bot", "fox", "owl"] as const).map((s) => (
                         <button
@@ -851,6 +826,7 @@ function App() {
                         disabled={locked}
                         onClick={() => act("icon", { nodeId: node.id })}
                         title="Выбрать PNG или WebP"
+                        aria-label="Добавить персонажа"
                       >
                         ＋
                       </button>
@@ -880,20 +856,20 @@ function App() {
                     )}
                   </div>
                   <div className="inspector-group">
-                    <label>ЗАДАЧА</label>
+                    <h3 className="panel-title">Задача</h3>
                     <p className="task-preview">{node.task}</p>
                     <button
                       className="text-button"
                       onClick={() => setExpanded(true)}
                     >
-                      Открыть редактор ↗
+                      Открыть редактор
                     </button>
                   </div>
                   <button
                     className="wide"
                     onClick={() => act("preview", { nodeId: node.id })}
                   >
-                    Посмотреть промпт ↗
+                    Посмотреть промпт
                   </button>
                   <div className="inspector-group">
                     <label>
@@ -916,14 +892,13 @@ function App() {
                     </p>
                   </div>
                   <div className="inspector-group">
-                    <label>НАВЫКИ</label>
+                    <h3 className="panel-title">Навыки</h3>
                     {workflow.edges
                       .filter(
                         (e) => e.type === "uses-skill" && e.target === node.id,
                       )
                       .map((e) => (
                         <div key={e.id} className="attached-skill">
-                          ✦{" "}
                           {workflow.nodes.find((n) => n.id === e.source)?.label}
                         </div>
                       ))}
@@ -966,7 +941,7 @@ function App() {
             <p className="muted">Выберите карточку на холсте.</p>
           )}
           <div className="method-rule">
-            <small>ПРАВИЛО {method?.label.toUpperCase()}</small>
+            <small>Правило {method?.label}</small>
             <p>{method?.transitionHint}</p>
           </div>
         </aside>
@@ -977,11 +952,12 @@ function App() {
         hidden={!visiblePanels.execution}
       >
         <div className="execution-heading">
-          <div className="tabs">
+          <div className="tabs" role="group" aria-label="Разделы выполнения">
             {(["activity", "results", "history"] as const).map((t) => (
               <button
                 key={t}
                 className={tab === t ? "active" : ""}
+                aria-pressed={tab === t}
                 onClick={() => {
                   setTab(t);
                   if (t === "history") send("history");
@@ -1028,12 +1004,11 @@ function App() {
               </div>
             ) : (
               <div className="empty-state">
-                <span>⌁</span>
                 <div>
                   <strong>
                     {run?.error || "Здесь появится ход выполнения"}
                   </strong>
-                  <p>Задайте цель, проверьте цепочку и запустите агентов.</p>
+                  <p>Запустите процесс, чтобы увидеть события по этапам.</p>
                 </div>
               </div>
             )
@@ -1056,7 +1031,7 @@ function App() {
                         key={f.path}
                         onClick={() => send("artifact", { path: f.path })}
                       >
-                        {f.path.split(/[\\/]/).at(-1)} ↗
+                        {f.path.split(/[\\/]/).at(-1)}
                       </button>
                     ))}
                   </div>
@@ -1135,27 +1110,63 @@ function App() {
         />
       )}
       {expanded && node?.type === "agent" && (
-        <div className="modal-backdrop">
-          <section
-            className="task-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Задача агенту"
-          >
-            <div>
-              <h2>{node.label}</h2>
-              <button onClick={() => setExpanded(false)}>Закрыть ×</button>
-            </div>
-            <textarea
-              autoFocus
-              value={node.task}
-              disabled={locked}
-              onInput={(e) => update(node.id, { task: e.currentTarget.value })}
-            />
-          </section>
-        </div>
+        <AgentTaskDialog
+          node={node}
+          locked={locked}
+          onChange={(task) => update(node.id, { task })}
+          onClose={() => setExpanded(false)}
+        />
       )}
     </main>
   );
 }
+
+function AgentTaskDialog({
+  node,
+  locked,
+  onChange,
+  onClose,
+}: {
+  node: AgentNode;
+  locked: boolean;
+  onChange: (task: string) => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement;
+    const element = dialog.current!;
+    element.showModal();
+    return () => {
+      element.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="task-modal"
+      aria-labelledby="task-modal-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="task-modal-content">
+        <header className="settings-heading">
+          <h2 id="task-modal-title">{node.label}</h2>
+          <button onClick={onClose}>Закрыть</button>
+        </header>
+        <textarea
+          aria-label="Задача агенту"
+          autoFocus={!locked}
+          value={node.task}
+          readOnly={locked}
+          onInput={(event) => onChange(event.currentTarget.value)}
+        />
+      </div>
+    </dialog>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(<App />);

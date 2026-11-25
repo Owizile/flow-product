@@ -196,6 +196,26 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await page.locator(".toolbar").screenshot({
       path: ".integration-probe/toolbar-narrow.png",
     });
+    for (const selector of [".library", ".canvas-shell", ".inspector", ".execution"]) {
+      assert.equal(await page.locator(selector).isVisible(), true);
+    }
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= 320),
+      true,
+      "The editor should not overflow horizontally with all panels visible",
+    );
+    await page.setViewportSize({ width: 1400, height: 900 });
+    const taskOpener = page.getByRole("button", { name: "Открыть редактор", exact: true });
+    await taskOpener.click();
+    const taskEditor = page.getByRole("dialog").getByRole("textbox", { name: "Задача агенту" });
+    await taskEditor.waitFor();
+    await page.keyboard.press("Escape");
+    await taskEditor.waitFor({ state: "hidden" });
+    assert.equal(
+      await taskOpener.evaluate((element) => element === document.activeElement),
+      true,
+      "Closing the editor returns focus to the opener",
+    );
     assert.deepEqual(errors, []);
     const report = {
       status: "passed",

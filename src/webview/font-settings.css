@@ -3,7 +3,7 @@
   padding: 12px;
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius);
 }
 .font-settings legend {
   padding: 0 5px;
@@ -26,7 +26,7 @@
 }
 .font-preview {
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: var(--canvas);
   padding: 10px 12px;
   margin: 12px 0;

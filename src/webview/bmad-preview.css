@@ -1,6 +1,6 @@
 .bmad-library-actions {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin-block: 12px;
 }
 
@@ -10,13 +10,13 @@
   padding: 0;
   overflow: auto;
   color: inherit;
-  background: #1b2720;
-  border: 1px solid #4f6657;
-  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
 .bmad-preview::backdrop {
-  background: rgb(0 0 0 / 55%);
+  background: var(--dialog-backdrop);
 }
 
 .bmad-preview header {
@@ -26,9 +26,9 @@
   gap: 12px;
   position: sticky;
   top: 0;
-  padding: 14px 16px;
-  background: #1b2720;
-  border-bottom: 1px solid #4f6657;
+  padding: 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 
 .bmad-preview h2,
@@ -49,7 +49,7 @@
 .bmad-preview pre {
   padding: 10px;
   white-space: pre-wrap;
-  background: #101b14;
-  border: 1px solid #4f6657;
-  border-radius: 6px;
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
