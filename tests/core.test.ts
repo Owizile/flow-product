@@ -646,6 +646,11 @@ test("B-R09: skill metadata checked; missing and malformed skills fail", async (
     await assert.rejects(loadSkills(f.root, w), /frontmatter/);
     await fs.writeFile(
       path.join(f.root, "SKILL.md"),
+      "---\n---\nname: demo\ndescription: Metadata outside the header\n---",
+    );
+    await assert.rejects(loadSkills(f.root, w), /frontmatter/);
+    await fs.writeFile(
+      path.join(f.root, "SKILL.md"),
       "---\nname: demo\ndescription: A test skill\n---\nInstructions",
     );
     const selected = await loadSkills(f.root, w);

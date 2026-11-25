@@ -16,7 +16,12 @@ import {
 } from "./shared/model";
 import { MessageSchema, type WebviewMessage } from "./shared/messages";
 import { WorkspaceStore, inside } from "./core/storage";
-import { RunOrchestrator, loadRole, loadSkills } from "./core/orchestrator";
+import {
+  RunOrchestrator,
+  loadRole,
+  loadSkills,
+  readSkill,
+} from "./core/orchestrator";
 import { CodexAdapter, type RequestHandler } from "./core/harness";
 import { compilePrompt } from "./core/prompt";
 import { CharacterRepository } from "./core/characters";
@@ -464,21 +469,25 @@ class FlowController {
       }
       case "new": {
         this.editable();
-        const template = await vscode.window.showQuickPick(
-          [
-            {
-              label: "Waterfall",
-              description: "Шесть последовательных этапов",
-            },
-            {
-              label: "Custom",
-              description: "Агенты и связи в произвольном порядке",
-            },
-          ],
-          { title: "Шаблон процесса Flow" },
-        );
+        const template =
+          m.template ??
+          (
+            await vscode.window.showQuickPick(
+              [
+                {
+                  label: "Waterfall",
+                  description: "Шесть последовательных этапов",
+                },
+                {
+                  label: "Custom",
+                  description: "Агенты и связи в произвольном порядке",
+                },
+              ],
+              { title: "Шаблон процесса Flow" },
+            )
+          )?.label;
         if (!template) return;
-        if (template.label === "Custom") {
+        if (template === "Custom") {
           await this.previewGraph({
             schemaVersion: WORKFLOW_GRAPH_VERSION,
             id: randomUUID(),
@@ -599,6 +608,7 @@ class FlowController {
           );
         return;
       }
+      case "pickGraphSkill":
       case "skill": {
         this.editable();
         const files = await vscode.window.showOpenDialog({
@@ -610,20 +620,30 @@ class FlowController {
         const selected = files[0].fsPath;
         if (path.basename(selected) !== "SKILL.md")
           throw new Error("Выберите файл с именем SKILL.md.");
-        const w = WorkflowSchema.parse(m.workflow);
         const relative = path.relative(this.root, selected);
         const skillPath = relative.startsWith("..") ? selected : relative;
+        const label = path.basename(path.dirname(selected));
+        if (m.type === "pickGraphSkill") {
+          await readSkill(this.root, { label, skillPath });
+          await this.panel.webview.postMessage({
+            type: "graphSkill",
+            requestId: m.requestId,
+            node: { id: randomUUID(), type: "skill", label, skillPath },
+          });
+          return;
+        }
+        const w = WorkflowSchema.parse(m.workflow);
         const replace = w.nodes.find(
           (n) => n.type === "skill" && n.skillPath === "__reselect__/SKILL.md",
         );
         if (replace?.type === "skill") {
           replace.skillPath = skillPath;
-          replace.label = path.basename(path.dirname(selected));
+          replace.label = label;
         } else
           w.nodes.push({
             id: randomUUID(),
             type: "skill",
-            label: path.basename(path.dirname(selected)),
+            label,
             skillPath,
             position: { x: 100, y: 450 },
           });

@@ -259,8 +259,9 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         0,
       );
     const processName = page.getByLabel("Название процесса");
+    const mode = page.getByLabel("Режим схемы");
     await processName.fill("Черновик Waterfall");
-    await page.getByRole("button", { name: "Новый", exact: true }).click();
+    await mode.selectOption("custom");
     const custom = page.locator(".workspace .graph-editor-panel");
     const customCanvas = page.locator(".workspace .canvas-shell.custom-canvas");
     const exportButton = page.getByRole("button", {
@@ -269,6 +270,27 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     });
     await custom.waitFor();
     await customCanvas.waitFor();
+    assert.equal(await mode.inputValue(), "custom");
+    assert.equal(
+      await page.evaluate(
+        () => window.__messages.find(({ type }) => type === "new").template,
+      ),
+      "Custom",
+    );
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      const titleSize = await processName.evaluate((input) => ({
+        width: input.clientWidth,
+        height: input.clientHeight,
+        contentHeight: input.scrollHeight,
+      }));
+      assert.ok(
+        titleSize.width >= width - 24 &&
+          titleSize.contentHeight <= titleSize.height + 1,
+        `Long process title fits at ${width}px: ${JSON.stringify(titleSize)}`,
+      );
+    }
+    await page.setViewportSize({ width: 1400, height: 900 });
     assert.equal(await page.getByRole("dialog").count(), 0);
     assert.equal(await select.isVisible(), false);
     await processName.fill("Сценарий Custom");
@@ -315,6 +337,52 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       await page.evaluate(() => window.__messages.at(-1).graph.edges.length),
       3,
     );
+    const completeSkillPick = (label) =>
+      page.evaluate((label) => {
+        const request = window.__messages.findLast(
+          ({ type }) => type === "pickGraphSkill",
+        );
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: {
+              type: "graphSkill",
+              requestId: request.requestId,
+              node: {
+                type: "skill",
+                id: label,
+                label,
+                skillPath: `.agents/skills/${label}/SKILL.md`,
+              },
+            },
+          }),
+        );
+      }, label);
+    await custom
+      .getByRole("button", { name: "Добавить навык", exact: true })
+      .click();
+    assert.equal(await customCanvas.locator(".react-flow__node").count(), 4);
+    await completeSkillPick("test-calculator");
+    await customCanvas.getByText("test-calculator", { exact: true }).waitFor();
+    await connect("test-calculator", "Агент 1");
+    await customCanvas.getByText("test-calculator", { exact: true }).click();
+    await custom
+      .getByRole("button", { name: "Выбрать другой SKILL.md", exact: true })
+      .click();
+    await completeSkillPick("replacement-skill");
+    await customCanvas
+      .getByText("replacement-skill", { exact: true })
+      .waitFor();
+    await exportButton.click();
+    const withSkill = await page.evaluate(
+      () =>
+        window.__messages.findLast(({ type }) => type === "exportGraph").graph,
+    );
+    assert.equal(
+      withSkill.nodes.at(-1).skillPath,
+      ".agents/skills/replacement-skill/SKILL.md",
+    );
+    assert.equal(withSkill.edges.at(-1).type, "uses-skill");
+    assert.equal(withSkill.edges.at(-1).source, withSkill.nodes.at(-1).id);
     await page.evaluate(() =>
       window.dispatchEvent(
         new MessageEvent("message", {
@@ -329,13 +397,9 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await customCanvas
       .getByText("Выпускающий инженер", { exact: true })
       .waitFor();
-    await page
-      .getByRole("button", { name: "Вернуться к Waterfall", exact: true })
-      .click();
+    await mode.selectOption("waterfall");
     assert.equal(await processName.inputValue(), "Черновик Waterfall");
-    await page
-      .getByRole("button", { name: "Продолжить Custom", exact: true })
-      .click();
+    await mode.selectOption("custom");
     await page.evaluate(
       (host) =>
         window.dispatchEvent(new MessageEvent("message", { data: host })),
@@ -352,9 +416,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       state,
     );
     await select.waitFor();
-    await page
-      .getByRole("button", { name: "Продолжить Custom", exact: true })
-      .click();
+    await mode.selectOption("custom");
     await customCanvas
       .getByText("Выпускающий инженер", { exact: true })
       .waitFor();
@@ -376,9 +438,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     const nodeName = custom.getByLabel("Название узла", { exact: true });
     await nodeName.waitFor();
     assert.equal(await nodeName.inputValue(), "Замена");
-    await page
-      .getByRole("button", { name: "Вернуться к Waterfall", exact: true })
-      .click();
+    await mode.selectOption("waterfall");
     await select.waitFor();
     assert.deepEqual(errors, []);
     const report = {
