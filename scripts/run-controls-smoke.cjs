@@ -52,6 +52,27 @@ const { createWorkflow } = require("../dist/runtime.cjs");
                 ),
               0,
             );
+          if (message.type === "new")
+            setTimeout(
+              () =>
+                window.dispatchEvent(
+                  new MessageEvent("message", {
+                    data: {
+                      type: "graphPreview",
+                      graph: {
+                        schemaVersion: 2,
+                        id: "custom-probe",
+                        name: "Пользовательский процесс",
+                        task: "",
+                        manualApproval: false,
+                        nodes: [],
+                        edges: [],
+                      },
+                    },
+                  }),
+                ),
+              0,
+            );
         },
       });
     }, state);
@@ -69,7 +90,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
           return { left, right, top };
         }),
       );
-      assert.equal(actions.length, 7, "All process actions remain available");
+      assert.equal(actions.length, 6, "All process actions remain available");
       assert.ok(
         actions.every(({ left, right }) => left >= 0 && right <= width + 1),
         `Process actions overflow ${width}px viewport: ${JSON.stringify(actions)}`,
@@ -196,7 +217,12 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await page.locator(".toolbar").screenshot({
       path: ".integration-probe/toolbar-narrow.png",
     });
-    for (const selector of [".library", ".canvas-shell", ".inspector", ".execution"]) {
+    for (const selector of [
+      ".library",
+      ".canvas-shell",
+      ".inspector",
+      ".execution",
+    ]) {
       assert.equal(await page.locator(selector).isVisible(), true);
     }
     assert.equal(
@@ -205,17 +231,80 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       "The editor should not overflow horizontally with all panels visible",
     );
     await page.setViewportSize({ width: 1400, height: 900 });
-    const taskOpener = page.getByRole("button", { name: "Открыть редактор", exact: true });
+    const taskOpener = page.getByRole("button", {
+      name: "Открыть редактор",
+      exact: true,
+    });
     await taskOpener.click();
-    const taskEditor = page.getByRole("dialog").getByRole("textbox", { name: "Задача агенту" });
+    const taskEditor = page
+      .getByRole("dialog")
+      .getByRole("textbox", { name: "Задача агенту" });
     await taskEditor.waitFor();
     await page.keyboard.press("Escape");
     await taskEditor.waitFor({ state: "hidden" });
     assert.equal(
-      await taskOpener.evaluate((element) => element === document.activeElement),
+      await taskOpener.evaluate(
+        (element) => element === document.activeElement,
+      ),
       true,
       "Closing the editor returns focus to the opener",
     );
+    for (const label of [
+      "Пример v2",
+      "Предпросмотр агента BMAD",
+      "Открыть пример BMAD",
+    ])
+      assert.equal(
+        await page.getByRole("button", { name: label, exact: true }).count(),
+        0,
+      );
+    await page.getByRole("button", { name: "Новый", exact: true }).click();
+    const custom = page.getByRole("dialog", { name: "Редактор Custom" });
+    await custom.waitFor();
+    for (let index = 0; index < 4; index++)
+      await custom
+        .getByRole("button", { name: "Добавить агента", exact: true })
+        .click();
+    await custom.getByLabel("Название узла", { exact: true }).fill("Сборка");
+    await custom
+      .getByLabel("Роль", { exact: true })
+      .fill("Выпускающий инженер");
+    const connect = async (source, target) => {
+      await custom.getByLabel("От узла").selectOption({ label: source });
+      await custom.getByLabel("К агенту").selectOption({ label: target });
+      await custom
+        .getByRole("button", { name: "Добавить связь", exact: true })
+        .click();
+    };
+    await connect("Агент 1", "Агент 2");
+    await connect("Агент 1", "Агент 3");
+    await connect("Агент 2", "Сборка");
+    await connect("Агент 3", "Сборка");
+    await connect("Сборка", "Агент 1");
+    await custom.getByRole("alert").getByText(/цикл/i).waitFor();
+    await custom
+      .getByRole("button", { name: "Экспорт JSON", exact: true })
+      .click();
+    const exported = await page.evaluate(() => window.__messages.at(-1));
+    assert.equal(exported.type, "exportGraph");
+    assert.equal(exported.graph.nodes.length, 4);
+    assert.equal(exported.graph.edges.length, 4);
+    assert.equal(exported.graph.nodes.at(-1).role, "Выпускающий инженер");
+    await custom
+      .getByRole("button", { name: "Удалить связь", exact: true })
+      .click();
+    await custom
+      .getByRole("button", { name: "Экспорт JSON", exact: true })
+      .click();
+    assert.equal(
+      await page.evaluate(() => window.__messages.at(-1).graph.edges.length),
+      3,
+    );
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: "Продолжить Custom", exact: true })
+      .click();
+    await custom.getByText("Выпускающий инженер", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
     const report = {
       status: "passed",
@@ -224,6 +313,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       keyboardStartFrom: true,
       stop: true,
       responsiveFileActions: true,
+      customGraphEditor: true,
     };
     await fs.writeFile(
       ".integration-probe/run-controls-result.json",
@@ -238,6 +328,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         keyboardStartFrom: true,
         stop: true,
         responsiveFileActions: true,
+        customGraphEditor: true,
       }),
     );
   } finally {

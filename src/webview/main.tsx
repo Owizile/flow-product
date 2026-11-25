@@ -45,7 +45,8 @@ import {
 import { SettingsDialog } from "./SettingsDialog";
 import { UI_FONT_FAMILIES } from "./font-families";
 import { INTERFACE_FONT_SIZES } from "../shared/typography";
-import { GraphPreview, type GraphPreviewContent } from "./GraphPreview";
+import { GraphPreview } from "./GraphPreview";
+import { WorkflowGraphSchema } from "../shared/workflow-graph";
 import { BmadPreviewDialog } from "./BmadPreviewDialog";
 import type { BmadPreviewResult } from "../shared/bmad-preview";
 import { FLOW_VERSION } from "../shared/version";
@@ -58,7 +59,7 @@ declare function acquireVsCodeApi(): {
 };
 const vscode = acquireVsCodeApi();
 const cachedEditor = vscode.getState() as
-  | { workflow?: unknown; preferences?: unknown }
+  | { workflow?: unknown; preferences?: unknown; customGraph?: unknown }
   | undefined;
 const send = (type: string, data: Record<string, unknown> = {}) =>
   vscode.postMessage({ type, ...data });
@@ -209,8 +210,13 @@ function App() {
   const preferencesLoaded = useRef(false);
   const visiblePanels = preferences.panels ?? DEFAULT_PANEL_VISIBILITY;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [customGraph, setCustomGraph] = useState(() => {
+    const cached = WorkflowGraphSchema.safeParse(cachedEditor?.customGraph);
+    return cached.success ? cached.data : undefined;
+  });
   const [preview, setPreview] = useState<
-    | { kind: "graph"; content: GraphPreviewContent }
+    | { kind: "graph" }
+    | { kind: "graphError"; diagnostics: string[] }
     | { kind: "bmad"; content: BmadPreviewResult }
   >();
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
@@ -254,11 +260,12 @@ function App() {
           current ? { ...current, history: message.history } : current,
         );
       } else if (message.type === "graphPreview") {
-        setPreview({ kind: "graph", content: { graph: message.graph } });
+        setCustomGraph(message.graph);
+        setPreview({ kind: "graph" });
       } else if (message.type === "graphPreviewError") {
         setPreview({
-          kind: "graph",
-          content: { diagnostics: message.diagnostics },
+          kind: "graphError",
+          diagnostics: message.diagnostics,
         });
       } else if (message.type === "bmadPreview") {
         setPreview({ kind: "bmad", content: message.preview });
@@ -282,8 +289,8 @@ function App() {
   }, [preferences.size, preferences.fontSize, preferences.fontFamily]);
   useEffect(() => {
     if (!state) return;
-    vscode.setState({ workflow, preferences });
-  }, [workflow, preferences, !!state]);
+    vscode.setState({ workflow, preferences, customGraph });
+  }, [workflow, preferences, customGraph, !!state]);
   const changePreferences = (patch: Partial<typeof preferences>) => {
     const next = { ...preferences, ...patch };
     setPreferences(next);
@@ -524,14 +531,6 @@ function App() {
           <button aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
             Настройки
           </button>
-          <button
-            className="quiet"
-            onClick={() => send("install")}
-            disabled={active}
-            title="Установить шесть ролей в .codex/agents без перезаписи"
-          >
-            Подготовить роли
-          </button>
         </div>
       </header>
       <div className="toolbar">
@@ -560,12 +559,21 @@ function App() {
             Сохранить
           </button>
           <button onClick={() => act("duplicate")}>Копия</button>
-          <button onClick={() => send("import")} disabled={active}>
+          <button
+            onClick={() => send("import")}
+            disabled={active}
+            title="Открыть схему Flow или SKILL.md агента BMAD"
+          >
             Импорт
           </button>
-          <button onClick={() => send("sampleGraph")} disabled={active}>
-            Пример v2
-          </button>
+          {customGraph && (
+            <button
+              onClick={() => setPreview({ kind: "graph" })}
+              disabled={active}
+            >
+              Продолжить Custom
+            </button>
+          )}
           <button onClick={() => act("export")}>Экспорт</button>
         </div>
         <div
@@ -664,7 +672,11 @@ function App() {
         </div>
       )}
       <section className="workspace">
-        <aside className="library" aria-label="Библиотека" hidden={!visiblePanels.library}>
+        <aside
+          className="library"
+          aria-label="Библиотека"
+          hidden={!visiblePanels.library}
+        >
           <h2 className="panel-title">Команда проекта</h2>
           <div className="catalog">
             {method?.stages.map((s, i) => (
@@ -714,14 +726,6 @@ function App() {
             <small className="hint">
               Соедините навык с верхней точкой карточки агента.
             </small>
-          </div>
-          <div className="bmad-library-actions">
-            <button onClick={() => send("previewBmad", { source: "file" })}>
-              Предпросмотр агента BMAD
-            </button>
-            <button onClick={() => send("previewBmad", { source: "sample" })}>
-              Открыть пример BMAD
-            </button>
           </div>
           <div className="library-bottom">
             <span>Локальная рабочая область</span>
@@ -794,7 +798,11 @@ function App() {
             Вход слева · выход справа · навык сверху
           </div>
         </div>
-        <aside className="inspector" aria-label="Свойства агента" hidden={!visiblePanels.inspector}>
+        <aside
+          className="inspector"
+          aria-label="Свойства агента"
+          hidden={!visiblePanels.inspector}
+        >
           <div className="section-label">Выбранный узел</div>
           {node ? (
             <>
@@ -1089,9 +1097,16 @@ function App() {
           {__FLOW_BUILD_CHANNEL__ === "develop" && " (Develop)"}
         </span>
       </footer>
-      {preview?.kind === "graph" && (
+      {((preview?.kind === "graph" && customGraph) ||
+        preview?.kind === "graphError") && (
         <GraphPreview
-          content={preview.content}
+          content={
+            preview.kind === "graphError"
+              ? { diagnostics: preview.diagnostics }
+              : { graph: customGraph! }
+          }
+          onChange={setCustomGraph}
+          onExport={(graph) => send("exportGraph", { graph })}
           onClose={() => setPreview(undefined)}
         />
       )}

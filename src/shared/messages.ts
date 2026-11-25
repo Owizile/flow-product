@@ -60,15 +60,16 @@ export const MessageSchema = z.discriminatedUnion("type", [
   plain("new"),
   plain("open"),
   plain("import"),
-  plain("sampleGraph"),
   plain("stop"),
-  plain("install"),
   plain("history"),
   withWorkflow("draft"),
   withWorkflow("sampleSkill"),
   withWorkflow("save"),
   withWorkflow("duplicate"),
   withWorkflow("export"),
+  z
+    .object({ type: z.literal("exportGraph"), graph: WorkflowGraphSchema })
+    .strict(),
   withWorkflow("play"),
   z
     .object({
@@ -79,12 +80,6 @@ export const MessageSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   withWorkflow("skill"),
-  z
-    .object({
-      type: z.literal("previewBmad"),
-      source: z.enum(["file", "sample"]),
-    })
-    .strict(),
   z
     .object({
       type: z.literal("icon"),
