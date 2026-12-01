@@ -13,6 +13,26 @@ import {
   type Attempt,
   StageResultSchema,
 } from "../shared/model";
+import {
+  WorkflowGraphSchema,
+  validateWorkflowGraph,
+  type WorkflowGraph,
+} from "../shared/workflow-graph";
+
+const graphFolder = ".waterfall-flow/graphs";
+
+function graphFile(id: string): string {
+  return `${graphFolder}/${WorkflowGraphSchema.shape.id.parse(id)}.json`;
+}
+
+function requireGraph(value: unknown): WorkflowGraph {
+  const result = validateWorkflowGraph(value);
+  if (!result.valid)
+    throw new Error(
+      result.diagnostics.map(({ message }) => message).join("\n"),
+    );
+  return result.graph;
+}
 
 export async function inside(
   root: string,
@@ -120,6 +140,46 @@ export class WorkspaceStore {
     for (const name of names.filter((n) => n.endsWith(".json")))
       result.push(await this.readWorkflow(`.waterfall-flow/workflows/${name}`));
     return result;
+  }
+  async saveGraph(value: unknown): Promise<WorkflowGraph> {
+    const graph = requireGraph(value);
+    await this.readGraph(graph.id).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    await this.atomic(graphFile(graph.id), graph);
+    return graph;
+  }
+  async readGraph(id: string): Promise<WorkflowGraph> {
+    const file = await inside(this.root, graphFile(id));
+    const graph = requireGraph(JSON.parse(await fs.readFile(file, "utf8")));
+    if (graph.id !== id)
+      throw new Error(
+        `Идентификатор схемы ${graph.id} не совпадает с именем файла ${id}.json.`,
+      );
+    return graph;
+  }
+  async graphs(): Promise<Array<{ id: string; name: string }>> {
+    const folder = await inside(this.root, graphFolder, false);
+    const files = await fs
+      .readdir(folder, { withFileTypes: true })
+      .catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return [];
+        throw error;
+      });
+    const ids = files
+      .filter((file) => file.isFile() && file.name.endsWith(".json"))
+      .map((file) => file.name.slice(0, -5))
+      .filter((id) => WorkflowGraphSchema.shape.id.safeParse(id).success);
+    return Promise.all(
+      ids.map(async (id) => {
+        // Keep damaged files selectable so opening one can show its diagnostics.
+        const name = await this.readGraph(id).then(
+          (graph) => graph.name,
+          () => id,
+        );
+        return { id, name };
+      }),
+    );
   }
   async saveRun(run: Run): Promise<void> {
     await this.atomic(`.waterfall-flow/runs/${run.id}/run.json`, run);

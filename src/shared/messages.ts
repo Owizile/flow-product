@@ -70,6 +70,9 @@ export const MessageSchema = z.discriminatedUnion("type", [
   withWorkflow("draft"),
   withWorkflow("sampleSkill"),
   withWorkflow("save"),
+  z
+    .object({ type: z.literal("saveGraph"), graph: WorkflowGraphSchema })
+    .strict(),
   withWorkflow("duplicate"),
   withWorkflow("export"),
   z
