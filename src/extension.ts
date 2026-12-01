@@ -31,7 +31,7 @@ import {
   validateWorkflowGraphForRun,
   type WorkflowGraph,
 } from "./shared/workflow-graph";
-import { previewBmadAgent } from "./core/bmad-preview";
+import { BmadAgentLibrary } from "./core/bmad-library";
 
 const runFile = promisify(execFile);
 let controller: FlowController | undefined;
@@ -217,6 +217,7 @@ class FlowController {
   readonly panel: vscode.WebviewPanel;
   readonly store: WorkspaceStore;
   readonly orchestrator: RunOrchestrator;
+  private readonly bmadLibrary: BmadAgentLibrary;
   private workflow = createWorkflow(randomUUID);
   private run?: Run;
   private events: FlowEvent[] = [];
@@ -228,6 +229,7 @@ class FlowController {
     readonly root: string,
   ) {
     this.store = new WorkspaceStore(root);
+    this.bmadLibrary = new BmadAgentLibrary(this.store);
     const cached = WorkflowSchema.safeParse(
       context.workspaceState.get("flow.editorDraft"),
     );
@@ -382,6 +384,7 @@ class FlowController {
           .toString(),
       }),
     );
+    const bmadLibrary = await this.bmadLibrary.list();
     await this.panel.webview.postMessage({
       type: "state",
       workflow: this.workflow,
@@ -393,6 +396,8 @@ class FlowController {
       history,
       icons,
       characters,
+      bmadAgents: bmadLibrary.agents,
+      bmadLibraryIssue: bmadLibrary.issue,
       preferences: this.context.workspaceState.get("flow.uiPreferences"),
       reduceMotion: vscode.workspace
         .getConfiguration("flow")
@@ -591,11 +596,9 @@ class FlowController {
         if (!files?.[0]) return;
         const file = files[0].fsPath;
         if (path.extname(file).toLowerCase() === ".md") {
-          const preview = await previewBmadAgent(file, this.root);
-          await this.panel.webview.postMessage({
-            type: "bmadPreview",
-            preview,
-          });
+          await this.panel.webview.postMessage(
+            await this.bmadLibrary.preview(file),
+          );
           return;
         }
         const value = JSON.parse(await fs.readFile(file, "utf8"));
@@ -614,6 +617,27 @@ class FlowController {
         this.events = [];
         void vscode.window.showInformationMessage(
           "Flow: импортировано. Повторно выберите навыки и локальные иконки.",
+        );
+        break;
+      }
+      case "cancelBmadImport":
+        this.bmadLibrary.cancel(m.requestId);
+        return;
+      case "confirmBmadImport": {
+        this.editable();
+        const result = await this.bmadLibrary.confirm(m.requestId);
+        if (result.changed) {
+          await this.panel.webview.postMessage({
+            type: "bmadPreview",
+            preview: result.preview,
+          });
+          void vscode.window.showWarningMessage(
+            "Пакет BMAD изменился после предпросмотра. Выберите его заново.",
+          );
+          return;
+        }
+        void vscode.window.showInformationMessage(
+          "Flow: агент BMAD добавлен в библиотеку.",
         );
         break;
       }

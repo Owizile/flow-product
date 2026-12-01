@@ -57,7 +57,11 @@ import {
   WorkflowGraphSchema,
 } from "../shared/workflow-graph";
 import { BmadPreviewDialog } from "./BmadPreviewDialog";
-import type { BmadPreviewResult } from "../shared/bmad-preview";
+import { BmadLibrary } from "./BmadLibrary";
+import type {
+  BmadLibraryAgent,
+  BmadPreviewResult,
+} from "../shared/bmad-preview";
 import { FLOW_VERSION } from "../shared/version";
 
 declare const __FLOW_BUILD_CHANNEL__: "develop" | "release";
@@ -86,6 +90,8 @@ type State = {
   history: Run[];
   icons: Record<string, string>;
   characters: Array<{ path: string; name: string; url: string }>;
+  bmadAgents: BmadLibraryAgent[];
+  bmadLibraryIssue?: string;
   reduceMotion: boolean;
   tool?: RuntimeTool;
 };
@@ -122,7 +128,10 @@ function App() {
   const skillRequest = useRef<{ id: string; nodeId?: string }>();
   const lastValidCustomGraph = useRef(customGraph);
   const custom = editorMode === "custom" ? customGraph : undefined;
-  const [bmadPreview, setBmadPreview] = useState<BmadPreviewResult>();
+  const [bmadPreview, setBmadPreview] = useState<{
+    preview: BmadPreviewResult;
+    requestId?: string;
+  }>();
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
   const [workflow, setWorkflow] = useState<Workflow>(() => {
@@ -218,7 +227,7 @@ function App() {
       } else if (message.type === "graphPreviewError") {
         setError(message.diagnostics.join(" "));
       } else if (message.type === "bmadPreview") {
-        setBmadPreview(message.preview);
+        setBmadPreview(message);
       } else setError(message.message);
     };
     window.addEventListener("message", receive);
@@ -694,19 +703,55 @@ function App() {
       )}
       <section className="workspace">
         {custom ? (
-          <CustomGraphEditor
-            key={`${custom.id}:${customGraphRevision}`}
-            graph={custom}
-            attempts={run?.attempts}
-            locked={active}
-            onChange={setCustomGraph}
-            onPickSkill={(nodeId) => {
-              const id = crypto.randomUUID();
-              skillRequest.current = { id, nodeId };
-              setError("");
-              send("pickGraphSkill", { requestId: id });
-            }}
-          />
+          <>
+            {(state.bmadAgents.length > 0 || state.bmadLibraryIssue) && (
+              <aside
+                className="library"
+                aria-label="Библиотека"
+                hidden={!visiblePanels.library}
+              >
+                <BmadLibrary
+                  agents={state.bmadAgents}
+                  issue={state.bmadLibraryIssue}
+                  disabled={active || custom.nodes.length >= 200}
+                  onAdd={(agent) =>
+                    setCustomGraph((graph) =>
+                      graph && graph.nodes.length < 200
+                        ? {
+                            ...graph,
+                            nodes: [
+                              ...graph.nodes,
+                              {
+                                id: crypto.randomUUID(),
+                                type: "agent",
+                                label: agent.name,
+                                role: agent.role,
+                                task: agent.instructions,
+                                sprite: "bot",
+                                position: gridPosition(graph.nodes.length),
+                              },
+                            ],
+                          }
+                        : graph,
+                    )
+                  }
+                />
+              </aside>
+            )}
+            <CustomGraphEditor
+              key={`${custom.id}:${customGraphRevision}`}
+              graph={custom}
+              attempts={run?.attempts}
+              locked={active}
+              onChange={setCustomGraph}
+              onPickSkill={(nodeId) => {
+                const id = crypto.randomUUID();
+                skillRequest.current = { id, nodeId };
+                setError("");
+                send("pickGraphSkill", { requestId: id });
+              }}
+            />
+          </>
         ) : (
           <>
             <aside
@@ -764,6 +809,13 @@ function App() {
                   Соедините навык с верхней точкой карточки агента.
                 </small>
               </div>
+              {(state.bmadAgents.length > 0 || state.bmadLibraryIssue) && (
+                <BmadLibrary
+                  agents={state.bmadAgents}
+                  issue={state.bmadLibraryIssue}
+                  disabled
+                />
+              )}
               <div className="library-bottom">
                 <span>Локальная рабочая область</span>
                 <small>Codex App Server</small>
@@ -1147,8 +1199,22 @@ function App() {
       </footer>
       {bmadPreview && (
         <BmadPreviewDialog
-          preview={bmadPreview}
-          onClose={() => setBmadPreview(undefined)}
+          preview={bmadPreview.preview}
+          onClose={() => {
+            if (bmadPreview.requestId)
+              send("cancelBmadImport", { requestId: bmadPreview.requestId });
+            setBmadPreview(undefined);
+          }}
+          onImport={
+            bmadPreview.requestId
+              ? () => {
+                  send("confirmBmadImport", {
+                    requestId: bmadPreview.requestId,
+                  });
+                  setBmadPreview(undefined);
+                }
+              : undefined
+          }
         />
       )}
       {settingsOpen && (

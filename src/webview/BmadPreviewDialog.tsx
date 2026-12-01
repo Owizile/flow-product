@@ -5,9 +5,11 @@ import "./bmad-preview.css";
 export function BmadPreviewDialog({
   preview,
   onClose,
+  onImport,
 }: {
   preview: BmadPreviewResult;
   onClose: () => void;
+  onImport?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -32,9 +34,19 @@ export function BmadPreviewDialog({
     >
       <header>
         <h2 id="bmad-preview-heading">Предпросмотр агента BMAD</h2>
-        <button onClick={onClose} aria-label="Закрыть предпросмотр BMAD">
-          Закрыть
-        </button>
+        <div className="bmad-preview-actions">
+          {onImport && (
+            <button
+              disabled={!agent || diagnostics.length > 0}
+              onClick={onImport}
+            >
+              Добавить в библиотеку
+            </button>
+          )}
+          <button onClick={onClose} aria-label="Закрыть предпросмотр BMAD">
+            Закрыть
+          </button>
+        </div>
       </header>
       <div className="bmad-preview-content">
         {agent && (

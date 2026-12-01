@@ -25,6 +25,32 @@
   border-bottom: 1px solid var(--line);
 }
 
+.bmad-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bmad-library {
+  padding: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bmad-library details + details {
+  margin-top: 8px;
+}
+
+.bmad-library summary {
+  cursor: pointer;
+}
+
+.bmad-library pre {
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
 .bmad-preview h2,
 .bmad-preview h3,
 .bmad-preview dd {
