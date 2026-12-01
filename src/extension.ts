@@ -26,7 +26,10 @@ import { CodexAdapter, type RequestHandler } from "./core/harness";
 import { compilePrompt } from "./core/prompt";
 import { CharacterRepository } from "./core/characters";
 import { createWorkflowGraphModel } from "./shared/workflow-data";
-import { WORKFLOW_GRAPH_VERSION } from "./shared/workflow-graph";
+import {
+  WORKFLOW_GRAPH_VERSION,
+  type WorkflowGraph,
+} from "./shared/workflow-graph";
 import { previewBmadAgent } from "./core/bmad-preview";
 
 const runFile = promisify(execFile);
@@ -302,7 +305,8 @@ class FlowController {
     try {
       if (this.orchestrator.active && this.orchestrator.current) {
         this.run = structuredClone(this.orchestrator.current);
-        this.workflow = this.run.snapshot;
+        if (this.run.snapshot.schemaVersion === 1)
+          this.workflow = this.run.snapshot;
         this.events = await this.store.events(this.run.id);
       } else await this.store.history(true);
       await this.sendState();
@@ -322,12 +326,18 @@ class FlowController {
         "Запуск активен. Для изменения процесса дождитесь завершения или нажмите Stop.",
       );
   }
-  private async authorizeSkills(w: Workflow): Promise<void> {
+  private async authorizeSkills(w: Workflow | WorkflowGraph): Promise<void> {
     const permitted = new Set(
       this.context.workspaceState.get<string[]>("flow.selectedSkills", []),
     );
     for (const n of w.nodes)
-      if (n.type === "skill") {
+      if (
+        n.type === "skill" &&
+        (w.schemaVersion === 1 ||
+          w.edges.some(
+            ({ type, source }) => type === "uses-skill" && source === n.id,
+          ))
+      ) {
         const absolute = path.resolve(this.root, n.skillPath);
         try {
           await inside(this.root, absolute);
@@ -625,6 +635,13 @@ class FlowController {
         const label = path.basename(path.dirname(selected));
         if (m.type === "pickGraphSkill") {
           await readSkill(this.root, { label, skillPath });
+          const allowed = this.context.workspaceState.get<string[]>(
+            "flow.selectedSkills",
+            [],
+          );
+          await this.context.workspaceState.update("flow.selectedSkills", [
+            ...new Set([...allowed, selected]),
+          ]);
           await this.panel.webview.postMessage({
             type: "graphSkill",
             requestId: m.requestId,
@@ -709,6 +726,24 @@ class FlowController {
         if (choice) await vscode.env.clipboard.writeText(prompt);
         return;
       }
+      case "playGraph": {
+        this.editable();
+        await this.authorizeSkills(m.graph);
+        await this.verifyExecutable();
+        this.events = [];
+        void this.orchestrator.startCustom(m.graph).then(
+          async (run) => {
+            this.run = run;
+            await this.sendState();
+          },
+          (e) =>
+            this.panel.webview.postMessage({
+              type: "error",
+              message: e.message,
+            }),
+        );
+        return;
+      }
       case "startFrom":
       case "play": {
         this.editable();
@@ -750,6 +785,8 @@ class FlowController {
           (r) => r.id === m.runId,
         );
         if (!previous) throw new Error("Запуск не найден.");
+        if (previous.snapshot.schemaVersion !== 1)
+          throw new Error("Для Custom запустите граф целиком.");
         const choice = await vscode.window.showWarningMessage(
           "Повтор создаст ревизию; последующие результаты станут неактуальными. Уже внесённые изменения и внедрение не откатываются.",
           { modal: true },
@@ -778,7 +815,10 @@ class FlowController {
         this.editable();
         this.run = (await this.store.history()).find((r) => r.id === m.runId);
         if (this.run) {
-          this.workflow = this.run.snapshot;
+          if (this.run.snapshot.schemaVersion === 1) {
+            this.workflow = this.run.snapshot;
+            waterfallOpened = true;
+          }
           this.events = await this.store.events(this.run.id);
         }
         break;
@@ -803,6 +843,9 @@ class FlowController {
     await installAgents(this.context, this.root, false);
     for (const n of w.nodes)
       if (n.type === "agent") await loadRole(this.root, n.role);
+    await this.verifyExecutable();
+  }
+  private async verifyExecutable(): Promise<void> {
     const executable = vscode.workspace
       .getConfiguration("flow")
       .get("codexPath", "codex");

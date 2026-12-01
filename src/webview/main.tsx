@@ -138,6 +138,7 @@ function App() {
   );
   const [expanded, setExpanded] = useState(false);
   const draftTimer = useRef<number>();
+  const displayedRun = useRef<string>();
   const measured = useRef<Record<string, { width: number; height: number }>>(
     {},
   );
@@ -157,8 +158,18 @@ function App() {
         }
         setState(message);
         setWorkflow(message.workflow);
-        if (message.waterfallOpened || message.active)
+        const incomingRun = message.run;
+        if (incomingRun?.snapshot.schemaVersion === 2) {
+          if (displayedRun.current !== incomingRun.id) {
+            skillRequest.current = undefined;
+            setCustomGraph(incomingRun.snapshot);
+            setCustomGraphRevision((revision) => revision + 1);
+            setEditorMode("custom");
+          }
+        } else if (message.waterfallOpened || message.active) {
           setEditorMode("waterfall");
+        }
+        displayedRun.current = incomingRun?.id;
         setError("");
       } else if (message.type === "history") {
         setState((current) =>
@@ -214,8 +225,16 @@ function App() {
     return () => window.removeEventListener("message", receive);
   }, []);
   const active = !!state?.active;
-  const locked = active || !!state?.run;
-  const run = state?.run;
+  const currentRun = state?.run;
+  const run = custom
+    ? currentRun?.snapshot.schemaVersion === 2 &&
+      currentRun.workflowId === custom.id
+      ? currentRun
+      : undefined
+    : currentRun?.snapshot.schemaVersion === 1
+      ? currentRun
+      : undefined;
+  const locked = active || (!custom && !!run);
   useEffect(() => {
     const siteStyle = document.documentElement.style;
     const presetSize = INTERFACE_FONT_SIZES[preferences.size];
@@ -361,6 +380,14 @@ function App() {
   const attempt = run?.attempts.find((a) => a.nodeId === selected);
   const completed =
     run?.attempts.filter((a) => a.status === "completed").length || 0;
+  const runSize = custom
+    ? custom.nodes.filter(({ type }) => type === "agent").length
+    : (method?.stages.length ?? 6);
+  const executionEvents = run ? (state?.events ?? []) : [];
+  const attemptName = (nodeId: string, stageId = nodeId) =>
+    custom
+      ? (custom.nodes.find(({ id }) => id === nodeId)?.label ?? nodeId)
+      : (method?.stages.find(({ id }) => id === stageId)?.label ?? nodeId);
   const act = (type: string, extra: Record<string, unknown> = {}) => {
     window.clearTimeout(draftTimer.current);
     send(type, { workflow, ...extra });
@@ -500,7 +527,7 @@ function App() {
             title={(custom ?? workflow).name}
             rows={1}
             maxLength={200}
-            disabled={!custom && locked}
+            disabled={locked}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing)
                 event.preventDefault();
@@ -551,23 +578,24 @@ function App() {
         </div>
         <div
           className="run-actions"
-          hidden={!!custom}
           role="group"
           aria-label="Управление запуском"
         >
-          <select
-            className="toolbar-select"
-            aria-label="Начать с этапа"
-            value={startStage}
-            disabled={active}
-            onChange={(e) => setStartStage(e.currentTarget.value)}
-          >
-            {method?.stages.map((stage) => (
-              <option key={stage.id} value={stage.id}>
-                С этапа: {stage.label}
-              </option>
-            ))}
-          </select>
+          {!custom && (
+            <select
+              className="toolbar-select"
+              aria-label="Начать с этапа"
+              value={startStage}
+              disabled={active}
+              onChange={(e) => setStartStage(e.currentTarget.value)}
+            >
+              {method?.stages.map((stage) => (
+                <option key={stage.id} value={stage.id}>
+                  С этапа: {stage.label}
+                </option>
+              ))}
+            </select>
+          )}
           {active ? (
             <button className="stop" onClick={() => send("stop")}>
               ■ Остановить
@@ -577,6 +605,17 @@ function App() {
               className="play"
               onClick={() => {
                 setError("");
+                if (custom) {
+                  const result = validateWorkflowGraph(custom);
+                  if (result.valid) send("playGraph", { graph: result.graph });
+                  else
+                    setError(
+                      result.diagnostics
+                        .map(({ message }) => message)
+                        .join(" "),
+                    );
+                  return;
+                }
                 if (run || startStage !== method?.stages[0].id)
                   send("startFrom", {
                     workflow,
@@ -585,8 +624,10 @@ function App() {
                   });
                 else act("play");
               }}
-              disabled={errors.length > 0}
-              title={errors[0] || "Запустить настоящих субагентов Codex"}
+              disabled={!custom && errors.length > 0}
+              title={
+                (!custom && errors[0]) || "Запустить настоящих субагентов Codex"
+              }
             >
               ▶ Запустить
             </button>
@@ -599,7 +640,7 @@ function App() {
           id="project-task"
           rows={2}
           maxLength={100000}
-          disabled={!custom && locked}
+          disabled={locked}
           value={(custom ?? workflow).task}
           placeholder="Например: создать локальный CLI для списка задач с сохранением в JSON…"
           onInput={(e) => {
@@ -608,19 +649,21 @@ function App() {
             else setWorkflow((w) => ({ ...w, task }));
           }}
         />
-        {!custom && (
-          <label className="approval-toggle">
-            <input
-              type="checkbox"
-              checked={workflow.manualApproval}
-              disabled={locked}
-              onChange={(e) =>
-                setWorkflow({ ...workflow, manualApproval: e.target.checked })
-              }
-            />{" "}
-            Принимать этапы вручную
-          </label>
-        )}
+        <label className="approval-toggle">
+          <input
+            type="checkbox"
+            checked={(custom ?? workflow).manualApproval}
+            disabled={locked}
+            onChange={(e) => {
+              const manualApproval = e.target.checked;
+              if (custom) setCustomGraph({ ...custom, manualApproval });
+              else setWorkflow({ ...workflow, manualApproval });
+            }}
+          />{" "}
+          {custom
+            ? "Принимать результаты агентов вручную"
+            : "Принимать этапы вручную"}
+        </label>
       </div>
       {(error || (!custom && errors.length > 0)) && (
         <div className="issues" role="alert">
@@ -655,6 +698,8 @@ function App() {
           <CustomGraphEditor
             key={`${custom.id}:${customGraphRevision}`}
             graph={custom}
+            attempts={run?.attempts}
+            locked={active}
             onChange={setCustomGraph}
             onPickSkill={(nodeId) => {
               const id = crypto.randomUUID();
@@ -960,7 +1005,7 @@ function App() {
       <section
         className="execution"
         aria-label="Панель выполнения"
-        hidden={!!custom || !visiblePanels.execution}
+        hidden={!visiblePanels.execution}
       >
         <div className="execution-heading">
           <div className="tabs" role="group" aria-label="Разделы выполнения">
@@ -986,12 +1031,12 @@ function App() {
             <span className={active ? "live-dot" : "rest-dot"} />
             {run ? labels[run.status] : "Готов к запуску"}
             <span className="mono">
-              {completed} / {method?.stages.length || 6}
+              {completed} / {runSize}
             </span>
             <div className="progress-track">
               <i
                 style={{
-                  width: `${(completed / (method?.stages.length || 6)) * 100}%`,
+                  width: `${runSize ? (completed / runSize) * 100 : 0}%`,
                 }}
               />
             </div>
@@ -999,15 +1044,12 @@ function App() {
         </div>
         <div id="execution-content" className="execution-content">
           {tab === "activity" ? (
-            state.events.length ? (
+            executionEvents.length ? (
               <div className="event-list">
-                {state.events.slice(-80).map((e) => (
-                  <div className="event" key={e.eventId}>
+                {executionEvents.slice(-80).map((e) => (
+                  <div className="event" key={`${e.attemptId}:${e.eventId}`}>
                     <time>{new Date(e.at).toLocaleTimeString("ru-RU")}</time>
-                    <span className="event-stage">
-                      {method?.stages.find((s) => s.id === e.nodeId)?.label ||
-                        e.nodeId}
-                    </span>
+                    <span className="event-stage">{attemptName(e.nodeId)}</span>
                     <span>{e.message}</span>
                   </div>
                 ))}
@@ -1028,9 +1070,7 @@ function App() {
               {run?.attempts.map((a) => (
                 <div className="result-row" key={a.id}>
                   <div>
-                    <strong>
-                      {method?.stages.find((s) => s.id === a.stageId)?.label}
-                    </strong>
+                    <strong>{attemptName(a.nodeId, a.stageId)}</strong>
                     <small>
                       {labels[a.status]} ·{" "}
                       {a.result?.summary || a.error || "Результат ожидается"}
@@ -1046,7 +1086,7 @@ function App() {
                       </button>
                     ))}
                   </div>
-                  {!active && (
+                  {!active && !custom && (
                     <button
                       onClick={() =>
                         send("retry", { runId: run!.id, stageId: a.stageId })
@@ -1067,7 +1107,10 @@ function App() {
                 <button
                   key={r.id}
                   disabled={active}
-                  onClick={() => send("selectRun", { runId: r.id })}
+                  onClick={() => {
+                    displayedRun.current = undefined;
+                    send("selectRun", { runId: r.id });
+                  }}
                 >
                   <span>{r.snapshot.name}</span>
                   <small>

@@ -9,11 +9,17 @@ import {
   type Attempt,
   type FlowEvent,
   type StageResult,
+  type StageDefinition,
   type MethodologyDefinition,
   methodologies,
   validateWorkflow,
   WorkflowSchema,
 } from "../shared/model";
+import {
+  validateWorkflowGraph,
+  type GraphAgentNode,
+  type WorkflowGraph,
+} from "../shared/workflow-graph";
 import type { ToolAdapter, ToolExecutionError } from "../shared/tool-adapter";
 import { WorkspaceStore, inside } from "./storage";
 import { compilePrompt } from "./prompt";
@@ -63,7 +69,7 @@ export async function readSkill(
 
 export async function loadSkills(
   root: string,
-  w: Workflow,
+  w: Workflow | WorkflowGraph,
   nodeId?: string,
 ): Promise<Array<{ name: string; path: string }>> {
   const selected = nodeId
@@ -85,13 +91,38 @@ export async function loadSkills(
   }
   return result;
 }
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function loadGraphRole(
+  root: string,
+  node: GraphAgentNode,
+): Promise<string> {
+  if (/^[a-z][a-z0-9_-]{0,99}$/.test(node.role)) {
+    try {
+      return await loadRole(root, node.role);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return `Work in the user-selected role ${JSON.stringify(node.role)}. Complete the current node task using the accepted predecessor results.`;
+}
+
+const terminalAttempt = new Set<Attempt["status"]>([
+  "completed",
+  "failed",
+  "blocked",
+  "cancelled",
+  "interrupted",
+]);
+
 export class RunOrchestrator {
   current?: Run;
   private abort?: AbortController;
   private queue: Promise<void> = Promise.resolve();
   private seen = new Set<string>();
-  private runningSince?: number;
-  private gateCancel?: () => void;
+  private runningSince = new Map<string, number>();
   onChange: (run: Run, event?: FlowEvent) => void = () => {};
   constructor(
     readonly store: WorkspaceStore,
@@ -108,61 +139,218 @@ export class RunOrchestrator {
   }
   stop(): void {
     this.abort?.abort();
-    this.gateCancel?.();
   }
-  private async update(): Promise<void> {
-    if (this.current) {
-      await this.store.saveRun(this.current);
-      this.onChange(structuredClone(this.current));
-    }
+  private update(run: Run, event?: FlowEvent): Promise<void> {
+    const snapshot = structuredClone(run);
+    this.queue = this.queue.then(async () => {
+      if (event) await this.store.append(event);
+      await this.store.saveRun(snapshot);
+      this.onChange(snapshot, event);
+    });
+    // The run observes storage errors when it waits for the queue.
+    void this.queue.catch(() => {});
+    return this.queue;
   }
-  private closeInterval(at: number, a: Attempt): void {
-    if (this.runningSince !== undefined) {
-      a.observedMs += Math.max(0, at - this.runningSince);
-      this.runningSince = undefined;
-    }
+  private closeInterval(at: number, attempt: Attempt): void {
+    const start = this.runningSince.get(attempt.id);
+    if (start === undefined) return;
+    attempt.observedMs += Math.max(0, at - start);
+    this.runningSince.delete(attempt.id);
   }
-  private event(e: FlowEvent, a: Attempt): void {
-    if (
-      !this.current ||
-      e.runId !== this.current.id ||
-      e.attemptId !== a.id ||
-      e.nodeId !== a.nodeId ||
-      this.current.attempts.at(-1)?.id !== a.id ||
-      !this.abort ||
-      this.seen.has(e.eventId) ||
-      ["completed", "failed", "blocked", "cancelled", "interrupted"].includes(
-        a.status,
+  private updateActiveStatus(run: Run): void {
+    const active = run.attempts.filter(
+      ({ status }) => !terminalAttempt.has(status),
+    );
+    run.status =
+      active.length &&
+      active.every(
+        ({ status }) =>
+          status === "waiting_input" || status === "waiting_approval",
       )
+        ? "waiting"
+        : "running";
+  }
+  private event(run: Run, event: FlowEvent, attempt: Attempt): void {
+    const key = `${attempt.id}:${event.eventId}`;
+    if (
+      run !== this.current ||
+      event.runId !== run.id ||
+      event.attemptId !== attempt.id ||
+      event.nodeId !== attempt.nodeId ||
+      !this.abort ||
+      this.seen.has(key) ||
+      terminalAttempt.has(attempt.status) ||
+      attempt.status === "validating"
     )
       return;
-    this.seen.add(e.eventId);
-    if (
-      ["running", "waiting_input", "waiting_approval", "disconnected"].includes(
-        e.kind,
-      )
-    ) {
-      this.closeInterval(e.at, a);
-      if (e.kind === "running") {
-        a.status = "running";
-        this.current.status = "running";
-        this.runningSince = e.at;
-      } else if (e.kind === "disconnected") {
-        a.unknownTime = true;
-      } else if (e.kind === "waiting_input" || e.kind === "waiting_approval") {
-        a.status = e.kind;
-        this.current.status = "waiting";
+    this.seen.add(key);
+    switch (event.kind) {
+      case "running":
+        this.closeInterval(event.at, attempt);
+        attempt.status = "running";
+        this.runningSince.set(attempt.id, event.at);
+        break;
+      case "disconnected":
+        this.closeInterval(event.at, attempt);
+        attempt.unknownTime = true;
+        break;
+      case "waiting_input":
+      case "waiting_approval":
+        this.closeInterval(event.at, attempt);
+        attempt.status = event.kind;
+        break;
+    }
+    this.updateActiveStatus(run);
+    void this.update(run, event);
+  }
+  private async runSession(
+    run: Run,
+    execute: (signal: AbortSignal) => Promise<void>,
+  ): Promise<Run> {
+    this.abort = new AbortController();
+    const signal = this.abort.signal;
+    this.queue = Promise.resolve();
+    this.seen.clear();
+    this.runningSince.clear();
+    this.current = run;
+    try {
+      await execute(signal);
+    } catch (error) {
+      run.status = "failed";
+      run.error = errorMessage(error);
+    } finally {
+      try {
+        await this.queue.catch((error: unknown) => {
+          run.status = "failed";
+          run.error = `Ошибка записи журнала: ${errorMessage(error)}`;
+        });
+        await this.store.saveRun(run);
+        this.onChange(structuredClone(run));
+      } finally {
+        this.abort = undefined;
       }
     }
-    const copy = structuredClone(this.current);
-    this.queue = this.queue.then(async () => {
-      await this.store.append(e);
-      await this.store.saveRun(copy);
-      this.onChange(copy, e);
-    });
-    // Storage failure is observed at the next drain; no unhandled rejection.
-    void this.queue.catch(() => {});
+    return structuredClone(run);
   }
+  private async executeNode(
+    run: Run,
+    node: AgentNode | GraphAgentNode,
+    stage: StageDefinition,
+    signal: AbortSignal,
+    inputs: StageResult[],
+    instructions: () => Promise<string>,
+    priorArtifactDirs: string[] = [],
+  ): Promise<Attempt> {
+    const attempt: Attempt = {
+      id: randomUUID(),
+      nodeId: node.id,
+      stageId: stage.id,
+      status: "queued",
+      startedAt: Date.now(),
+      observedMs: 0,
+      unknownTime: true,
+    };
+    run.attempts.push(attempt);
+    this.updateActiveStatus(run);
+    let phase: Attempt["failurePhase"] = "preparation";
+    try {
+      await this.update(run);
+      const dir = await this.store.prepareAttempt(run, attempt);
+      const roleInstructions = await instructions();
+      const skills = await loadSkills(this.store.root, run.snapshot, node.id);
+      if (signal.aborted) {
+        attempt.status = "cancelled";
+        return attempt;
+      }
+      const prompt = compilePrompt(
+        run.snapshot,
+        node,
+        stage,
+        run,
+        attempt,
+        dir,
+        inputs,
+        roleInstructions,
+        priorArtifactDirs,
+      );
+      phase = "execution";
+      const outcome = await this.adapter.execute(
+        {
+          runId: run.id,
+          nodeId: node.id,
+          attemptId: attempt.id,
+          prompt,
+          skills,
+        },
+        { emit: (event) => this.event(run, event, attempt), signal },
+      );
+      await this.queue;
+      this.closeInterval(Date.now(), attempt);
+      if (outcome.status === "cancelled") {
+        attempt.status = "cancelled";
+        return attempt;
+      }
+      if (signal.aborted)
+        throw new StageExecutionError(
+          "transport_interrupted",
+          "Остановка запрошена, но runtime не подтвердил итог.",
+        );
+      if (outcome.status === "failed")
+        throw new StageExecutionError(
+          outcome.error.code,
+          outcome.error.message,
+        );
+      if (!outcome.sawSubagent && outcome.result.outcome === "completed")
+        throw new Error("Нет подтверждённого события настоящего субагента.");
+
+      phase = "validation";
+      attempt.status = "validating";
+      this.updateActiveStatus(run);
+      await this.update(run);
+      const result = await this.store.acceptResult(
+        outcome.result,
+        run,
+        attempt,
+        stage,
+        dir,
+      );
+      attempt.result = result;
+      if (result.outcome !== "completed") {
+        attempt.status = result.outcome;
+        return attempt;
+      }
+      if (run.snapshot.manualApproval) {
+        phase = "approval";
+        attempt.status = "waiting_approval";
+        this.updateActiveStatus(run);
+        await this.update(run);
+        const accepted = await this.approve(
+          `Принять этап «${stage.label}»?\n${result.summary}`,
+          signal,
+        );
+        if (signal.aborted || !accepted) {
+          attempt.status = signal.aborted ? "cancelled" : "blocked";
+          return attempt;
+        }
+      }
+      attempt.status = "completed";
+    } catch (error) {
+      this.closeInterval(Date.now(), attempt);
+      attempt.status =
+        error instanceof StageExecutionError &&
+        error.code === "transport_interrupted"
+          ? "interrupted"
+          : "failed";
+      attempt.failurePhase = phase;
+      attempt.error = errorMessage(error);
+    } finally {
+      attempt.endedAt = Date.now();
+      this.updateActiveStatus(run);
+      await this.update(run);
+    }
+    return attempt;
+  }
+
   async start(
     value: unknown,
     previous?: Run,
@@ -186,12 +374,7 @@ export class RunOrchestrator {
       throw new Error(
         "Повтор использует исходный снимок. Для изменений создайте новый запуск.",
       );
-    // Lock before asynchronous preflight to prevent concurrent starts.
-    this.abort = new AbortController();
-    const signal = this.abort.signal;
-    this.queue = Promise.resolve();
-    this.seen.clear();
-    this.runningSince = undefined;
+
     const run: Run = {
       schemaVersion: 1,
       id: randomUUID(),
@@ -209,16 +392,15 @@ export class RunOrchestrator {
           }
         : {}),
     };
-    this.current = run;
-    try {
+    return this.runSession(run, async (signal) => {
       for (const n of workflow.nodes)
         if (n.type === "agent") await loadRole(this.store.root, n.role);
       await loadSkills(this.store.root, workflow);
       for (const n of workflow.nodes)
         if (n.type === "agent" && n.iconPath)
           await inside(this.store.root, n.iconPath);
+      await this.update(run);
       await this.store.snapshot(run);
-      await this.update();
       const inputs: StageResult[] = [];
       if (previous)
         for (const stage of method.stages.slice(0, restartIndex)) {
@@ -238,8 +420,7 @@ export class RunOrchestrator {
               `${this.store.attemptDir(origin, old)}/artifacts`,
             );
           } catch (error) {
-            // A manual start can use project files without a complete accepted
-            // history. Never pass an invalid old result as an accepted input.
+            // A manual start may use project files without a complete accepted history.
             if (startFromStage) continue;
             throw error;
           }
@@ -252,157 +433,163 @@ export class RunOrchestrator {
       for (const stage of method.stages.slice(restartIndex)) {
         if (signal.aborted) {
           run.status = "cancelled";
-          break;
+          return;
         }
         const node = workflow.nodes.find(
           (n): n is AgentNode => n.type === "agent" && n.stageId === stage.id,
         )!;
-        const attempt: Attempt = {
-          id: randomUUID(),
-          nodeId: node.id,
-          stageId: stage.id,
-          status: "queued",
-          startedAt: Date.now(),
-          observedMs: 0,
-          unknownTime: true,
-        };
-        run.attempts.push(attempt);
-        run.status = "running";
-        await this.update();
-        let phase: Attempt["failurePhase"] = "preparation";
-        try {
-          const dir = await this.store.prepareAttempt(run, attempt);
-          const instructions = await loadRole(this.store.root, node.role);
-          const prompt = compilePrompt(
-            workflow,
-            node,
-            stage,
-            run,
-            attempt,
-            dir,
-            inputs,
-            instructions,
-            previous?.attempts
-              .filter((a) => a.stageId === stage.id)
-              .map(
-                (a) =>
-                  `${this.store.attemptDir({ ...previous, id: a.result?.runId || previous.id }, a)}/artifacts`,
-              ),
-          );
-          phase = "execution";
-          const output = await this.adapter.execute(
-            {
-              runId: run.id,
-              nodeId: node.id,
-              attemptId: attempt.id,
-              prompt,
-              skills: await loadSkills(this.store.root, workflow, node.id),
-            },
-            { emit: (event) => this.event(event, attempt), signal },
-          );
-          await this.queue;
-          this.closeInterval(Date.now(), attempt);
-          if (output.status === "cancelled") {
-            attempt.status = "cancelled";
-            run.status = "cancelled";
-            break;
-          }
-          if (signal.aborted)
-            throw new StageExecutionError(
-              "transport_interrupted",
-              "Остановка запрошена, но runtime не подтвердил итог.",
-            );
-          if (output.status === "failed")
-            throw new StageExecutionError(
-              output.error.code,
-              output.error.message,
-            );
-          if (!output.sawSubagent && output.result.outcome === "completed")
-            throw new Error(
-              "Нет подтверждённого события настоящего субагента.",
-            );
-          phase = "validation";
-          attempt.status = "validating";
-          run.status = "running";
-          await this.update();
-          const result = await this.store.acceptResult(
-            output.result,
-            run,
-            attempt,
-            stage,
-            dir,
-          );
-          attempt.result = result;
-          if (result.outcome !== "completed") {
-            attempt.status = result.outcome;
-            run.status = result.outcome;
-            break;
-          }
-          if (workflow.manualApproval) {
-            phase = "approval";
-            attempt.status = "waiting_approval";
-            run.status = "waiting";
-            await this.update();
-            const accepted = await this.approve(
-              `Принять этап «${stage.label}»?\n${result.summary}`,
-              signal,
-            );
-            if (signal.aborted) {
-              attempt.status = "cancelled";
-              run.status = "cancelled";
-              break;
-            }
-            if (!accepted) {
-              attempt.status = "blocked";
-              run.status = "blocked";
-              break;
-            }
-          }
-          attempt.status = "completed";
-          attempt.endedAt = Date.now();
-          inputs.push(result);
-          run.staleStages = run.staleStages?.filter((s) => s !== stage.id);
-          await this.update();
-        } catch (error: any) {
-          this.closeInterval(Date.now(), attempt);
-          attempt.status =
-            error instanceof StageExecutionError &&
-            error.code === "transport_interrupted"
-              ? "interrupted"
-              : "failed";
-          attempt.failurePhase = phase;
-          attempt.error = error.message;
-          run.status = attempt.status;
-          run.error = error.message;
-          break;
-        } finally {
-          attempt.endedAt = Date.now();
-        }
-      }
-      if (
-        method.stages
-          .slice(restartIndex)
-          .every((s) =>
-            run.attempts.some(
-              (a) => a.stageId === s.id && a.status === "completed",
+        const attempt = await this.executeNode(
+          run,
+          node,
+          stage,
+          signal,
+          inputs,
+          () => loadRole(this.store.root, node.role),
+          previous?.attempts
+            .filter((a) => a.stageId === stage.id)
+            .map(
+              (a) =>
+                `${this.store.attemptDir({ ...previous, id: a.result?.runId || previous.id }, a)}/artifacts`,
             ),
-          )
-      )
-        run.status = "completed";
-    } catch (error: any) {
-      run.status = "failed";
-      run.error = error.message;
-    } finally {
-      try {
-        await this.queue.catch((e: Error) => {
-          run.status = "failed";
-          run.error = `Ошибка записи журнала: ${e.message}`;
-        });
-        await this.update();
-      } finally {
-        this.abort = undefined;
+        );
+        if (attempt.status !== "completed") {
+          run.status = terminalRunStatus(attempt);
+          run.error = attempt.error;
+          return;
+        }
+        inputs.push(attempt.result!);
+        run.staleStages = run.staleStages?.filter((s) => s !== stage.id);
       }
-    }
-    return structuredClone(run);
+      run.status = "completed";
+    });
+  }
+
+  async startCustom(value: unknown): Promise<Run> {
+    if (this.active) throw new Error("В workspace уже выполняется цепочка.");
+    const parsed = validateWorkflowGraph(value);
+    if (!parsed.valid)
+      throw new Error(
+        parsed.diagnostics.map(({ message }) => message).join("\n"),
+      );
+    const graph = parsed.graph;
+    const nodes = graph.nodes.filter(
+      (node): node is GraphAgentNode => node.type === "agent",
+    );
+    const errors = [
+      ...(!nodes.length ? ["Добавьте хотя бы одного агента."] : []),
+      ...(!graph.task.trim() ? ["Укажите общую задачу."] : []),
+      ...nodes
+        .filter(({ task }) => !task.trim())
+        .map(({ label }) => `${label}: укажите задачу.`),
+    ];
+    if (errors.length) throw new Error(errors.join("\n"));
+
+    const run: Run = {
+      schemaVersion: 1,
+      id: randomUUID(),
+      workflowId: graph.id,
+      snapshot: graph,
+      createdAt: Date.now(),
+      status: "created",
+      attempts: [],
+    };
+    return this.runSession(run, async (signal) => {
+      await this.update(run);
+      await this.store.snapshot(run);
+      const nodesById = new Map(nodes.map((node) => [node.id, node]));
+      const prerequisites = new Map(
+        nodes.map((node) => [node.id, [] as string[]]),
+      );
+      for (const { source, target, type } of graph.edges)
+        if (type === "depends-on") prerequisites.get(target)!.push(source);
+      const scheduled = new Map<string, Promise<Attempt | undefined>>();
+      // A node waits on its own incoming edges. Independent branches can advance
+      // while other branches are still running, without a level-wide barrier.
+      const schedule = (node: GraphAgentNode): Promise<Attempt | undefined> => {
+        const existing = scheduled.get(node.id);
+        if (existing) return existing;
+        const pending = Promise.all(
+          prerequisites.get(node.id)!.map((id) => schedule(nodesById.get(id)!)),
+        ).then(async (parents) => {
+          if (signal.aborted) return;
+          const blockedBy = parents.filter(
+            (parent): parent is Attempt =>
+              !!parent && parent.status !== "completed",
+          );
+          if (blockedBy.length) {
+            const endedAt = Date.now();
+            const attempt: Attempt = {
+              id: randomUUID(),
+              nodeId: node.id,
+              stageId: node.id,
+              status: "blocked",
+              error: `Не приняты зависимости: ${blockedBy.map(({ nodeId }) => nodesById.get(nodeId)!.label).join(", ")}.`,
+              startedAt: endedAt,
+              endedAt,
+              observedMs: 0,
+              unknownTime: false,
+            };
+            run.attempts.push(attempt);
+            await this.update(run);
+            return attempt;
+          }
+          return this.executeNode(
+            run,
+            node,
+            {
+              id: node.id,
+              label: node.label,
+              role: node.role,
+              artifacts: [],
+              task: node.task,
+            },
+            signal,
+            parents.flatMap((parent) =>
+              parent?.result ? [parent.result] : [],
+            ),
+            async () => {
+              if (node.iconPath) await inside(this.store.root, node.iconPath);
+              return loadGraphRole(this.store.root, node);
+            },
+          );
+        });
+        scheduled.set(node.id, pending);
+        return pending;
+      };
+
+      const tasks = await Promise.allSettled(nodes.map(schedule));
+      const rejected = tasks.find((task) => task.status === "rejected");
+      if (rejected) throw rejected.reason;
+
+      const interrupted = run.attempts.find(
+        ({ status }) => status === "interrupted",
+      );
+      const failed = run.attempts.find(({ status }) => status === "failed");
+      const blocked = run.attempts.find(({ status }) => status === "blocked");
+      const unsuccessful = interrupted ?? failed ?? blocked;
+      if (interrupted || (failed && !signal.aborted)) {
+        run.status = terminalRunStatus(unsuccessful!);
+        run.error = unsuccessful?.error;
+      } else if (
+        signal.aborted ||
+        run.attempts.some(({ status }) => status === "cancelled")
+      ) {
+        run.status = "cancelled";
+      } else if (unsuccessful) {
+        run.status = terminalRunStatus(unsuccessful);
+        run.error = unsuccessful.error;
+      } else run.status = "completed";
+    });
+  }
+}
+
+function terminalRunStatus(attempt: Attempt): Run["status"] {
+  switch (attempt.status) {
+    case "blocked":
+    case "cancelled":
+    case "interrupted":
+      return attempt.status;
+    default:
+      return "failed";
   }
 }
