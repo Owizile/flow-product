@@ -53,6 +53,7 @@ import {
 } from "./CustomGraphEditor";
 import {
   validateWorkflowGraph,
+  validateWorkflowGraphForRun,
   WorkflowGraphSchema,
 } from "../shared/workflow-graph";
 import { BmadPreviewDialog } from "./BmadPreviewDialog";
@@ -281,6 +282,13 @@ function App() {
     setStartStage(next?.id || method?.stages[0]?.id || "requirements");
   }, [run?.id, workflow.methodologyId]);
   const errors = useMemo(() => validateWorkflow(workflow), [workflow]);
+  const customReadiness = useMemo(
+    () => (custom ? validateWorkflowGraphForRun(custom) : undefined),
+    [custom],
+  );
+  const runError = customReadiness
+    ? customReadiness.diagnostics[0]?.message
+    : errors[0];
   const update = useCallback(
     (id: string, patch: Partial<AgentNode>) => {
       if (locked) return;
@@ -604,15 +612,9 @@ function App() {
               className="play"
               onClick={() => {
                 setError("");
-                if (custom) {
-                  const result = validateWorkflowGraph(custom);
-                  if (result.valid) send("playGraph", { graph: result.graph });
-                  else
-                    setError(
-                      result.diagnostics
-                        .map(({ message }) => message)
-                        .join(" "),
-                    );
+                if (customReadiness) {
+                  if (customReadiness.valid)
+                    send("playGraph", { graph: customReadiness.graph });
                   return;
                 }
                 if (run || startStage !== method?.stages[0].id)
@@ -623,10 +625,8 @@ function App() {
                   });
                 else act("play");
               }}
-              disabled={!custom && errors.length > 0}
-              title={
-                (!custom && errors[0]) || "Запустить настоящих субагентов Codex"
-              }
+              disabled={Boolean(runError)}
+              title={runError || "Запустить настоящих субагентов Codex"}
             >
               ▶ Запустить
             </button>

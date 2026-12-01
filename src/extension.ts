@@ -28,6 +28,7 @@ import { CharacterRepository } from "./core/characters";
 import { createWorkflowGraphModel } from "./shared/workflow-data";
 import {
   WORKFLOW_GRAPH_VERSION,
+  validateWorkflowGraphForRun,
   type WorkflowGraph,
 } from "./shared/workflow-graph";
 import { previewBmadAgent } from "./core/bmad-preview";
@@ -750,10 +751,15 @@ class FlowController {
       }
       case "playGraph": {
         this.editable();
-        await this.authorizeSkills(m.graph);
+        const result = validateWorkflowGraphForRun(m.graph);
+        if (!result.valid)
+          throw new Error(
+            result.diagnostics.map(({ message }) => message).join("\n"),
+          );
+        await this.authorizeSkills(result.graph);
         await this.verifyExecutable();
         this.events = [];
-        void this.orchestrator.startCustom(m.graph).then(
+        void this.orchestrator.startCustom(result.graph).then(
           async (run) => {
             this.run = run;
             await this.sendState();

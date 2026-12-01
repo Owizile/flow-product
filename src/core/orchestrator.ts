@@ -16,7 +16,7 @@ import {
   WorkflowSchema,
 } from "../shared/model";
 import {
-  validateWorkflowGraph,
+  validateWorkflowGraphForRun,
   type GraphAgentNode,
   type WorkflowGraph,
 } from "../shared/workflow-graph";
@@ -466,7 +466,7 @@ export class RunOrchestrator {
 
   async startCustom(value: unknown): Promise<Run> {
     if (this.active) throw new Error("В workspace уже выполняется цепочка.");
-    const parsed = validateWorkflowGraph(value);
+    const parsed = validateWorkflowGraphForRun(value);
     if (!parsed.valid)
       throw new Error(
         parsed.diagnostics.map(({ message }) => message).join("\n"),
@@ -475,15 +475,6 @@ export class RunOrchestrator {
     const nodes = graph.nodes.filter(
       (node): node is GraphAgentNode => node.type === "agent",
     );
-    const errors = [
-      ...(!nodes.length ? ["Добавьте хотя бы одного агента."] : []),
-      ...(!graph.task.trim() ? ["Укажите общую задачу."] : []),
-      ...nodes
-        .filter(({ task }) => !task.trim())
-        .map(({ label }) => `${label}: укажите задачу.`),
-    ];
-    if (errors.length) throw new Error(errors.join("\n"));
-
     const run: Run = {
       schemaVersion: 1,
       id: randomUUID(),
