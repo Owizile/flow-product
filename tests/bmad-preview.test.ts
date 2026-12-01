@@ -4,9 +4,68 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { previewBmadAgent } from "../src/core/bmad-preview";
+import { BmadAgentLibrary } from "../src/core/bmad-library";
+import { WorkspaceStore } from "../src/core/storage";
 import { HostMessageSchema, MessageSchema } from "../src/shared/messages";
 
 const sample = path.resolve("examples/bmad/preview/bmad-agent-demo");
+
+test("BMAD import is bound to the approved preview and persists the agent in the workspace", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "flow-bmad-library-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(sample, "SKILL.md");
+  const store = new WorkspaceStore(root);
+  const library = new BmadAgentLibrary(store);
+  const cancelled = await library.preview(file);
+  assert.ok(HostMessageSchema.safeParse(cancelled).success);
+  library.cancel(cancelled.requestId);
+  await assert.rejects(() => library.confirm(cancelled.requestId), /устарел/);
+  await assert.rejects(
+    fs.access(path.join(root, ".waterfall-flow/bmad-agents")),
+    { code: "ENOENT" },
+  );
+  const approved = await library.preview(file);
+  const request = { type: "confirmBmadImport", requestId: approved.requestId };
+  assert.ok(MessageSchema.safeParse(request).success);
+  assert.equal(
+    MessageSchema.safeParse({ ...request, path: file }).success,
+    false,
+  );
+  assert.deepEqual(await library.confirm(approved.requestId), {
+    changed: false,
+  });
+  const reloaded = new BmadAgentLibrary(new WorkspaceStore(root));
+  const [{ id, ...agent }] = await reloaded.list();
+  assert.match(id, /^[a-f0-9]{64}$/);
+  assert.deepEqual(agent, approved.preview.agent);
+  await assert.rejects(() => library.confirm(approved.requestId), /устарел/);
+});
+
+test("BMAD import rechecks resources and persona before writing", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "flow-bmad-changed-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const skill = path.join(root, path.basename(sample));
+  await fs.cp(sample, skill, { recursive: true });
+  const file = path.join(skill, "SKILL.md");
+  const library = new BmadAgentLibrary(new WorkspaceStore(root));
+  const selection = await library.preview(file);
+  assert.deepEqual(selection.preview.diagnostics, []);
+  await fs.appendFile(file, "\nИзменённые инструкции.\n");
+  assert.equal((await library.confirm(selection.requestId)).changed, true);
+
+  const beforeDeletion = await library.preview(file);
+  await fs.unlink(path.join(skill, "references/checklist.md"));
+  const missing = await library.confirm(beforeDeletion.requestId);
+  assert.ok(missing.changed);
+  assert.ok(
+    missing.preview.diagnostics.some(
+      (item) => item.code === "BMAD_MISSING_RESOURCE",
+    ),
+  );
+  const invalid = await library.preview(file);
+  await assert.rejects(() => library.confirm(invalid.requestId), /устарел/);
+  assert.deepEqual(await library.list(), []);
+});
 
 test("BMAD preview shows persona, instructions and verified resources without modifying the package", async () => {
   const file = path.join(sample, "SKILL.md");
