@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { createWorkflow, WorkflowSchema } from "../src/shared/model";
+import {
+  createWorkflow,
+  validateWorkflow,
+  WorkflowSchema,
+} from "../src/shared/model";
 import {
   createWorkflowGraphModel,
   createWorkflowGraphModelFromWaterfall,
@@ -10,6 +14,7 @@ import {
 import {
   graphFromWaterfall,
   validateWorkflowGraph,
+  validateWorkflowGraphForRun,
   WorkflowGraphSchema,
   type GraphDiagnosticCode,
   type WorkflowGraph,
@@ -59,6 +64,66 @@ test("custom roles, methodology labels and disconnected agent groups have no fix
     validateWorkflowGraph(graph).valid,
     true,
     "empty draft is structurally valid",
+  );
+});
+
+test("Custom can run arbitrary roles even with the legacy methodology label", () => {
+  const graph = example("independent");
+  graph.methodologyId = "waterfall";
+  for (const node of graph.nodes) {
+    if (node.type === "agent") node.role = "Исследователь: UX / продукт";
+  }
+  assert.equal(validateWorkflowGraphForRun(graph).valid, true);
+
+  const legacy = createWorkflow(() => "waterfall");
+  legacy.nodes.pop();
+  assert.ok(
+    validateWorkflow(legacy, false).includes(
+      "Нужно ровно шесть агентов Waterfall.",
+    ),
+  );
+});
+
+test("Custom readiness blocks empty runs and missing tasks without preventing draft validation", () => {
+  const graph = example();
+  graph.task = " ";
+  const first = graph.nodes[0];
+  assert.equal(first.type, "agent");
+  first.task = "\n";
+
+  assert.equal(validateWorkflowGraph(graph).valid, true);
+  const result = validateWorkflowGraphForRun(graph);
+  assert.equal(result.valid, false);
+  assert.deepEqual(
+    result.diagnostics.map(({ code }) => code),
+    ["missing-project-task", "missing-agent-task"],
+  );
+  assert.deepEqual(result.diagnostics[1].nodeIds, [first.id]);
+  assert.ok(result.diagnostics[1].message.includes(first.label));
+
+  graph.nodes = [];
+  graph.edges = [];
+  const empty = validateWorkflowGraphForRun(graph);
+  assert.equal(empty.valid, false);
+  assert.equal(empty.diagnostics[0].code, "empty-agent-list");
+});
+
+test("Custom readiness preserves integrity diagnostics for broken graphs", () => {
+  const graph = example();
+  graph.edges.push({
+    id: "return-path",
+    source: graph.edges[0].target,
+    target: graph.edges[0].source,
+    type: "depends-on",
+  });
+  assert.deepEqual(
+    validateWorkflowGraphForRun(graph),
+    validateWorkflowGraph(graph),
+  );
+  assert.ok(
+    validateWorkflowGraphForRun(graph).diagnostics.some(
+      ({ code }) => code === "cycle",
+    ),
   );
 });
 
@@ -180,11 +245,15 @@ test("unknown versions, corrupt fields and unsafe size limits fail structural pa
     false,
   );
   const damaged = { ...graph, nodes: [{ ...graph.nodes[0], role: "  " }] };
-  assert.deepEqual(diagnostics(damaged, "schema-invalid")[0].path, [
-    "nodes",
-    0,
-    "role",
-  ]);
+  const [issue] = diagnostics(damaged, "schema-invalid");
+  assert.deepEqual(issue.path, ["nodes", 0, "role"]);
+  assert.deepEqual(issue.nodeIds, ["research"]);
+  assert.match(issue.message, /Узел №1.*research.*role/);
+  const [invalidVersion] = diagnostics(
+    { ...graph, schemaVersion: 3 },
+    "schema-invalid",
+  );
+  assert.match(invalidVersion.message, /ожидается версия 2/);
   assert.equal(
     WorkflowGraphSchema.safeParse({
       ...graph,
@@ -280,13 +349,14 @@ test("workflow data model exposes custom nodes and directed dependencies", () =>
   assert.equal(left?.type, "agent");
   assert.equal(left.role, "UX специалист");
   assert.equal(model.getNode("unknown"), undefined);
-  assert.deepEqual(model.getDependencies("left").map((edge) => edge.id), [
-    "start-left",
-  ]);
-  assert.deepEqual(model.getDependents("start").map((edge) => edge.target), [
-    "left",
-    "right",
-  ]);
+  assert.deepEqual(
+    model.getDependencies("left").map((edge) => edge.id),
+    ["start-left"],
+  );
+  assert.deepEqual(
+    model.getDependents("start").map((edge) => edge.target),
+    ["left", "right"],
+  );
   assert.deepEqual(model.getDependents("guide"), []);
   assert.equal(model.graph.edges.at(-1)?.type, "uses-skill");
   graph.nodes[0].id = "changed";

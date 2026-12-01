@@ -2,6 +2,7 @@
 import { Background, Controls, ReactFlow, type Edge } from "@xyflow/react";
 import {
   validateWorkflowGraph,
+  type GraphDiagnostic,
   type GraphNode,
   type WorkflowGraph,
 } from "../shared/workflow-graph";
@@ -54,7 +55,15 @@ export function CustomGraphEditor({
   const [sourceId, setSourceId] = useState("");
   const [targetId, setTargetId] = useState("");
   const [edgeId, setEdgeId] = useState("");
-  const [error, setError] = useState("");
+  const [rejectedConnection, setRejectedConnection] = useState<{
+    graph: WorkflowGraph;
+    diagnostics: GraphDiagnostic[];
+  }>();
+  const { diagnostics } = useMemo(() => validateWorkflowGraph(graph), [graph]);
+  const visibleDiagnostics =
+    rejectedConnection?.graph === graph
+      ? rejectedConnection.diagnostics
+      : diagnostics;
   const selected = graph.nodes.find(({ id }) => id === selectedId);
   const validSource = graph.nodes.some(({ id }) => id === sourceId);
   const validTarget = graph.nodes.some(({ id }) => id === targetId);
@@ -96,7 +105,7 @@ export function CustomGraphEditor({
             ...edge.style,
             strokeWidth: id === edgeId ? 3 : 2,
           },
-          ariaLabel: `${names.get(source)} → ${names.get(target)}`,
+          ariaLabel: `${names.get(source) ?? source} → ${names.get(target) ?? target}`,
         };
       }),
     [graph.edges, names, edgeId],
@@ -118,7 +127,6 @@ export function CustomGraphEditor({
     };
     onChange({ ...graph, nodes: [...graph.nodes, node] });
     setSelectedId(id);
-    setError("");
   }
 
   function changeNode(node: GraphNode) {
@@ -138,7 +146,6 @@ export function CustomGraphEditor({
       ),
     });
     setSelectedId(remaining[0]?.id ?? "");
-    setError("");
   }
 
   function connect(source: string, target: string) {
@@ -159,12 +166,20 @@ export function CustomGraphEditor({
     };
     const result = validateWorkflowGraph(candidate);
     if (!result.valid) {
-      setError(result.diagnostics.map(({ message }) => message).join(" "));
+      setRejectedConnection({ graph, diagnostics: result.diagnostics });
       return;
     }
     onChange(result.graph);
     setEdgeId(id);
-    setError("");
+  }
+
+  function getDiagnosticAction(diagnostic: GraphDiagnostic) {
+    const edge = diagnostic.edgeIds.find((id) =>
+      graph.edges.some((item) => item.id === id),
+    );
+    if (edge) return () => setEdgeId(edge);
+    const node = diagnostic.nodeIds.find((id) => names.has(id));
+    if (node) return () => setSelectedId(node);
   }
 
   return (
@@ -231,6 +246,34 @@ export function CustomGraphEditor({
             Добавить навык
           </button>
         </div>
+        {visibleDiagnostics.length > 0 && (
+          <div className="graph-diagnostics" role="alert">
+            <p className="error-text">
+              {rejectedConnection?.graph === graph
+                ? "Связь не добавлена"
+                : "Схема содержит ошибки"}
+            </p>
+            <ul>
+              {visibleDiagnostics.map((diagnostic, index) => {
+                const select = getDiagnosticAction(diagnostic);
+                return (
+                  <li key={index}>
+                    <span>{diagnostic.message}</span>
+                    {select && (
+                      <button
+                        type="button"
+                        onClick={select}
+                        aria-label={`Выбрать элемент — ${diagnostic.message}`}
+                      >
+                        Выбрать
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
         {selected && (
           <>
             <label>
@@ -345,7 +388,8 @@ export function CustomGraphEditor({
                     <option value="">Выберите связь</option>
                     {graph.edges.map(({ id, source, target }) => (
                       <option value={id} key={id}>
-                        {names.get(source)} → {names.get(target)}
+                        {names.get(source) ?? source} →{" "}
+                        {names.get(target) ?? target}
                       </option>
                     ))}
                   </select>
@@ -358,7 +402,6 @@ export function CustomGraphEditor({
                       edges: graph.edges.filter(({ id }) => id !== edgeId),
                     });
                     setEdgeId("");
-                    setError("");
                   }}
                 >
                   Удалить связь
@@ -366,11 +409,6 @@ export function CustomGraphEditor({
               </>
             )}
           </fieldset>
-        )}
-        {error && (
-          <p role="alert" className="error-text">
-            {error}
-          </p>
         )}
       </aside>
     </>
