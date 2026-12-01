@@ -263,12 +263,48 @@ test("editor host: history is metadata only; draft, characters and optional calc
     await fs.writeFile(selectedFile, JSON.stringify(example.graph), "utf8");
     assert.deepEqual(await send(panel, { type: "import" }), example);
 
+    const savedGraph = structuredClone(example.graph);
+    savedGraph.name = "Сохранённое ветвление";
+    savedGraph.nodes[0].role = "Организатор ветвей";
+    const graphPath = path.join(
+      root,
+      ".waterfall-flow/graphs",
+      `${savedGraph.id}.json`,
+    );
+    panel.receive({ type: "saveGraph", graph: savedGraph });
+    await wait(() => require("node:fs").existsSync(graphPath));
+    assert.deepEqual(
+      JSON.parse(await fs.readFile(graphPath, "utf8")),
+      savedGraph,
+    );
+    assert.deepEqual(
+      JSON.parse(await fs.readFile(selectedFile, "utf8")),
+      example.graph,
+    );
+    panel.dispose();
+    await commands.get("flow.open")!();
+    panel = panels.at(-1);
+    quickPickIndex = 1;
+    assert.deepEqual(await send(panel, { type: "open" }), {
+      type: "graphPreview",
+      graph: savedGraph,
+    });
+    quickPickIndex = 0;
+
     panel.receive({ type: "exportGraph", graph: example.graph });
-    await wait(() => require("node:fs").existsSync(exportFile));
+    await wait(
+      () =>
+        require("node:fs").statSync(exportFile, { throwIfNoEntry: false })
+          ?.size > 0,
+    );
     assert.deepEqual(
       JSON.parse(await fs.readFile(exportFile, "utf8")),
       example.graph,
     );
+    const customFile = selectedFile;
+    selectedFile = exportFile;
+    assert.deepEqual(await send(panel, { type: "import" }), example);
+    selectedFile = customFile;
 
     example.graph.edges[0].target = "missing";
     await fs.writeFile(selectedFile, JSON.stringify(example.graph), "utf8");
@@ -284,6 +320,10 @@ test("editor host: history is metadata only; draft, characters and optional calc
     assert.equal(imported.type, "state");
     assert.notEqual(imported.workflow.id, waterfall.id);
     assert.deepEqual(imported.workflow.nodes, waterfall.nodes);
+    assert.deepEqual(
+      JSON.parse(await fs.readFile(selectedFile, "utf8")),
+      waterfall,
+    );
     selectedFile = path.resolve(
       "examples/bmad/preview/bmad-agent-demo/SKILL.md",
     );

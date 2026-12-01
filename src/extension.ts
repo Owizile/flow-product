@@ -511,6 +511,13 @@ class FlowController {
         this.workflow = await this.store.saveWorkflow(m.workflow);
         void vscode.window.showInformationMessage("Flow: процесс сохранён.");
         break;
+      case "saveGraph":
+        this.editable();
+        await this.store.saveGraph(m.graph);
+        void vscode.window.showInformationMessage(
+          "Flow: процесс Custom сохранён.",
+        );
+        return;
       case "duplicate": {
         const copy = WorkflowSchema.parse({
           ...m.workflow,
@@ -531,21 +538,36 @@ class FlowController {
       }
       case "open": {
         this.editable();
-        const workflows = await this.store.workflows();
+        const [workflows, graphs] = await Promise.all([
+          this.store.workflows(),
+          this.store.graphs(),
+        ]);
         const choice = await vscode.window.showQuickPick(
-          workflows.map((w) => ({
-            label: w.name,
-            description: w.id,
-            workflow: w,
-          })),
+          [
+            ...workflows.map((workflow) => ({
+              label: workflow.name,
+              description: `Waterfall · ${workflow.id}`,
+              format: "waterfall" as const,
+              workflow,
+            })),
+            ...graphs.map(({ id, name }) => ({
+              label: name,
+              description: `Custom · ${id}`,
+              format: "custom" as const,
+              id,
+            })),
+          ],
           { title: "Открыть процесс Flow" },
         );
-        if (choice) {
-          this.workflow = choice.workflow;
-          waterfallOpened = true;
-          this.run = undefined;
-          this.events = [];
+        if (!choice) return;
+        if (choice.format === "custom") {
+          await this.previewGraph(await this.store.readGraph(choice.id));
+          return;
         }
+        this.workflow = choice.workflow;
+        waterfallOpened = true;
+        this.run = undefined;
+        this.events = [];
         break;
       }
       case "import": {

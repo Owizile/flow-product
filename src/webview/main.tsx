@@ -365,6 +365,11 @@ function App() {
     window.clearTimeout(draftTimer.current);
     send(type, { workflow, ...extra });
   };
+  const saveGraph = (type: "saveGraph" | "exportGraph") => {
+    const result = validateWorkflowGraph(custom);
+    if (result.valid) send(type, { graph: result.graph });
+    setError(result.diagnostics.map(({ message }) => message).join(" "));
+  };
   const addAgent = (stageId: string, pos?: { x: number; y: number }) => {
     if (
       locked ||
@@ -523,11 +528,12 @@ function App() {
           <button onClick={() => send("open")} disabled={active}>
             Открыть
           </button>
-          {!custom && (
-            <button onClick={() => act("save")} disabled={locked}>
-              Сохранить
-            </button>
-          )}
+          <button
+            onClick={() => (custom ? saveGraph("saveGraph") : act("save"))}
+            disabled={custom ? active : locked}
+          >
+            Сохранить
+          </button>
           {!custom && <button onClick={() => act("duplicate")}>Копия</button>}
           <button
             onClick={() => send("import")}
@@ -537,14 +543,7 @@ function App() {
             Импорт
           </button>
           <button
-            onClick={() => {
-              if (!custom) return act("export");
-              const result = validateWorkflowGraph(custom);
-              if (result.valid) send("exportGraph", { graph: result.graph });
-              setError(
-                result.diagnostics.map(({ message }) => message).join(" "),
-              );
-            }}
+            onClick={() => (custom ? saveGraph("exportGraph") : act("export"))}
           >
             Экспорт
           </button>
