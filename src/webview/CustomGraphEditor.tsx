@@ -8,6 +8,7 @@ import {
 } from "../shared/workflow-graph";
 import "./custom-graph.css";
 import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
+import type { Attempt } from "../shared/model";
 
 export const gridPosition = (index: number) => ({
   x: (index % 3) * 350,
@@ -44,10 +45,14 @@ export function upgradeGridPositions(graph: WorkflowGraph): WorkflowGraph {
 
 export function CustomGraphEditor({
   graph,
+  attempts,
+  locked,
   onChange,
   onPickSkill,
 }: {
   graph: WorkflowGraph;
+  attempts?: Attempt[];
+  locked: boolean;
   onChange: (next: WorkflowGraph) => void;
   onPickSkill: (nodeId?: string) => void;
 }) {
@@ -70,6 +75,9 @@ export function CustomGraphEditor({
   const validEdge = graph.edges.some(({ id }) => id === edgeId);
   const nodes = useMemo<CardNode[]>(() => {
     let number = 0;
+    const statuses = new Map(
+      attempts?.map(({ nodeId, status }) => [nodeId, status]),
+    );
     return graph.nodes.map((item, index) => ({
       id: item.id,
       type: item.type,
@@ -78,17 +86,19 @@ export function CustomGraphEditor({
         node: item,
         number: item.type === "agent" ? ++number : 0,
         selected: item.id === selectedId,
-        locked: false,
+        locked,
+        status: statuses.get(item.id),
         limits: { label: 200, task: 100000 },
         select: setSelectedId,
         update: (_, patch) => {
-          if (item.type === "agent") changeNode({ ...item, ...patch });
+          if (!locked && item.type === "agent")
+            changeNode({ ...item, ...patch });
         },
       },
       selected: item.id === selectedId,
       ariaLabel: item.label,
     }));
-  }, [graph, onChange, selectedId]);
+  }, [graph, onChange, selectedId, attempts, locked]);
   const names = useMemo(
     () => new Map(graph.nodes.map(({ id, label }) => [id, label])),
     [graph.nodes],
@@ -149,6 +159,7 @@ export function CustomGraphEditor({
   }
 
   function connect(source: string, target: string) {
+    if (locked) return;
     const sourceNode = graph.nodes.find(({ id }) => id === source);
     if (!sourceNode) return;
     const id = crypto.randomUUID();
@@ -192,6 +203,8 @@ export function CustomGraphEditor({
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
+          nodesDraggable={!locked}
+          nodesConnectable={!locked}
           onEdgeClick={(_, edge) => setEdgeId(edge.id)}
           isValidConnection={({ source, target, sourceHandle, targetHandle }) =>
             source !== target &&
@@ -200,6 +213,7 @@ export function CustomGraphEditor({
           }
           onConnect={({ source, target }) => connect(source, target)}
           onNodesChange={(changes) => {
+            if (locked) return;
             const positions = new Map(
               changes.flatMap((change) =>
                 change.type === "position" && change.position
@@ -236,12 +250,15 @@ export function CustomGraphEditor({
         aria-label="Редактирование графа"
       >
         <div className="graph-editor-buttons">
-          <button onClick={addAgent} disabled={graph.nodes.length >= 200}>
+          <button
+            onClick={addAgent}
+            disabled={locked || graph.nodes.length >= 200}
+          >
             Добавить агента
           </button>
           <button
             onClick={() => onPickSkill()}
-            disabled={graph.nodes.length >= 200}
+            disabled={locked || graph.nodes.length >= 200}
           >
             Добавить навык
           </button>
@@ -294,6 +311,7 @@ export function CustomGraphEditor({
               <input
                 value={selected.label}
                 maxLength={200}
+                disabled={locked}
                 onChange={(event) =>
                   changeNode({ ...selected, label: event.target.value })
                 }
@@ -306,6 +324,7 @@ export function CustomGraphEditor({
                   <input
                     value={selected.role}
                     maxLength={200}
+                    disabled={locked}
                     onChange={(event) =>
                       changeNode({ ...selected, role: event.target.value })
                     }
@@ -316,6 +335,7 @@ export function CustomGraphEditor({
                   <textarea
                     value={selected.task}
                     maxLength={100000}
+                    disabled={locked}
                     onChange={(event) =>
                       changeNode({ ...selected, task: event.target.value })
                     }
@@ -328,12 +348,15 @@ export function CustomGraphEditor({
                   Путь к навыку
                   <input value={selected.skillPath} readOnly />
                 </label>
-                <button onClick={() => onPickSkill(selected.id)}>
+                <button
+                  onClick={() => onPickSkill(selected.id)}
+                  disabled={locked}
+                >
                   Выбрать другой SKILL.md
                 </button>
               </>
             )}
-            <button onClick={() => removeNode(selected.id)}>
+            <button onClick={() => removeNode(selected.id)} disabled={locked}>
               Удалить узел
             </button>
           </>
@@ -372,7 +395,7 @@ export function CustomGraphEditor({
               </select>
             </label>
             <button
-              disabled={!validSource || !validTarget}
+              disabled={locked || !validSource || !validTarget}
               onClick={() => connect(sourceId, targetId)}
             >
               Добавить связь
@@ -395,7 +418,7 @@ export function CustomGraphEditor({
                   </select>
                 </label>
                 <button
-                  disabled={!validEdge}
+                  disabled={locked || !validEdge}
                   onClick={() => {
                     onChange({
                       ...graph,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WorkflowGraphSchema, type WorkflowGraph } from "./workflow-graph";
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 const position = z.object({ x: z.number().finite(), y: z.number().finite() });
@@ -112,7 +113,7 @@ export interface Run {
   schemaVersion: 1;
   id: string;
   workflowId: string;
-  snapshot: Workflow;
+  snapshot: Workflow | WorkflowGraph;
   createdAt: number;
   status: RunStatus;
   attempts: Attempt[];
@@ -173,7 +174,7 @@ export const RunSchema = z
     schemaVersion: z.literal(1),
     id,
     workflowId: id,
-    snapshot: WorkflowSchema,
+    snapshot: z.lazy(() => z.union([WorkflowSchema, WorkflowGraphSchema])),
     createdAt: z.number(),
     status: z.enum([
       "created",

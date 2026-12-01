@@ -80,6 +80,9 @@ export const MessageSchema = z.discriminatedUnion("type", [
     .strict(),
   withWorkflow("play"),
   z
+    .object({ type: z.literal("playGraph"), graph: WorkflowGraphSchema })
+    .strict(),
+  z
     .object({
       type: z.literal("startFrom"),
       workflow: WorkflowSchema,
