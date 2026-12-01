@@ -35,7 +35,11 @@ test("BMAD import is bound to the approved preview and persists the agent in the
     changed: false,
   });
   const reloaded = new BmadAgentLibrary(new WorkspaceStore(root));
-  const [{ id, ...agent }] = await reloaded.list();
+  const {
+    agents: [{ id, ...agent }],
+    issue,
+  } = await reloaded.list();
+  assert.equal(issue, undefined);
   assert.match(id, /^[a-f0-9]{64}$/);
   assert.deepEqual(agent, approved.preview.agent);
   await assert.rejects(() => library.confirm(approved.requestId), /устарел/);
@@ -64,7 +68,40 @@ test("BMAD import rechecks resources and persona before writing", async (t) => {
   );
   const invalid = await library.preview(file);
   await assert.rejects(() => library.confirm(invalid.requestId), /устарел/);
-  assert.deepEqual(await library.list(), []);
+  assert.deepEqual(await library.list(), { agents: [] });
+});
+
+test("BMAD library keeps valid agents readable and preserves a damaged record on reimport", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "flow-bmad-damaged-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const library = new BmadAgentLibrary(new WorkspaceStore(root));
+  const file = path.join(sample, "SKILL.md");
+  await library.confirm((await library.preview(file)).requestId);
+  const {
+    agents: [valid],
+  } = await library.list();
+  const folder = path.join(root, ".waterfall-flow/bmad-agents");
+  const unrelated = path.join(folder, `${"a".repeat(64)}.json`);
+  const incorrectId = { ...valid, id: "b".repeat(64) };
+  await fs.writeFile(unrelated, "broken JSON");
+  await fs.writeFile(
+    path.join(folder, `${incorrectId.id}.json`),
+    JSON.stringify(incorrectId),
+  );
+  assert.deepEqual(await library.list(), {
+    agents: [valid],
+    issue: "Повреждённых записей BMAD пропущено: 2",
+  });
+
+  const damaged = path.join(folder, `${valid.id}.json`);
+  await fs.writeFile(damaged, "original corrupted record");
+  const confirmation = await library.preview(file);
+  await assert.rejects(
+    () => library.confirm(confirmation.requestId),
+    /повреждена/,
+  );
+  assert.equal(await fs.readFile(damaged, "utf8"), "original corrupted record");
+  assert.equal((await library.list()).agents.length, 0);
 });
 
 test("BMAD preview shows persona, instructions and verified resources without modifying the package", async () => {

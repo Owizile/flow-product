@@ -159,6 +159,7 @@ export const HostStateSchema = z
       .default([]),
     reduceMotion: z.boolean(),
     bmadAgents: z.array(BmadLibraryAgentSchema).default([]),
+    bmadLibraryIssue: z.string().optional(),
     preferences: UiPreferencesSchema.optional(),
     tool: RuntimeToolSchema.optional(),
   })

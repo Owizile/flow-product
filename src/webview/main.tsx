@@ -90,6 +90,7 @@ type State = {
   icons: Record<string, string>;
   characters: Array<{ path: string; name: string; url: string }>;
   bmadAgents: BmadLibraryAgent[];
+  bmadLibraryIssue?: string;
   reduceMotion: boolean;
   tool?: RuntimeTool;
 };
@@ -661,7 +662,7 @@ function App() {
       <section className="workspace">
         {custom ? (
           <>
-            {state.bmadAgents.length > 0 && (
+            {(state.bmadAgents.length > 0 || state.bmadLibraryIssue) && (
               <aside
                 className="library"
                 aria-label="Библиотека"
@@ -669,6 +670,7 @@ function App() {
               >
                 <BmadLibrary
                   agents={state.bmadAgents}
+                  issue={state.bmadLibraryIssue}
                   disabled={active || custom.nodes.length >= 200}
                   onAdd={(agent) =>
                     setCustomGraph((graph) =>
@@ -763,8 +765,12 @@ function App() {
                   Соедините навык с верхней точкой карточки агента.
                 </small>
               </div>
-              {state.bmadAgents.length > 0 && (
-                <BmadLibrary agents={state.bmadAgents} disabled={true} />
+              {(state.bmadAgents.length > 0 || state.bmadLibraryIssue) && (
+                <BmadLibrary
+                  agents={state.bmadAgents}
+                  issue={state.bmadLibraryIssue}
+                  disabled
+                />
               )}
               <div className="library-bottom">
                 <span>Локальная рабочая область</span>

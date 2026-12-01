@@ -16,35 +16,49 @@ export class BmadAgentLibrary {
 
   constructor(private readonly store: WorkspaceStore) {}
 
-  async list(): Promise<BmadLibraryAgent[]> {
-    const folder = await inside(this.store.root, directory, false);
-    const files = await fs
-      .readdir(folder, { withFileTypes: true })
-      .catch((error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return [];
-        throw error;
-      });
-    const agents = await Promise.all(
-      files
-        .filter(
-          (file) => file.isFile() && /^[a-f0-9]{64}\.json$/.test(file.name),
-        )
-        .map(async ({ name }) => {
-          const file = await inside(
-            this.store.root,
-            path.join(directory, name),
-          );
-          const agent = BmadLibraryAgentSchema.parse(
-            JSON.parse(await fs.readFile(file, "utf8")),
-          );
-          if (name !== `${agent.id}.json`)
-            throw new Error("Запись библиотеки BMAD повреждена.");
-          return agent;
+  async list(): Promise<{ agents: BmadLibraryAgent[]; issue?: string }> {
+    let files;
+    try {
+      const folder = await inside(this.store.root, directory, false);
+      files = await fs.readdir(folder, { withFileTypes: true });
+    } catch (error) {
+      return {
+        agents: [],
+        ...((error as NodeJS.ErrnoException).code !== "ENOENT" && {
+          issue: "Не удалось прочитать библиотеку BMAD.",
         }),
+      };
+    }
+    const records = await Promise.all(
+      files
+        .filter(({ name }) => /^[a-f0-9]{64}\.json$/.test(name))
+        .map((file) =>
+          file.isFile()
+            ? this.read(file.name).catch(() => undefined)
+            : undefined,
+        ),
     );
-    return agents.sort(
-      (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+    const agents = records
+      .filter((agent) => agent !== undefined)
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    const damaged = records.length - agents.length;
+    return {
+      agents,
+      ...(damaged > 0 && {
+        issue: "Повреждённых записей BMAD пропущено: " + damaged,
+      }),
+    };
+  }
+
+  private async read(name: string): Promise<BmadLibraryAgent> {
+    const file = await inside(this.store.root, path.join(directory, name));
+    const agent = BmadLibraryAgentSchema.parse(
+      JSON.parse(await fs.readFile(file, "utf8")),
     );
+    const { id, ...data } = agent;
+    if (name !== `${id}.json` || id !== agentId(data))
+      throw new Error("Запись библиотеки BMAD повреждена.");
+    return agent;
   }
 
   async preview(selectedFile: string) {
@@ -72,7 +86,25 @@ export class BmadAgentLibrary {
     const agent = libraryAgent(preview);
     if (!agent || agent.id !== selection.id)
       return { changed: true as const, preview };
-    await this.store.atomic(path.join(directory, `${agent.id}.json`), agent);
+    const name = `${agent.id}.json`;
+    const relative = path.join(directory, name);
+    await inside(this.store.root, relative, false);
+    const existing = await fs
+      .lstat(path.join(this.store.root, relative))
+      .catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return undefined;
+        throw error;
+      });
+    if (existing) {
+      try {
+        if (!existing.isFile()) throw new Error("Запись не является файлом.");
+        await this.read(name);
+      } catch {
+        throw new Error(
+          "Запись агента в библиотеке BMAD повреждена. Исходная запись сохранена.",
+        );
+      }
+    } else await this.store.atomic(relative, agent);
     return { changed: false as const };
   }
 }
@@ -81,8 +113,9 @@ function libraryAgent(
   preview: BmadPreviewResult,
 ): BmadLibraryAgent | undefined {
   if (!preview.agent || preview.diagnostics.length) return undefined;
-  const id = createHash("sha256")
-    .update(JSON.stringify(preview.agent))
-    .digest("hex");
-  return { ...preview.agent, id };
+  return { ...preview.agent, id: agentId(preview.agent) };
+}
+
+function agentId(agent: NonNullable<BmadPreviewResult["agent"]>): string {
+  return createHash("sha256").update(JSON.stringify(agent)).digest("hex");
 }

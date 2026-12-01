@@ -373,6 +373,7 @@ class FlowController {
           .toString(),
       }),
     );
+    const bmadLibrary = await this.bmadLibrary.list();
     await this.panel.webview.postMessage({
       type: "state",
       workflow: this.workflow,
@@ -384,7 +385,8 @@ class FlowController {
       history,
       icons,
       characters,
-      bmadAgents: await this.bmadLibrary.list(),
+      bmadAgents: bmadLibrary.agents,
+      bmadLibraryIssue: bmadLibrary.issue,
       preferences: this.context.workspaceState.get("flow.uiPreferences"),
       reduceMotion: vscode.workspace
         .getConfiguration("flow")
