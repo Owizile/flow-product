@@ -15,21 +15,27 @@ const diagnostic = z
   })
   .strict();
 
+const BmadAgentSchema = z
+  .object({
+    name: z.string(),
+    title: z.string(),
+    role: z.string(),
+    instructions: z.string(),
+    resources: z.array(z.string()),
+  })
+  .strict();
+
+export const BmadLibraryAgentSchema = BmadAgentSchema.extend({
+  id: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
 export const BmadPreviewSchema = z
   .object({
-    agent: z
-      .object({
-        name: z.string(),
-        title: z.string(),
-        role: z.string(),
-        instructions: z.string(),
-        resources: z.array(z.string()),
-      })
-      .strict()
-      .optional(),
+    agent: BmadAgentSchema.optional(),
     diagnostics: z.array(diagnostic),
   })
   .strict();
 
 export type BmadPreviewResult = z.infer<typeof BmadPreviewSchema>;
 export type BmadDiagnostic = z.infer<typeof diagnostic>;
+export type BmadLibraryAgent = z.infer<typeof BmadLibraryAgentSchema>;

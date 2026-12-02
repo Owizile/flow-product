@@ -2,7 +2,7 @@ import { z } from "zod";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
 import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
 import { GraphSkillNodeSchema, WorkflowGraphSchema } from "./workflow-graph";
-import { BmadPreviewSchema } from "./bmad-preview";
+import { BmadLibraryAgentSchema, BmadPreviewSchema } from "./bmad-preview";
 const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
 const withWorkflow = <T extends string>(type: T) =>
@@ -65,17 +65,35 @@ export const MessageSchema = z.discriminatedUnion("type", [
     .strict(),
   plain("open"),
   plain("import"),
+  z
+    .object({
+      type: z.literal("confirmBmadImport"),
+      requestId: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("cancelBmadImport"),
+      requestId: z.string().uuid(),
+    })
+    .strict(),
   plain("stop"),
   plain("history"),
   withWorkflow("draft"),
   withWorkflow("sampleSkill"),
   withWorkflow("save"),
+  z
+    .object({ type: z.literal("saveGraph"), graph: WorkflowGraphSchema })
+    .strict(),
   withWorkflow("duplicate"),
   withWorkflow("export"),
   z
     .object({ type: z.literal("exportGraph"), graph: WorkflowGraphSchema })
     .strict(),
   withWorkflow("play"),
+  z
+    .object({ type: z.literal("playGraph"), graph: WorkflowGraphSchema })
+    .strict(),
   z
     .object({
       type: z.literal("startFrom"),
@@ -146,6 +164,8 @@ export const HostStateSchema = z
       )
       .default([]),
     reduceMotion: z.boolean(),
+    bmadAgents: z.array(BmadLibraryAgentSchema).default([]),
+    bmadLibraryIssue: z.string().optional(),
     preferences: UiPreferencesSchema.optional(),
     tool: RuntimeToolSchema.optional(),
   })
@@ -173,6 +193,10 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   z
-    .object({ type: z.literal("bmadPreview"), preview: BmadPreviewSchema })
+    .object({
+      type: z.literal("bmadPreview"),
+      preview: BmadPreviewSchema,
+      requestId: z.string().uuid().optional(),
+    })
     .strict(),
 ]);

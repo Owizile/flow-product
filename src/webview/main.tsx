@@ -53,10 +53,15 @@ import {
 } from "./CustomGraphEditor";
 import {
   validateWorkflowGraph,
+  validateWorkflowGraphForRun,
   WorkflowGraphSchema,
 } from "../shared/workflow-graph";
 import { BmadPreviewDialog } from "./BmadPreviewDialog";
-import type { BmadPreviewResult } from "../shared/bmad-preview";
+import { BmadLibrary } from "./BmadLibrary";
+import type {
+  BmadLibraryAgent,
+  BmadPreviewResult,
+} from "../shared/bmad-preview";
 import { FLOW_VERSION } from "../shared/version";
 
 declare const __FLOW_BUILD_CHANNEL__: "develop" | "release";
@@ -85,6 +90,8 @@ type State = {
   history: Run[];
   icons: Record<string, string>;
   characters: Array<{ path: string; name: string; url: string }>;
+  bmadAgents: BmadLibraryAgent[];
+  bmadLibraryIssue?: string;
   reduceMotion: boolean;
   tool?: RuntimeTool;
 };
@@ -121,7 +128,10 @@ function App() {
   const skillRequest = useRef<{ id: string; nodeId?: string }>();
   const lastValidCustomGraph = useRef(customGraph);
   const custom = editorMode === "custom" ? customGraph : undefined;
-  const [bmadPreview, setBmadPreview] = useState<BmadPreviewResult>();
+  const [bmadPreview, setBmadPreview] = useState<{
+    preview: BmadPreviewResult;
+    requestId?: string;
+  }>();
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
   const [workflow, setWorkflow] = useState<Workflow>(() => {
@@ -138,6 +148,7 @@ function App() {
   );
   const [expanded, setExpanded] = useState(false);
   const draftTimer = useRef<number>();
+  const displayedRun = useRef<string>();
   const measured = useRef<Record<string, { width: number; height: number }>>(
     {},
   );
@@ -157,8 +168,18 @@ function App() {
         }
         setState(message);
         setWorkflow(message.workflow);
-        if (message.waterfallOpened || message.active)
+        const incomingRun = message.run;
+        if (incomingRun?.snapshot.schemaVersion === 2) {
+          if (displayedRun.current !== incomingRun.id) {
+            skillRequest.current = undefined;
+            setCustomGraph(incomingRun.snapshot);
+            setCustomGraphRevision((revision) => revision + 1);
+            setEditorMode("custom");
+          }
+        } else if (message.waterfallOpened || message.active) {
           setEditorMode("waterfall");
+        }
+        displayedRun.current = incomingRun?.id;
         setError("");
       } else if (message.type === "history") {
         setState((current) =>
@@ -206,7 +227,7 @@ function App() {
       } else if (message.type === "graphPreviewError") {
         setError(message.diagnostics.join(" "));
       } else if (message.type === "bmadPreview") {
-        setBmadPreview(message.preview);
+        setBmadPreview(message);
       } else setError(message.message);
     };
     window.addEventListener("message", receive);
@@ -214,8 +235,16 @@ function App() {
     return () => window.removeEventListener("message", receive);
   }, []);
   const active = !!state?.active;
-  const locked = active || !!state?.run;
-  const run = state?.run;
+  const currentRun = state?.run;
+  const run = custom
+    ? currentRun?.snapshot.schemaVersion === 2 &&
+      currentRun.workflowId === custom.id
+      ? currentRun
+      : undefined
+    : currentRun?.snapshot.schemaVersion === 1
+      ? currentRun
+      : undefined;
+  const locked = active || (!custom && !!run);
   useEffect(() => {
     const siteStyle = document.documentElement.style;
     const presetSize = INTERFACE_FONT_SIZES[preferences.size];
@@ -262,6 +291,13 @@ function App() {
     setStartStage(next?.id || method?.stages[0]?.id || "requirements");
   }, [run?.id, workflow.methodologyId]);
   const errors = useMemo(() => validateWorkflow(workflow), [workflow]);
+  const customReadiness = useMemo(
+    () => (custom ? validateWorkflowGraphForRun(custom) : undefined),
+    [custom],
+  );
+  const runError = customReadiness
+    ? customReadiness.diagnostics[0]?.message
+    : errors[0];
   const update = useCallback(
     (id: string, patch: Partial<AgentNode>) => {
       if (locked) return;
@@ -361,9 +397,22 @@ function App() {
   const attempt = run?.attempts.find((a) => a.nodeId === selected);
   const completed =
     run?.attempts.filter((a) => a.status === "completed").length || 0;
+  const runSize = custom
+    ? custom.nodes.filter(({ type }) => type === "agent").length
+    : (method?.stages.length ?? 6);
+  const executionEvents = run ? (state?.events ?? []) : [];
+  const attemptName = (nodeId: string, stageId = nodeId) =>
+    custom
+      ? (custom.nodes.find(({ id }) => id === nodeId)?.label ?? nodeId)
+      : (method?.stages.find(({ id }) => id === stageId)?.label ?? nodeId);
   const act = (type: string, extra: Record<string, unknown> = {}) => {
     window.clearTimeout(draftTimer.current);
     send(type, { workflow, ...extra });
+  };
+  const saveGraph = (type: "saveGraph" | "exportGraph") => {
+    const result = validateWorkflowGraph(custom);
+    if (result.valid) send(type, { graph: result.graph });
+    setError(result.diagnostics.map(({ message }) => message).join(" "));
   };
   const addAgent = (stageId: string, pos?: { x: number; y: number }) => {
     if (
@@ -500,7 +549,7 @@ function App() {
             title={(custom ?? workflow).name}
             rows={1}
             maxLength={200}
-            disabled={!custom && locked}
+            disabled={locked}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing)
                 event.preventDefault();
@@ -523,11 +572,12 @@ function App() {
           <button onClick={() => send("open")} disabled={active}>
             Открыть
           </button>
-          {!custom && (
-            <button onClick={() => act("save")} disabled={locked}>
-              Сохранить
-            </button>
-          )}
+          <button
+            onClick={() => (custom ? saveGraph("saveGraph") : act("save"))}
+            disabled={custom ? active : locked}
+          >
+            Сохранить
+          </button>
           {!custom && <button onClick={() => act("duplicate")}>Копия</button>}
           <button
             onClick={() => send("import")}
@@ -537,37 +587,31 @@ function App() {
             Импорт
           </button>
           <button
-            onClick={() => {
-              if (!custom) return act("export");
-              const result = validateWorkflowGraph(custom);
-              if (result.valid) send("exportGraph", { graph: result.graph });
-              setError(
-                result.diagnostics.map(({ message }) => message).join(" "),
-              );
-            }}
+            onClick={() => (custom ? saveGraph("exportGraph") : act("export"))}
           >
             Экспорт
           </button>
         </div>
         <div
           className="run-actions"
-          hidden={!!custom}
           role="group"
           aria-label="Управление запуском"
         >
-          <select
-            className="toolbar-select"
-            aria-label="Начать с этапа"
-            value={startStage}
-            disabled={active}
-            onChange={(e) => setStartStage(e.currentTarget.value)}
-          >
-            {method?.stages.map((stage) => (
-              <option key={stage.id} value={stage.id}>
-                С этапа: {stage.label}
-              </option>
-            ))}
-          </select>
+          {!custom && (
+            <select
+              className="toolbar-select"
+              aria-label="Начать с этапа"
+              value={startStage}
+              disabled={active}
+              onChange={(e) => setStartStage(e.currentTarget.value)}
+            >
+              {method?.stages.map((stage) => (
+                <option key={stage.id} value={stage.id}>
+                  С этапа: {stage.label}
+                </option>
+              ))}
+            </select>
+          )}
           {active ? (
             <button className="stop" onClick={() => send("stop")}>
               ■ Остановить
@@ -577,6 +621,11 @@ function App() {
               className="play"
               onClick={() => {
                 setError("");
+                if (customReadiness) {
+                  if (customReadiness.valid)
+                    send("playGraph", { graph: customReadiness.graph });
+                  return;
+                }
                 if (run || startStage !== method?.stages[0].id)
                   send("startFrom", {
                     workflow,
@@ -585,8 +634,8 @@ function App() {
                   });
                 else act("play");
               }}
-              disabled={errors.length > 0}
-              title={errors[0] || "Запустить настоящих субагентов Codex"}
+              disabled={Boolean(runError)}
+              title={runError || "Запустить настоящих субагентов Codex"}
             >
               ▶ Запустить
             </button>
@@ -599,7 +648,7 @@ function App() {
           id="project-task"
           rows={2}
           maxLength={100000}
-          disabled={!custom && locked}
+          disabled={locked}
           value={(custom ?? workflow).task}
           placeholder="Например: создать локальный CLI для списка задач с сохранением в JSON…"
           onInput={(e) => {
@@ -608,19 +657,21 @@ function App() {
             else setWorkflow((w) => ({ ...w, task }));
           }}
         />
-        {!custom && (
-          <label className="approval-toggle">
-            <input
-              type="checkbox"
-              checked={workflow.manualApproval}
-              disabled={locked}
-              onChange={(e) =>
-                setWorkflow({ ...workflow, manualApproval: e.target.checked })
-              }
-            />{" "}
-            Принимать этапы вручную
-          </label>
-        )}
+        <label className="approval-toggle">
+          <input
+            type="checkbox"
+            checked={(custom ?? workflow).manualApproval}
+            disabled={locked}
+            onChange={(e) => {
+              const manualApproval = e.target.checked;
+              if (custom) setCustomGraph({ ...custom, manualApproval });
+              else setWorkflow({ ...workflow, manualApproval });
+            }}
+          />{" "}
+          {custom
+            ? "Принимать результаты агентов вручную"
+            : "Принимать этапы вручную"}
+        </label>
       </div>
       {(error || (!custom && errors.length > 0)) && (
         <div className="issues" role="alert">
@@ -652,17 +703,57 @@ function App() {
       )}
       <section className="workspace">
         {custom ? (
-          <CustomGraphEditor
-            key={`${custom.id}:${customGraphRevision}`}
-            graph={custom}
-            onChange={setCustomGraph}
-            onPickSkill={(nodeId) => {
-              const id = crypto.randomUUID();
-              skillRequest.current = { id, nodeId };
-              setError("");
-              send("pickGraphSkill", { requestId: id });
-            }}
-          />
+          <>
+            {(state.bmadAgents.length > 0 || state.bmadLibraryIssue) && (
+              <aside
+                className="library"
+                aria-label="Библиотека"
+                hidden={!visiblePanels.library}
+              >
+                <BmadLibrary
+                  agents={state.bmadAgents}
+                  issue={state.bmadLibraryIssue}
+                  disabled={active || custom.nodes.length >= 200}
+                  onAdd={(agent) =>
+                    setCustomGraph((graph) =>
+                      graph && graph.nodes.length < 200
+                        ? {
+                            ...graph,
+                            nodes: [
+                              ...graph.nodes,
+                              {
+                                id: crypto.randomUUID(),
+                                type: "agent",
+                                label: agent.name,
+                                role: agent.role,
+                                task: "",
+                                bmadAgentId: agent.id,
+                                sprite: "bot",
+                                position: gridPosition(graph.nodes.length),
+                              },
+                            ],
+                          }
+                        : graph,
+                    )
+                  }
+                />
+              </aside>
+            )}
+            <CustomGraphEditor
+              key={`${custom.id}:${customGraphRevision}`}
+              graph={custom}
+              bmadAgents={state.bmadAgents}
+              attempts={run?.attempts}
+              locked={active}
+              onChange={setCustomGraph}
+              onPickSkill={(nodeId) => {
+                const id = crypto.randomUUID();
+                skillRequest.current = { id, nodeId };
+                setError("");
+                send("pickGraphSkill", { requestId: id });
+              }}
+            />
+          </>
         ) : (
           <>
             <aside
@@ -720,6 +811,13 @@ function App() {
                   Соедините навык с верхней точкой карточки агента.
                 </small>
               </div>
+              {(state.bmadAgents.length > 0 || state.bmadLibraryIssue) && (
+                <BmadLibrary
+                  agents={state.bmadAgents}
+                  issue={state.bmadLibraryIssue}
+                  disabled
+                />
+              )}
               <div className="library-bottom">
                 <span>Локальная рабочая область</span>
                 <small>Codex App Server</small>
@@ -960,7 +1058,7 @@ function App() {
       <section
         className="execution"
         aria-label="Панель выполнения"
-        hidden={!!custom || !visiblePanels.execution}
+        hidden={!visiblePanels.execution}
       >
         <div className="execution-heading">
           <div className="tabs" role="group" aria-label="Разделы выполнения">
@@ -986,12 +1084,12 @@ function App() {
             <span className={active ? "live-dot" : "rest-dot"} />
             {run ? labels[run.status] : "Готов к запуску"}
             <span className="mono">
-              {completed} / {method?.stages.length || 6}
+              {completed} / {runSize}
             </span>
             <div className="progress-track">
               <i
                 style={{
-                  width: `${(completed / (method?.stages.length || 6)) * 100}%`,
+                  width: `${runSize ? (completed / runSize) * 100 : 0}%`,
                 }}
               />
             </div>
@@ -999,15 +1097,12 @@ function App() {
         </div>
         <div id="execution-content" className="execution-content">
           {tab === "activity" ? (
-            state.events.length ? (
+            executionEvents.length ? (
               <div className="event-list">
-                {state.events.slice(-80).map((e) => (
-                  <div className="event" key={e.eventId}>
+                {executionEvents.slice(-80).map((e) => (
+                  <div className="event" key={`${e.attemptId}:${e.eventId}`}>
                     <time>{new Date(e.at).toLocaleTimeString("ru-RU")}</time>
-                    <span className="event-stage">
-                      {method?.stages.find((s) => s.id === e.nodeId)?.label ||
-                        e.nodeId}
-                    </span>
+                    <span className="event-stage">{attemptName(e.nodeId)}</span>
                     <span>{e.message}</span>
                   </div>
                 ))}
@@ -1028,9 +1123,7 @@ function App() {
               {run?.attempts.map((a) => (
                 <div className="result-row" key={a.id}>
                   <div>
-                    <strong>
-                      {method?.stages.find((s) => s.id === a.stageId)?.label}
-                    </strong>
+                    <strong>{attemptName(a.nodeId, a.stageId)}</strong>
                     <small>
                       {labels[a.status]} ·{" "}
                       {a.result?.summary || a.error || "Результат ожидается"}
@@ -1046,7 +1139,7 @@ function App() {
                       </button>
                     ))}
                   </div>
-                  {!active && (
+                  {!active && !custom && (
                     <button
                       onClick={() =>
                         send("retry", { runId: run!.id, stageId: a.stageId })
@@ -1067,7 +1160,10 @@ function App() {
                 <button
                   key={r.id}
                   disabled={active}
-                  onClick={() => send("selectRun", { runId: r.id })}
+                  onClick={() => {
+                    displayedRun.current = undefined;
+                    send("selectRun", { runId: r.id });
+                  }}
                 >
                   <span>{r.snapshot.name}</span>
                   <small>
@@ -1105,8 +1201,22 @@ function App() {
       </footer>
       {bmadPreview && (
         <BmadPreviewDialog
-          preview={bmadPreview}
-          onClose={() => setBmadPreview(undefined)}
+          preview={bmadPreview.preview}
+          onClose={() => {
+            if (bmadPreview.requestId)
+              send("cancelBmadImport", { requestId: bmadPreview.requestId });
+            setBmadPreview(undefined);
+          }}
+          onImport={
+            bmadPreview.requestId
+              ? () => {
+                  send("confirmBmadImport", {
+                    requestId: bmadPreview.requestId,
+                  });
+                  setBmadPreview(undefined);
+                }
+              : undefined
+          }
         />
       )}
       {settingsOpen && (

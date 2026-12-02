@@ -2,11 +2,14 @@
 import { Background, Controls, ReactFlow, type Edge } from "@xyflow/react";
 import {
   validateWorkflowGraph,
+  type GraphDiagnostic,
   type GraphNode,
   type WorkflowGraph,
 } from "../shared/workflow-graph";
 import "./custom-graph.css";
 import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
+import type { Attempt } from "../shared/model";
+import type { BmadLibraryAgent } from "../shared/bmad-preview";
 
 export const gridPosition = (index: number) => ({
   x: (index % 3) * 350,
@@ -43,10 +46,16 @@ export function upgradeGridPositions(graph: WorkflowGraph): WorkflowGraph {
 
 export function CustomGraphEditor({
   graph,
+  bmadAgents,
+  attempts,
+  locked,
   onChange,
   onPickSkill,
 }: {
   graph: WorkflowGraph;
+  bmadAgents: BmadLibraryAgent[];
+  attempts?: Attempt[];
+  locked: boolean;
   onChange: (next: WorkflowGraph) => void;
   onPickSkill: (nodeId?: string) => void;
 }) {
@@ -54,13 +63,28 @@ export function CustomGraphEditor({
   const [sourceId, setSourceId] = useState("");
   const [targetId, setTargetId] = useState("");
   const [edgeId, setEdgeId] = useState("");
-  const [error, setError] = useState("");
+  const [rejectedConnection, setRejectedConnection] = useState<{
+    graph: WorkflowGraph;
+    diagnostics: GraphDiagnostic[];
+  }>();
+  const { diagnostics } = useMemo(() => validateWorkflowGraph(graph), [graph]);
+  const visibleDiagnostics =
+    rejectedConnection?.graph === graph
+      ? rejectedConnection.diagnostics
+      : diagnostics;
   const selected = graph.nodes.find(({ id }) => id === selectedId);
+  const bmadAgentId =
+    selected?.type === "agent" ? selected.bmadAgentId : undefined;
+  const missingBmadAgent =
+    bmadAgentId && !bmadAgents.some(({ id }) => id === bmadAgentId);
   const validSource = graph.nodes.some(({ id }) => id === sourceId);
   const validTarget = graph.nodes.some(({ id }) => id === targetId);
   const validEdge = graph.edges.some(({ id }) => id === edgeId);
   const nodes = useMemo<CardNode[]>(() => {
     let number = 0;
+    const statuses = new Map(
+      attempts?.map(({ nodeId, status }) => [nodeId, status]),
+    );
     return graph.nodes.map((item, index) => ({
       id: item.id,
       type: item.type,
@@ -69,17 +93,19 @@ export function CustomGraphEditor({
         node: item,
         number: item.type === "agent" ? ++number : 0,
         selected: item.id === selectedId,
-        locked: false,
+        locked,
+        status: statuses.get(item.id),
         limits: { label: 200, task: 100000 },
         select: setSelectedId,
         update: (_, patch) => {
-          if (item.type === "agent") changeNode({ ...item, ...patch });
+          if (!locked && item.type === "agent")
+            changeNode({ ...item, ...patch });
         },
       },
       selected: item.id === selectedId,
       ariaLabel: item.label,
     }));
-  }, [graph, onChange, selectedId]);
+  }, [graph, onChange, selectedId, attempts, locked]);
   const names = useMemo(
     () => new Map(graph.nodes.map(({ id, label }) => [id, label])),
     [graph.nodes],
@@ -96,7 +122,7 @@ export function CustomGraphEditor({
             ...edge.style,
             strokeWidth: id === edgeId ? 3 : 2,
           },
-          ariaLabel: `${names.get(source)} → ${names.get(target)}`,
+          ariaLabel: `${names.get(source) ?? source} → ${names.get(target) ?? target}`,
         };
       }),
     [graph.edges, names, edgeId],
@@ -118,7 +144,6 @@ export function CustomGraphEditor({
     };
     onChange({ ...graph, nodes: [...graph.nodes, node] });
     setSelectedId(id);
-    setError("");
   }
 
   function changeNode(node: GraphNode) {
@@ -138,10 +163,10 @@ export function CustomGraphEditor({
       ),
     });
     setSelectedId(remaining[0]?.id ?? "");
-    setError("");
   }
 
   function connect(source: string, target: string) {
+    if (locked) return;
     const sourceNode = graph.nodes.find(({ id }) => id === source);
     if (!sourceNode) return;
     const id = crypto.randomUUID();
@@ -159,12 +184,20 @@ export function CustomGraphEditor({
     };
     const result = validateWorkflowGraph(candidate);
     if (!result.valid) {
-      setError(result.diagnostics.map(({ message }) => message).join(" "));
+      setRejectedConnection({ graph, diagnostics: result.diagnostics });
       return;
     }
     onChange(result.graph);
     setEdgeId(id);
-    setError("");
+  }
+
+  function getDiagnosticAction(diagnostic: GraphDiagnostic) {
+    const edge = diagnostic.edgeIds.find((id) =>
+      graph.edges.some((item) => item.id === id),
+    );
+    if (edge) return () => setEdgeId(edge);
+    const node = diagnostic.nodeIds.find((id) => names.has(id));
+    if (node) return () => setSelectedId(node);
   }
 
   return (
@@ -177,6 +210,8 @@ export function CustomGraphEditor({
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
+          nodesDraggable={!locked}
+          nodesConnectable={!locked}
           onEdgeClick={(_, edge) => setEdgeId(edge.id)}
           isValidConnection={({ source, target, sourceHandle, targetHandle }) =>
             source !== target &&
@@ -185,6 +220,7 @@ export function CustomGraphEditor({
           }
           onConnect={({ source, target }) => connect(source, target)}
           onNodesChange={(changes) => {
+            if (locked) return;
             const positions = new Map(
               changes.flatMap((change) =>
                 change.type === "position" && change.position
@@ -221,16 +257,47 @@ export function CustomGraphEditor({
         aria-label="Редактирование графа"
       >
         <div className="graph-editor-buttons">
-          <button onClick={addAgent} disabled={graph.nodes.length >= 200}>
+          <button
+            onClick={addAgent}
+            disabled={locked || graph.nodes.length >= 200}
+          >
             Добавить агента
           </button>
           <button
             onClick={() => onPickSkill()}
-            disabled={graph.nodes.length >= 200}
+            disabled={locked || graph.nodes.length >= 200}
           >
             Добавить навык
           </button>
         </div>
+        {visibleDiagnostics.length > 0 && (
+          <div className="graph-diagnostics" role="alert">
+            <p className="error-text">
+              {rejectedConnection?.graph === graph
+                ? "Связь не добавлена"
+                : "Схема содержит ошибки"}
+            </p>
+            <ul>
+              {visibleDiagnostics.map((diagnostic, index) => {
+                const select = getDiagnosticAction(diagnostic);
+                return (
+                  <li key={index}>
+                    <span>{diagnostic.message}</span>
+                    {select && (
+                      <button
+                        type="button"
+                        onClick={select}
+                        aria-label={`Выбрать элемент — ${diagnostic.message}`}
+                      >
+                        Выбрать
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
         {selected && (
           <>
             <label>
@@ -251,6 +318,7 @@ export function CustomGraphEditor({
               <input
                 value={selected.label}
                 maxLength={200}
+                disabled={locked}
                 onChange={(event) =>
                   changeNode({ ...selected, label: event.target.value })
                 }
@@ -258,11 +326,61 @@ export function CustomGraphEditor({
             </label>
             {selected.type === "agent" ? (
               <>
+                {(bmadAgents.length > 0 || bmadAgentId) && (
+                  <label>
+                    Агент BMAD
+                    <select
+                      value={bmadAgentId ?? ""}
+                      disabled={locked}
+                      onChange={(event) => {
+                        const agent = bmadAgents.find(
+                          ({ id }) => id === event.target.value,
+                        );
+                        const task =
+                          agent &&
+                          (selected.task === agent.instructions ||
+                            selected.task.startsWith(
+                              agent.instructions + "\n",
+                            ) ||
+                            selected.task.startsWith(
+                              agent.instructions + "\r\n",
+                            ))
+                            ? selected.task
+                                .slice(agent.instructions.length)
+                                .trimStart()
+                            : selected.task;
+                        changeNode({
+                          ...selected,
+                          bmadAgentId: agent?.id,
+                          role: agent?.role ?? selected.role,
+                          task,
+                        });
+                      }}
+                    >
+                      <option value="">Не выбран</option>
+                      {missingBmadAgent && (
+                        <option value={bmadAgentId}>
+                          Агент отсутствует в библиотеке
+                        </option>
+                      )}
+                      {bmadAgents.map((agent) => (
+                        <option
+                          key={agent.id}
+                          value={agent.id}
+                          disabled={agent.role.length > 200}
+                        >
+                          @{agent.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label>
                   Роль
                   <input
                     value={selected.role}
                     maxLength={200}
+                    disabled={locked}
                     onChange={(event) =>
                       changeNode({ ...selected, role: event.target.value })
                     }
@@ -273,6 +391,7 @@ export function CustomGraphEditor({
                   <textarea
                     value={selected.task}
                     maxLength={100000}
+                    disabled={locked}
                     onChange={(event) =>
                       changeNode({ ...selected, task: event.target.value })
                     }
@@ -285,12 +404,15 @@ export function CustomGraphEditor({
                   Путь к навыку
                   <input value={selected.skillPath} readOnly />
                 </label>
-                <button onClick={() => onPickSkill(selected.id)}>
+                <button
+                  onClick={() => onPickSkill(selected.id)}
+                  disabled={locked}
+                >
                   Выбрать другой SKILL.md
                 </button>
               </>
             )}
-            <button onClick={() => removeNode(selected.id)}>
+            <button onClick={() => removeNode(selected.id)} disabled={locked}>
               Удалить узел
             </button>
           </>
@@ -329,7 +451,7 @@ export function CustomGraphEditor({
               </select>
             </label>
             <button
-              disabled={!validSource || !validTarget}
+              disabled={locked || !validSource || !validTarget}
               onClick={() => connect(sourceId, targetId)}
             >
               Добавить связь
@@ -345,20 +467,20 @@ export function CustomGraphEditor({
                     <option value="">Выберите связь</option>
                     {graph.edges.map(({ id, source, target }) => (
                       <option value={id} key={id}>
-                        {names.get(source)} → {names.get(target)}
+                        {names.get(source) ?? source} →{" "}
+                        {names.get(target) ?? target}
                       </option>
                     ))}
                   </select>
                 </label>
                 <button
-                  disabled={!validEdge}
+                  disabled={locked || !validEdge}
                   onClick={() => {
                     onChange({
                       ...graph,
                       edges: graph.edges.filter(({ id }) => id !== edgeId),
                     });
                     setEdgeId("");
-                    setError("");
                   }}
                 >
                   Удалить связь
@@ -366,11 +488,6 @@ export function CustomGraphEditor({
               </>
             )}
           </fieldset>
-        )}
-        {error && (
-          <p role="alert" className="error-text">
-            {error}
-          </p>
         )}
       </aside>
     </>

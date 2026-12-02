@@ -23,11 +23,16 @@ import {
   readSkill,
 } from "./core/orchestrator";
 import { CodexAdapter, type RequestHandler } from "./core/harness";
+import { RpcClient } from "./core/rpc";
 import { compilePrompt } from "./core/prompt";
 import { CharacterRepository } from "./core/characters";
 import { createWorkflowGraphModel } from "./shared/workflow-data";
-import { WORKFLOW_GRAPH_VERSION } from "./shared/workflow-graph";
-import { previewBmadAgent } from "./core/bmad-preview";
+import {
+  WORKFLOW_GRAPH_VERSION,
+  validateWorkflowGraphForRun,
+  type WorkflowGraph,
+} from "./shared/workflow-graph";
+import { BmadAgentLibrary } from "./core/bmad-library";
 
 const runFile = promisify(execFile);
 let controller: FlowController | undefined;
@@ -213,6 +218,7 @@ class FlowController {
   readonly panel: vscode.WebviewPanel;
   readonly store: WorkspaceStore;
   readonly orchestrator: RunOrchestrator;
+  private readonly bmadLibrary: BmadAgentLibrary;
   private workflow = createWorkflow(randomUUID);
   private run?: Run;
   private events: FlowEvent[] = [];
@@ -224,6 +230,7 @@ class FlowController {
     readonly root: string,
   ) {
     this.store = new WorkspaceStore(root);
+    this.bmadLibrary = new BmadAgentLibrary(this.store);
     const cached = WorkflowSchema.safeParse(
       context.workspaceState.get("flow.editorDraft"),
     );
@@ -240,6 +247,13 @@ class FlowController {
             handleRequest,
             config.get("stageTimeoutMinutes", 30) * 60000,
             config.get("sandboxMode", "workspace-write"),
+            () =>
+              new RpcClient(
+                vscode.workspace
+                  .getConfiguration("flow")
+                  .get("codexPath", "codex"),
+                root,
+              ),
           ),
           consent,
         );
@@ -302,7 +316,8 @@ class FlowController {
     try {
       if (this.orchestrator.active && this.orchestrator.current) {
         this.run = structuredClone(this.orchestrator.current);
-        this.workflow = this.run.snapshot;
+        if (this.run.snapshot.schemaVersion === 1)
+          this.workflow = this.run.snapshot;
         this.events = await this.store.events(this.run.id);
       } else await this.store.history(true);
       await this.sendState();
@@ -322,12 +337,18 @@ class FlowController {
         "Запуск активен. Для изменения процесса дождитесь завершения или нажмите Stop.",
       );
   }
-  private async authorizeSkills(w: Workflow): Promise<void> {
+  private async authorizeSkills(w: Workflow | WorkflowGraph): Promise<void> {
     const permitted = new Set(
       this.context.workspaceState.get<string[]>("flow.selectedSkills", []),
     );
     for (const n of w.nodes)
-      if (n.type === "skill") {
+      if (
+        n.type === "skill" &&
+        (w.schemaVersion === 1 ||
+          w.edges.some(
+            ({ type, source }) => type === "uses-skill" && source === n.id,
+          ))
+      ) {
         const absolute = path.resolve(this.root, n.skillPath);
         try {
           await inside(this.root, absolute);
@@ -371,6 +392,7 @@ class FlowController {
           .toString(),
       }),
     );
+    const bmadLibrary = await this.bmadLibrary.list();
     await this.panel.webview.postMessage({
       type: "state",
       workflow: this.workflow,
@@ -382,6 +404,8 @@ class FlowController {
       history,
       icons,
       characters,
+      bmadAgents: bmadLibrary.agents,
+      bmadLibraryIssue: bmadLibrary.issue,
       preferences: this.context.workspaceState.get("flow.uiPreferences"),
       reduceMotion: vscode.workspace
         .getConfiguration("flow")
@@ -511,6 +535,13 @@ class FlowController {
         this.workflow = await this.store.saveWorkflow(m.workflow);
         void vscode.window.showInformationMessage("Flow: процесс сохранён.");
         break;
+      case "saveGraph":
+        this.editable();
+        await this.store.saveGraph(m.graph);
+        void vscode.window.showInformationMessage(
+          "Flow: процесс Custom сохранён.",
+        );
+        return;
       case "duplicate": {
         const copy = WorkflowSchema.parse({
           ...m.workflow,
@@ -531,21 +562,36 @@ class FlowController {
       }
       case "open": {
         this.editable();
-        const workflows = await this.store.workflows();
+        const [workflows, graphs] = await Promise.all([
+          this.store.workflows(),
+          this.store.graphs(),
+        ]);
         const choice = await vscode.window.showQuickPick(
-          workflows.map((w) => ({
-            label: w.name,
-            description: w.id,
-            workflow: w,
-          })),
+          [
+            ...workflows.map((workflow) => ({
+              label: workflow.name,
+              description: `Waterfall · ${workflow.id}`,
+              format: "waterfall" as const,
+              workflow,
+            })),
+            ...graphs.map(({ id, name }) => ({
+              label: name,
+              description: `Custom · ${id}`,
+              format: "custom" as const,
+              id,
+            })),
+          ],
           { title: "Открыть процесс Flow" },
         );
-        if (choice) {
-          this.workflow = choice.workflow;
-          waterfallOpened = true;
-          this.run = undefined;
-          this.events = [];
+        if (!choice) return;
+        if (choice.format === "custom") {
+          await this.previewGraph(await this.store.readGraph(choice.id));
+          return;
         }
+        this.workflow = choice.workflow;
+        waterfallOpened = true;
+        this.run = undefined;
+        this.events = [];
         break;
       }
       case "import": {
@@ -558,11 +604,9 @@ class FlowController {
         if (!files?.[0]) return;
         const file = files[0].fsPath;
         if (path.extname(file).toLowerCase() === ".md") {
-          const preview = await previewBmadAgent(file, this.root);
-          await this.panel.webview.postMessage({
-            type: "bmadPreview",
-            preview,
-          });
+          await this.panel.webview.postMessage(
+            await this.bmadLibrary.preview(file),
+          );
           return;
         }
         const value = JSON.parse(await fs.readFile(file, "utf8"));
@@ -581,6 +625,27 @@ class FlowController {
         this.events = [];
         void vscode.window.showInformationMessage(
           "Flow: импортировано. Повторно выберите навыки и локальные иконки.",
+        );
+        break;
+      }
+      case "cancelBmadImport":
+        this.bmadLibrary.cancel(m.requestId);
+        return;
+      case "confirmBmadImport": {
+        this.editable();
+        const result = await this.bmadLibrary.confirm(m.requestId);
+        if (result.changed) {
+          await this.panel.webview.postMessage({
+            type: "bmadPreview",
+            preview: result.preview,
+          });
+          void vscode.window.showWarningMessage(
+            "Пакет BMAD изменился после предпросмотра. Выберите его заново.",
+          );
+          return;
+        }
+        void vscode.window.showInformationMessage(
+          "Flow: агент BMAD добавлен в библиотеку.",
         );
         break;
       }
@@ -625,6 +690,13 @@ class FlowController {
         const label = path.basename(path.dirname(selected));
         if (m.type === "pickGraphSkill") {
           await readSkill(this.root, { label, skillPath });
+          const allowed = this.context.workspaceState.get<string[]>(
+            "flow.selectedSkills",
+            [],
+          );
+          await this.context.workspaceState.update("flow.selectedSkills", [
+            ...new Set([...allowed, selected]),
+          ]);
           await this.panel.webview.postMessage({
             type: "graphSkill",
             requestId: m.requestId,
@@ -709,6 +781,29 @@ class FlowController {
         if (choice) await vscode.env.clipboard.writeText(prompt);
         return;
       }
+      case "playGraph": {
+        this.editable();
+        const result = validateWorkflowGraphForRun(m.graph);
+        if (!result.valid)
+          throw new Error(
+            result.diagnostics.map(({ message }) => message).join("\n"),
+          );
+        await this.authorizeSkills(result.graph);
+        await this.verifyExecutable();
+        this.events = [];
+        void this.orchestrator.startCustom(result.graph).then(
+          async (run) => {
+            this.run = run;
+            await this.sendState();
+          },
+          (e) =>
+            this.panel.webview.postMessage({
+              type: "error",
+              message: e.message,
+            }),
+        );
+        return;
+      }
       case "startFrom":
       case "play": {
         this.editable();
@@ -750,6 +845,8 @@ class FlowController {
           (r) => r.id === m.runId,
         );
         if (!previous) throw new Error("Запуск не найден.");
+        if (previous.snapshot.schemaVersion !== 1)
+          throw new Error("Для Custom запустите граф целиком.");
         const choice = await vscode.window.showWarningMessage(
           "Повтор создаст ревизию; последующие результаты станут неактуальными. Уже внесённые изменения и внедрение не откатываются.",
           { modal: true },
@@ -778,7 +875,10 @@ class FlowController {
         this.editable();
         this.run = (await this.store.history()).find((r) => r.id === m.runId);
         if (this.run) {
-          this.workflow = this.run.snapshot;
+          if (this.run.snapshot.schemaVersion === 1) {
+            this.workflow = this.run.snapshot;
+            waterfallOpened = true;
+          }
           this.events = await this.store.events(this.run.id);
         }
         break;
@@ -803,6 +903,9 @@ class FlowController {
     await installAgents(this.context, this.root, false);
     for (const n of w.nodes)
       if (n.type === "agent") await loadRole(this.root, n.role);
+    await this.verifyExecutable();
+  }
+  private async verifyExecutable(): Promise<void> {
     const executable = vscode.workspace
       .getConfiguration("flow")
       .get("codexPath", "codex");

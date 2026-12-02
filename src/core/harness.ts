@@ -255,9 +255,10 @@ export class CodexAdapter implements ToolAdapter {
         );
       settle({ status: "completed", result, sawSubagent });
     };
-    rpc.onDisconnect = () => {
-      send("disconnected", "Соединение с Codex потеряно.");
-      fail("transport_interrupted", "Соединение с Codex потеряно.");
+    rpc.onDisconnect = (error) => {
+      const message = `Соединение с Codex потеряно. ${error.message}`;
+      send("disconnected", message);
+      fail("transport_interrupted", message);
     };
     rpc.onRequest = async (method, p) => {
       if (!relevant(p)) throw new Error("Запрос другой сессии.");

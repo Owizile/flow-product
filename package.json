@@ -2,7 +2,7 @@
   "name": "flow-waterfall",
   "displayName": "Flow — Waterfall для Codex",
   "description": "Визуальные цепочки субагентов Codex по методике Waterfall",
-  "version": "0.5.4",
+  "version": "0.6.3",
   "publisher": "flow-education",
   "license": "MIT",
   "engines": {

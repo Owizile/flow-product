@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { WorkflowSchema, validateWorkflow } from "./model";
+import { BmadLibraryAgentSchema } from "./bmad-preview";
 
 /** A separate format: existing version-1 storage and execution are unchanged. */
 export const WORKFLOW_GRAPH_VERSION = 2 as const;
@@ -28,6 +29,7 @@ export const GraphAgentNodeSchema = z
     type: z.literal("agent"),
     role: label,
     task: z.string().max(100000),
+    bmadAgentId: BmadLibraryAgentSchema.shape.id.optional(),
     // Retained as an optional migration hint, never an execution order or role rule.
     stageId: identifier.optional(),
     allowDelegation: z.boolean().optional(),
@@ -84,7 +86,10 @@ export type GraphDiagnosticCode =
   | "self-edge"
   | "invalid-edge-type"
   | "duplicate-edge"
-  | "cycle";
+  | "cycle"
+  | "empty-agent-list"
+  | "missing-project-task"
+  | "missing-agent-task";
 
 export interface GraphDiagnostic {
   code: GraphDiagnosticCode;
@@ -104,13 +109,9 @@ export function validateWorkflowGraph(value: unknown): GraphValidation {
   if (!parsed.success) {
     return {
       valid: false,
-      diagnostics: parsed.error.issues.map((issue) => ({
-        code: "schema-invalid",
-        message: `${issue.path.join(".") || "graph"}: ${issue.message}`,
-        nodeIds: [],
-        edgeIds: [],
-        path: issue.path,
-      })),
+      diagnostics: parsed.error.issues.map((issue) =>
+        schemaDiagnostic(value, issue),
+      ),
     };
   }
 
@@ -121,24 +122,26 @@ export function validateWorkflowGraph(value: unknown): GraphValidation {
   const pairs = new Map<string, string>();
   const dependencies: GraphEdge[] = [];
 
-  for (const node of graph.nodes) {
+  for (const [index, node] of graph.nodes.entries()) {
     if (nodes.has(node.id)) {
       diagnostics.push({
         code: "duplicate-node-id",
-        message: `ID узла «${node.id}» повторяется.`,
+        message: `Узел №${index + 1} («${node.label}»): ID «${node.id}» уже используется другим узлом.`,
         nodeIds: [node.id],
         edgeIds: [],
+        path: ["nodes", index, "id"],
       });
     } else nodes.set(node.id, node);
   }
 
-  for (const edge of graph.edges) {
+  for (const [index, edge] of graph.edges.entries()) {
     if (edgeIds.has(edge.id)) {
       diagnostics.push({
         code: "duplicate-edge-id",
-        message: `ID связи «${edge.id}» повторяется.`,
+        message: `Связь №${index + 1}: ID «${edge.id}» уже используется другой связью.`,
         nodeIds: [edge.source, edge.target],
         edgeIds: [edge.id],
+        path: ["edges", index, "id"],
       });
     }
     edgeIds.add(edge.id);
@@ -195,6 +198,80 @@ export function validateWorkflowGraph(value: unknown): GraphValidation {
     : { valid: true, graph, diagnostics: [] };
 }
 
+/** Drafts can be saved before tasks are written or agents are added. */
+export function validateWorkflowGraphForRun(value: unknown): GraphValidation {
+  const result = validateWorkflowGraph(value);
+  if (!result.valid) return result;
+
+  const diagnostics: GraphDiagnostic[] = [];
+  const agents = result.graph.nodes.filter(
+    (node): node is GraphAgentNode => node.type === "agent",
+  );
+  if (!agents.length)
+    diagnostics.push({
+      code: "empty-agent-list",
+      message: "Добавьте хотя бы одного агента для запуска.",
+      nodeIds: [],
+      edgeIds: [],
+      path: ["nodes"],
+    });
+  if (!result.graph.task.trim())
+    diagnostics.push({
+      code: "missing-project-task",
+      message: "Укажите общую задачу.",
+      nodeIds: [],
+      edgeIds: [],
+      path: ["task"],
+    });
+  for (const agent of agents)
+    if (!agent.task.trim())
+      diagnostics.push({
+        code: "missing-agent-task",
+        message: `Агент «${agent.label}» (${agent.id}): укажите задачу.`,
+        nodeIds: [agent.id],
+        edgeIds: [],
+      });
+
+  return diagnostics.length ? { valid: false, diagnostics } : result;
+}
+
+function schemaDiagnostic(value: unknown, issue: z.ZodIssue): GraphDiagnostic {
+  const [collection, index] = issue.path;
+  const isEntity =
+    (collection === "nodes" || collection === "edges") &&
+    typeof index === "number";
+  const entities =
+    isEntity && value && typeof value === "object" && collection in value
+      ? (value as Record<string, unknown>)[collection]
+      : undefined;
+  const entity: unknown =
+    Array.isArray(entities) && typeof index === "number"
+      ? entities[index]
+      : undefined;
+  const entityId = identifier.safeParse(
+    entity && typeof entity === "object" && "id" in entity
+      ? entity.id
+      : undefined,
+  );
+  const id = entityId.success ? entityId.data : undefined;
+  const location = isEntity
+    ? `${collection === "nodes" ? "Узел" : "Связь"} №${index + 1}${id ? ` («${id}»)` : ""}`
+    : "Схема Custom";
+  const field = (isEntity ? issue.path.slice(2) : issue.path).join(".");
+  const detail =
+    field === "schemaVersion"
+      ? `ожидается версия ${WORKFLOW_GRAPH_VERSION}.`
+      : issue.message;
+
+  return {
+    code: "schema-invalid",
+    message: `${location}${field ? `, поле «${field}»` : ""}: ${detail}`,
+    nodeIds: id && collection === "nodes" ? [id] : [],
+    edgeIds: id && collection === "edges" ? [id] : [],
+    path: issue.path,
+  };
+}
+
 /** Strongly connected components identify actual cycles, not their downstream nodes. */
 function findCycles(
   nodes: Map<string, GraphNode>,
@@ -242,7 +319,7 @@ function findCycles(
     );
     diagnostics.push({
       code: "cycle",
-      message: `Цикл между узлами ${component.join(", ")}; связи: ${cycleEdges.map((edge) => edge.id).join(", ")}.`,
+      message: `Цикл между узлами ${component.join(", ")}. Проверьте связи ${cycleEdges.map((edge) => edge.id).join(", ")}.`,
       nodeIds: component,
       edgeIds: cycleEdges.map((edge) => edge.id),
     });

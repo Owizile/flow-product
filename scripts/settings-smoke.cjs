@@ -371,18 +371,40 @@ const { version } = require("../package.json");
     checks.push(
       "all panels can be hidden while Settings stays reachable; reload preserves choices and one panel can be restored",
     );
+    const recordedAt = Date.now();
+    const eventNode = state.workflow.nodes[0].id;
     await page.evaluate(
       (host) =>
         window.dispatchEvent(new MessageEvent("message", { data: host })),
       {
         ...state,
+        run: {
+          schemaVersion: 1,
+          id: "run",
+          workflowId: state.workflow.id,
+          snapshot: state.workflow,
+          createdAt: recordedAt,
+          status: "cancelled",
+          attempts: [
+            {
+              id: "attempt",
+              nodeId: eventNode,
+              stageId: "requirements",
+              status: "cancelled",
+              startedAt: recordedAt,
+              endedAt: recordedAt,
+              observedMs: 0,
+              unknownTime: false,
+            },
+          ],
+        },
         events: [
           {
             eventId: "panel-event",
             runId: "run",
-            nodeId: "requirements",
+            nodeId: eventNode,
             attemptId: "attempt",
-            at: Date.now(),
+            at: recordedAt,
             kind: "message",
             message: "Событие при скрытой панели",
           },

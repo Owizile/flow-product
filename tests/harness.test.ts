@@ -310,7 +310,10 @@ test("T06 adapter: cancellation during startup is honored", async () => {
 });
 test("T06 adapter: disconnect is interrupted and not fake completion", async () => {
   const rpc = new ScriptedRpc((r) => r.onDisconnect(new Error("network lost")));
-  assertInterrupted(await execute(rpc));
+  const output = await execute(rpc);
+  assertInterrupted(output);
+  if (output.status === "failed")
+    assert.match(output.error.message, /network lost/);
 });
 test("Codex adapter reports unsupported request options before starting a session", async () => {
   const rpc = new ScriptedRpc();
