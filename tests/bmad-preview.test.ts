@@ -71,6 +71,41 @@ test("BMAD import rechecks resources and persona before writing", async (t) => {
   assert.deepEqual(await library.list(), { agents: [] });
 });
 
+test("BMAD imports installed persona conventions and still requires real resources", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "flow-bmad-persona-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const skill = path.join(root, path.basename(sample));
+  await fs.cp(sample, skill, { recursive: true });
+  const file = path.join(skill, "SKILL.md");
+  await fs.appendFile(
+    file,
+    "\n- Bare paths (e.g. `references/guide.md`) resolve from the skill root.\n" +
+      "- Read the metadata in `{skill-root}/bmod.toml`.\n",
+  );
+  const library = new BmadAgentLibrary(new WorkspaceStore(root));
+  const selection = await library.preview(file);
+  assert.deepEqual(selection.preview.diagnostics, []);
+  assert.ok(selection.preview.agent?.resources.includes("bmod.toml"));
+  assert.ok(
+    !selection.preview.agent?.resources.includes("references/guide.md"),
+  );
+  assert.deepEqual(await library.confirm(selection.requestId), {
+    changed: false,
+  });
+
+  await fs.appendFile(
+    file,
+    "\nRead `references/guide.md` before proceeding.\n",
+  );
+  const required = await library.preview(file);
+  assert.equal(required.preview.diagnostics[0]?.code, "BMAD_MISSING_RESOURCE");
+  assert.match(
+    required.preview.diagnostics[0]?.message ?? "",
+    /references\/guide\.md/,
+  );
+  await assert.rejects(() => library.confirm(required.requestId), /устарел/);
+});
+
 test("BMAD library keeps valid agents readable and preserves a damaged record on reimport", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "flow-bmad-damaged-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

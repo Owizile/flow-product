@@ -128,6 +128,9 @@ function instructionsResources(instructions: string): Resource[] {
     if (reference && !reference.startsWith("#")) references.add(reference);
   }
   for (const match of instructions.matchAll(/\u0060([^\u0060\r\n]+)\u0060/g)) {
+    const start = match.index ?? 0;
+    const prefix = instructions.slice(Math.max(0, start - 32), start);
+    if (/(?:\b(?:e\.g\.|for example)|например)\s*$/iu.test(prefix)) continue;
     for (const token of match[1].matchAll(
       /(?:\{(?:skill|project)-root\}\/|(?:references|assets|scripts)\/)[^\s,;)]+/g,
     )) {
@@ -144,10 +147,11 @@ function instructionsResources(instructions: string): Resource[] {
 const resourcePath =
   /^(?:references\/|assets\/|scripts\/|_bmad\/scripts\/)[\p{L}\p{N}_./ -]+\.(?:md|txt|json|toml|ya?ml|py|png|webp|svg)$/iu;
 
-function allowedReference(reference: string): boolean {
+function allowedReference(reference: string, root: Resource["root"]): boolean {
   const segments = reference.split("/");
   return (
     reference === "customize.toml" ||
+    (root === "skill" && reference === "bmod.toml") ||
     (resourcePath.test(reference) &&
       segments.every((segment) => segment && !segment.startsWith("."))) ||
     /^\.agents\/skills\/[a-z0-9-]+\/SKILL\.md$/.test(reference)
@@ -183,15 +187,22 @@ async function checkResource(
       "Ссылка выходит за пределы разрешённого каталога.",
     );
   const relative = normalized.replace(/^\.\//, "");
-  if (!allowedReference(relative))
+  if (!allowedReference(relative, resource.root))
     return result(
       "BMAD_RESOURCE_NOT_ALLOWED",
-      "Тип или расположение ресурса не поддерживается для предпросмотра.",
+      "Тип или расположение ресурса «" +
+        relative +
+        "» не поддерживается для предпросмотра.",
     );
   const root = roots[resource.root];
   try {
     const resolved = await inside(root, relative, false);
-    if (!allowedReference(path.relative(root, resolved).replaceAll("\\", "/")))
+    if (
+      !allowedReference(
+        path.relative(root, resolved).replaceAll("\\", "/"),
+        resource.root,
+      )
+    )
       return result(
         "BMAD_RESOURCE_NOT_ALLOWED",
         "Ссылка ведёт к ресурсу вне разрешённого списка.",
