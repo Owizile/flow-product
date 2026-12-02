@@ -23,6 +23,7 @@ import {
 import type { ToolAdapter, ToolExecutionError } from "../shared/tool-adapter";
 import { WorkspaceStore, inside } from "./storage";
 import { compilePrompt } from "./prompt";
+import { BmadAgentLibrary } from "./bmad-library";
 
 class StageExecutionError extends Error {
   constructor(
@@ -487,6 +488,19 @@ export class RunOrchestrator {
     return this.runSession(run, async (signal) => {
       await this.update(run);
       await this.store.snapshot(run);
+      const library = new BmadAgentLibrary(this.store);
+      const bmadInstructions = new Map<string, string>();
+      for (const { bmadAgentId, label } of nodes) {
+        if (!bmadAgentId || bmadInstructions.has(bmadAgentId)) continue;
+        try {
+          const agent = await library.get(bmadAgentId);
+          bmadInstructions.set(bmadAgentId, agent.instructions);
+        } catch {
+          throw new Error(
+            `Узел «${label}»: агент BMAD недоступен. Импортируйте его в библиотеку и выберите в инспекторе.`,
+          );
+        }
+      }
       const nodesById = new Map(nodes.map((node) => [node.id, node]));
       const prerequisites = new Map(
         nodes.map((node) => [node.id, [] as string[]]),
@@ -540,6 +554,8 @@ export class RunOrchestrator {
             ),
             async () => {
               if (node.iconPath) await inside(this.store.root, node.iconPath);
+              if (node.bmadAgentId)
+                return `Work in the user-selected role ${JSON.stringify(node.role)}.\n\n${bmadInstructions.get(node.bmadAgentId)!}`;
               return loadGraphRole(this.store.root, node);
             },
           );

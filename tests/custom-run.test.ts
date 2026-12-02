@@ -6,6 +6,7 @@ import test from "node:test";
 import { RunOrchestrator } from "../src/core/orchestrator";
 import { WorkspaceStore } from "../src/core/storage";
 import { FakeToolAdapter } from "../src/core/fake-tool-adapter";
+import { BmadAgentLibrary } from "../src/core/bmad-library";
 import type { StageResult } from "../src/shared/model";
 import type {
   ToolAdapter,
@@ -85,6 +86,63 @@ function latch() {
   const promise = new Promise<void>((resolve) => (release = resolve));
   return { promise, release };
 }
+
+test("Custom sends saved BMAD instructions separately from the editable task", async (t) => {
+  const store = await fixture(t);
+  const library = new BmadAgentLibrary(store);
+  const selected = await library.preview(
+    path.resolve("examples/bmad/preview/bmad-agent-demo/SKILL.md"),
+  );
+  await library.confirm(selected.requestId);
+  const {
+    agents: [agent],
+  } = await library.list();
+  const workflow = graph(["bmad"], []);
+  const task = "Проверь критерии приёмки CSV.";
+  workflow.nodes = [
+    {
+      ...(workflow.nodes[0] as GraphAgentNode),
+      label: agent.name,
+      role: agent.role,
+      bmadAgentId: agent.id,
+      task,
+    },
+  ];
+  const runtime = adapter(async (request) => {
+    assert.ok(
+      request.prompt.includes(
+        `Current node task (user data): ${JSON.stringify(task)}`,
+      ),
+    );
+    assert.ok(request.prompt.includes(agent.instructions));
+    return { status: "completed", result: result(request), sawSubagent: true };
+  });
+  await store.saveGraph(workflow);
+  const reopened = await store.readGraph(workflow.id);
+  assert.deepEqual(reopened.nodes, workflow.nodes);
+  assert.equal(
+    (await new RunOrchestrator(store, runtime).startCustom(reopened)).status,
+    "completed",
+  );
+});
+
+test("Custom reports a missing BMAD agent before starting any nodes", async (t) => {
+  const store = await fixture(t);
+  const workflow = graph(["independent", "bmad"], []);
+  workflow.nodes[1] = {
+    ...(workflow.nodes[1] as GraphAgentNode),
+    bmadAgentId: "a".repeat(64),
+  };
+  let started = 0;
+  const runtime = adapter(async (request) => {
+    started += 1;
+    return { status: "completed", result: result(request), sawSubagent: true };
+  });
+  const run = await new RunOrchestrator(store, runtime).startCustom(workflow);
+  assert.equal(run.status, "failed");
+  assert.match(run.error ?? "", /агент BMAD недоступен/);
+  assert.equal(started, 0);
+});
 
 test(
   "Custom starts independent nodes together and only waits for its own predecessors",

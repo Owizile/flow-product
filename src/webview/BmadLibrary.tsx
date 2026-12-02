@@ -19,9 +19,7 @@ export function BmadLibrary({
       {issue && <p role="alert">{issue}</p>}
       {agents.map((agent) => {
         const exceedsGraphLimits =
-          agent.name.length > 200 ||
-          agent.role.length > 200 ||
-          agent.instructions.length > 100000;
+          agent.name.length > 200 || agent.role.length > 200;
         return (
           <details key={agent.id}>
             <summary>{agent.name}</summary>

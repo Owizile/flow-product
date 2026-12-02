@@ -726,7 +726,8 @@ function App() {
                                 type: "agent",
                                 label: agent.name,
                                 role: agent.role,
-                                task: agent.instructions,
+                                task: "",
+                                bmadAgentId: agent.id,
                                 sprite: "bot",
                                 position: gridPosition(graph.nodes.length),
                               },
@@ -741,6 +742,7 @@ function App() {
             <CustomGraphEditor
               key={`${custom.id}:${customGraphRevision}`}
               graph={custom}
+              bmadAgents={state.bmadAgents}
               attempts={run?.attempts}
               locked={active}
               onChange={setCustomGraph}

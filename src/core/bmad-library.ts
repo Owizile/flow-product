@@ -51,7 +51,10 @@ export class BmadAgentLibrary {
   }
 
   private async read(name: string): Promise<BmadLibraryAgent> {
-    const file = await inside(this.store.root, path.join(directory, name));
+    const relative = path.join(directory, name);
+    const file = await inside(this.store.root, relative);
+    if (!(await fs.lstat(path.join(this.store.root, relative))).isFile())
+      throw new Error("Запись библиотеки BMAD должна быть обычным файлом.");
     const agent = BmadLibraryAgentSchema.parse(
       JSON.parse(await fs.readFile(file, "utf8")),
     );
@@ -59,6 +62,10 @@ export class BmadAgentLibrary {
     if (name !== `${id}.json` || id !== agentId(data))
       throw new Error("Запись библиотеки BMAD повреждена.");
     return agent;
+  }
+
+  async get(id: string): Promise<BmadLibraryAgent> {
+    return this.read(`${BmadLibraryAgentSchema.shape.id.parse(id)}.json`);
   }
 
   async preview(selectedFile: string) {

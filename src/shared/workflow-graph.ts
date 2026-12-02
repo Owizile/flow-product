@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { WorkflowSchema, validateWorkflow } from "./model";
+import { BmadLibraryAgentSchema } from "./bmad-preview";
 
 /** A separate format: existing version-1 storage and execution are unchanged. */
 export const WORKFLOW_GRAPH_VERSION = 2 as const;
@@ -28,6 +29,7 @@ export const GraphAgentNodeSchema = z
     type: z.literal("agent"),
     role: label,
     task: z.string().max(100000),
+    bmadAgentId: BmadLibraryAgentSchema.shape.id.optional(),
     // Retained as an optional migration hint, never an execution order or role rule.
     stageId: identifier.optional(),
     allowDelegation: z.boolean().optional(),

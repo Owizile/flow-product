@@ -9,6 +9,7 @@ import {
 import "./custom-graph.css";
 import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
 import type { Attempt } from "../shared/model";
+import type { BmadLibraryAgent } from "../shared/bmad-preview";
 
 export const gridPosition = (index: number) => ({
   x: (index % 3) * 350,
@@ -45,12 +46,14 @@ export function upgradeGridPositions(graph: WorkflowGraph): WorkflowGraph {
 
 export function CustomGraphEditor({
   graph,
+  bmadAgents,
   attempts,
   locked,
   onChange,
   onPickSkill,
 }: {
   graph: WorkflowGraph;
+  bmadAgents: BmadLibraryAgent[];
   attempts?: Attempt[];
   locked: boolean;
   onChange: (next: WorkflowGraph) => void;
@@ -70,6 +73,10 @@ export function CustomGraphEditor({
       ? rejectedConnection.diagnostics
       : diagnostics;
   const selected = graph.nodes.find(({ id }) => id === selectedId);
+  const bmadAgentId =
+    selected?.type === "agent" ? selected.bmadAgentId : undefined;
+  const missingBmadAgent =
+    bmadAgentId && !bmadAgents.some(({ id }) => id === bmadAgentId);
   const validSource = graph.nodes.some(({ id }) => id === sourceId);
   const validTarget = graph.nodes.some(({ id }) => id === targetId);
   const validEdge = graph.edges.some(({ id }) => id === edgeId);
@@ -319,6 +326,55 @@ export function CustomGraphEditor({
             </label>
             {selected.type === "agent" ? (
               <>
+                {(bmadAgents.length > 0 || bmadAgentId) && (
+                  <label>
+                    Агент BMAD
+                    <select
+                      value={bmadAgentId ?? ""}
+                      disabled={locked}
+                      onChange={(event) => {
+                        const agent = bmadAgents.find(
+                          ({ id }) => id === event.target.value,
+                        );
+                        const task =
+                          agent &&
+                          (selected.task === agent.instructions ||
+                            selected.task.startsWith(
+                              agent.instructions + "\n",
+                            ) ||
+                            selected.task.startsWith(
+                              agent.instructions + "\r\n",
+                            ))
+                            ? selected.task
+                                .slice(agent.instructions.length)
+                                .trimStart()
+                            : selected.task;
+                        changeNode({
+                          ...selected,
+                          bmadAgentId: agent?.id,
+                          role: agent?.role ?? selected.role,
+                          task,
+                        });
+                      }}
+                    >
+                      <option value="">Не выбран</option>
+                      {missingBmadAgent && (
+                        <option value={bmadAgentId}>
+                          Агент отсутствует в библиотеке
+                        </option>
+                      )}
+                      {bmadAgents.map((agent) => (
+                        <option
+                          key={agent.id}
+                          value={agent.id}
+                          disabled={agent.role.length > 200}
+                        >
+                          @{agent.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label>
                   Роль
                   <input
