@@ -7,6 +7,7 @@ builds/**
 .integration-probe/**
 .smoke-workspace/**
 .calculator-test/**
+.onepage-test/**
 .test/**
 .waterfall-flow/**
 .git/**

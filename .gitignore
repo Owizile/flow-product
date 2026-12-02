@@ -9,4 +9,5 @@ builds/
 *.log
 .smoke-workspace/
 .calculator-test/
+/.onepage-test/
 WaterFall.docx
