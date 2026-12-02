@@ -23,6 +23,7 @@ import {
   readSkill,
 } from "./core/orchestrator";
 import { CodexAdapter, type RequestHandler } from "./core/harness";
+import { RpcClient } from "./core/rpc";
 import { compilePrompt } from "./core/prompt";
 import { CharacterRepository } from "./core/characters";
 import { createWorkflowGraphModel } from "./shared/workflow-data";
@@ -246,6 +247,13 @@ class FlowController {
             handleRequest,
             config.get("stageTimeoutMinutes", 30) * 60000,
             config.get("sandboxMode", "workspace-write"),
+            () =>
+              new RpcClient(
+                vscode.workspace
+                  .getConfiguration("flow")
+                  .get("codexPath", "codex"),
+                root,
+              ),
           ),
           consent,
         );
