@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { RpcClient } from "./rpc";
+import { CODEX_DEFAULT_PROVIDER } from "../shared/codex-models";
+import { readCodexModels } from "./codex-model-catalog";
 import {
   ResultJsonSchema,
   StageResultSchema,
@@ -25,14 +27,8 @@ const codex = {
   label: "Codex",
   kind: "installed",
   capabilities: {
-    modelSelection: {
-      supported: false,
-      reason: "Flow использует модель из настроек Codex.",
-    },
-    reasoningEffort: {
-      supported: false,
-      reason: "Flow наследует уровень рассуждений из настроек Codex.",
-    },
+    modelSelection: { supported: true },
+    reasoningEffort: { supported: true, models: [] },
     events: {
       supported: true,
       kinds: [
@@ -70,6 +66,16 @@ export class CodexAdapter implements ToolAdapter {
     readonly createClient: () => RpcClient = () =>
       new RpcClient(executable, cwd),
   ) {}
+  async listModels() {
+    const rpc = this.createClient();
+    try {
+      await rpc.connect();
+      return await readCodexModels(rpc);
+    } finally {
+      rpc.close();
+    }
+  }
+
   async execute(
     input: ToolExecutionRequest,
     { emit, signal }: ToolExecutionContext,
@@ -83,15 +89,11 @@ export class CodexAdapter implements ToolAdapter {
       error: { code: "unsupported_feature", feature, message },
       sawSubagent: false,
     });
-    if (input.model?.reasoningEffort !== undefined)
-      return unsupported(
-        "reasoningEffort",
-        codex.capabilities.reasoningEffort.reason,
-      );
-    if (input.model)
+    const model = input.model;
+    if (model && model.providerId !== CODEX_DEFAULT_PROVIDER)
       return unsupported(
         "modelSelection",
-        codex.capabilities.modelSelection.reason,
+        "Flow использует провайдер из настроек Codex.",
       );
     if (input.allowDelegation === false)
       return unsupported(
@@ -166,6 +168,7 @@ export class CodexAdapter implements ToolAdapter {
       turnId = "";
       const turn = await rpc.request("turn/start", {
         threadId,
+        ...(model?.reasoningEffort && { effort: model.reasoningEffort }),
         input: [
           { type: "text", text, text_elements: [] },
           ...skills.map((s) => ({ type: "skill", ...s })),
@@ -416,9 +419,35 @@ export class CodexAdapter implements ToolAdapter {
     try {
       await rpc.connect();
       if (signal.aborted) return cancelled();
+      if (model) {
+        const catalog = await readCodexModels(rpc).catch(() => undefined);
+        if (signal.aborted) return cancelled();
+        if (!catalog)
+          return unsupported(
+            "modelSelection",
+            "Не удалось получить список моделей Codex. Проверьте подключение и повторите запуск.",
+          );
+        const selected = catalog.find(
+          ({ modelId }) => modelId === model.modelId,
+        );
+        if (!selected)
+          return unsupported(
+            "modelSelection",
+            `Модель «${model.modelId}» недоступна в Codex. Выберите доступную модель или наследование.`,
+          );
+        if (
+          model.reasoningEffort &&
+          !selected.efforts.includes(model.reasoningEffort)
+        )
+          return unsupported(
+            "reasoningEffort",
+            `Уровень рассуждений «${model.reasoningEffort}» недоступен для модели «${model.modelId}».`,
+          );
+      }
       // Native child creation requires a persisted parent rollout in this Codex version.
       const start = await rpc.request("thread/start", {
         cwd: this.cwd,
+        ...(model && { model: model.modelId }),
         ephemeral: false,
         sandbox: this.sandbox,
         approvalPolicy: "on-request",

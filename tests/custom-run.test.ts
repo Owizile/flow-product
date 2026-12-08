@@ -8,6 +8,7 @@ import { WorkspaceStore } from "../src/core/storage";
 import { FakeToolAdapter } from "../src/core/fake-tool-adapter";
 import { BmadAgentLibrary } from "../src/core/bmad-library";
 import type { StageResult } from "../src/shared/model";
+import { CODEX_DEFAULT_PROVIDER } from "../src/shared/codex-models";
 import type {
   ToolAdapter,
   ToolExecutionRequest,
@@ -86,6 +87,41 @@ function latch() {
   const promise = new Promise<void>((resolve) => (release = resolve));
   return { promise, release };
 }
+
+test("Custom stores per-stage Codex model overrides and inherits on other stages", async (t) => {
+  const store = await fixture(t);
+  const workflow = graph(["first", "second"], [["first", "second"]]);
+  workflow.nodes[0] = {
+    ...(workflow.nodes[0] as GraphAgentNode),
+    codexModel: { modelId: "selected-model", reasoningEffort: "high" },
+  };
+  await store.saveGraph(workflow);
+  const reopened = await store.readGraph(workflow.id);
+  assert.deepEqual(reopened.nodes, workflow.nodes);
+
+  const requests: ToolExecutionRequest[] = [];
+  const runtime = adapter(async (request) => {
+    requests.push(request);
+    return { status: "completed", result: result(request), sawSubagent: true };
+  });
+  const run = await new RunOrchestrator(store, runtime).startCustom(reopened);
+  assert.equal(run.status, "completed");
+  assert.deepEqual(run.snapshot, reopened);
+  assert.deepEqual(
+    requests.map(({ nodeId, model }) => [nodeId, model]),
+    [
+      [
+        "first",
+        {
+          providerId: CODEX_DEFAULT_PROVIDER,
+          modelId: "selected-model",
+          reasoningEffort: "high",
+        },
+      ],
+      ["second", undefined],
+    ],
+  );
+});
 
 test("Custom sends saved BMAD instructions separately from the editable task", async (t) => {
   const store = await fixture(t);

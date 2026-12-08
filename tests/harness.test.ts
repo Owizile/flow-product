@@ -10,6 +10,7 @@ import { WorkspaceStore } from "../src/core/storage";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { CODEX_DEFAULT_PROVIDER } from "../src/shared/codex-models";
 
 const completedResult = {
   schemaVersion: 1,
@@ -35,12 +36,14 @@ class ScriptedRpc {
   turns = 0;
   currentTurn = "turn-0";
   childStatus = "missing";
+  modelPages: unknown[] = [];
   constructor(
     readonly script: (rpc: ScriptedRpc) => void | Promise<void> = () => {},
   ) {}
   async connect() {}
   async request(method: string, params: any) {
     this.requests.push({ method, params });
+    if (method === "model/list") return this.modelPages.shift();
     if (method === "thread/start") return { thread: { id: "root" } };
     if (method === "turn/start") {
       this.currentTurn = `turn-${++this.turns}`;
@@ -321,10 +324,6 @@ test("Codex adapter reports unsupported request options before starting a sessio
   const model = { providerId: "provider", modelId: "model" };
   for (const [request, feature] of [
     [{ ...input, model }, "modelSelection"],
-    [
-      { ...input, model: { ...model, reasoningEffort: "high" } },
-      "reasoningEffort",
-    ],
     [{ ...input, allowDelegation: false }, "delegation"],
   ] as const) {
     const output = await adapter.execute(request, {
@@ -338,6 +337,83 @@ test("Codex adapter reports unsupported request options before starting a sessio
     }
   }
   assert.equal(rpc.requests.length, 0);
+});
+
+test("Codex uses a selected model and compatible effort, with inheritance when omitted", async () => {
+  const rpc = new ScriptedRpc((transport) => transport.complete({}));
+  rpc.modelPages = [
+    { data: [], nextCursor: "second-page" },
+    {
+      data: [
+        {
+          model: "selected-model",
+          displayName: "Selected Model",
+          supportedReasoningEfforts: [{ reasoningEffort: "high" }],
+        },
+      ],
+    },
+  ];
+  assertCompleted(
+    await harness(rpc).execute(
+      {
+        ...input,
+        model: {
+          providerId: CODEX_DEFAULT_PROVIDER,
+          modelId: "selected-model",
+          reasoningEffort: "high",
+        },
+      },
+      { emit: () => {}, signal: new AbortController().signal },
+    ),
+  );
+
+  const [first, next, thread, turn] = rpc.requests;
+  assert.equal(first.method, "model/list");
+  assert.equal(next.params.cursor, "second-page");
+  assert.equal(thread.method, "thread/start");
+  assert.equal(thread.params.model, "selected-model");
+  assert.equal("modelProvider" in thread.params, false);
+  assert.equal(turn.method, "turn/start");
+  assert.equal(turn.params.effort, "high");
+
+  const defaults = new ScriptedRpc((transport) => transport.complete({}));
+  assertCompleted(await execute(defaults));
+  assert.deepEqual(
+    defaults.requests.map(({ method }) => method),
+    ["thread/start", "turn/start"],
+  );
+  assert.equal("model" in defaults.requests[0].params, false);
+  assert.equal("effort" in defaults.requests[1].params, false);
+});
+
+test("Codex gives a stage error for an unavailable model or effort before opening a thread", async () => {
+  for (const [modelId, feature] of [
+    ["unavailable", "modelSelection"],
+    ["available", "reasoningEffort"],
+  ] as const) {
+    const rpc = new ScriptedRpc();
+    rpc.modelPages = [
+      { data: [{ model: "available", displayName: "Available" }] },
+    ];
+    const outcome = await harness(rpc).execute(
+      {
+        ...input,
+        model: {
+          providerId: CODEX_DEFAULT_PROVIDER,
+          modelId,
+          reasoningEffort: "high",
+        },
+      },
+      { emit: () => {}, signal: new AbortController().signal },
+    );
+    assert.equal(outcome.status, "failed");
+    assert.equal(outcome.error.feature, feature);
+    assert.match(outcome.error.message, /недоступ/);
+    assert.deepEqual(
+      rpc.requests.map(({ method }) => method),
+      ["model/list"],
+    );
+  }
 });
 test("Codex adapter returns a public failure without exposing transport details", async () => {
   const rpc = new ScriptedRpc((r) => {

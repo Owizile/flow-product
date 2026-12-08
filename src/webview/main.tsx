@@ -63,6 +63,7 @@ import type {
   BmadPreviewResult,
 } from "../shared/bmad-preview";
 import { FLOW_VERSION } from "../shared/version";
+import type { CodexModelCatalog } from "./CodexModelSettings";
 
 declare const __FLOW_BUILD_CHANNEL__: "develop" | "release";
 declare function acquireVsCodeApi(): {
@@ -134,6 +135,7 @@ function App() {
   }>();
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
+  const [codexModels, setCodexModels] = useState<CodexModelCatalog>();
   const [workflow, setWorkflow] = useState<Workflow>(() => {
     const cached = WorkflowSchema.safeParse(cachedEditor?.workflow);
     return cached.success
@@ -228,6 +230,8 @@ function App() {
         setError(message.diagnostics.join(" "));
       } else if (message.type === "bmadPreview") {
         setBmadPreview(message);
+      } else if (message.type === "codexModels") {
+        setCodexModels(message);
       } else setError(message.message);
     };
     window.addEventListener("message", receive);
@@ -745,6 +749,11 @@ function App() {
               bmadAgents={state.bmadAgents}
               attempts={run?.attempts}
               locked={active}
+              codexModels={codexModels}
+              onLoadCodexModels={() => {
+                setCodexModels("loading");
+                send("listCodexModels");
+              }}
               onChange={setCustomGraph}
               onPickSkill={(nodeId) => {
                 const id = crypto.randomUUID();

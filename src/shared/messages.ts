@@ -3,6 +3,7 @@ import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
 import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
 import { GraphSkillNodeSchema, WorkflowGraphSchema } from "./workflow-graph";
 import { BmadLibraryAgentSchema, BmadPreviewSchema } from "./bmad-preview";
+import { CodexModelOptionSchema } from "./codex-models";
 const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
 const withWorkflow = <T extends string>(type: T) =>
@@ -57,6 +58,7 @@ export const MessageSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   plain("ready"),
+  plain("listCodexModels"),
   z
     .object({
       type: z.literal("new"),
@@ -172,6 +174,13 @@ export const HostStateSchema = z
   .strict();
 export const HostMessageSchema = z.discriminatedUnion("type", [
   HostStateSchema,
+  z
+    .object({
+      type: z.literal("codexModels"),
+      models: z.array(CodexModelOptionSchema),
+      error: z.string().optional(),
+    })
+    .strict(),
   z
     .object({ type: z.literal("history"), history: z.array(RunSchema) })
     .strict(),
