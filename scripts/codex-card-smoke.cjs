@@ -27,6 +27,15 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       active: false,
       history: [],
       icons: {},
+      bmadSkills: [
+        {
+          id: "a".repeat(64),
+          name: "check-result",
+          description: "Проверка результата",
+          instructions: "Проверить результат",
+          resources: [],
+        },
+      ],
       reduceMotion: true,
     };
     const custom = {
@@ -89,6 +98,20 @@ const { createWorkflow } = require("../dist/runtime.cjs");
                   }),
                 0,
               );
+            if (message.type === "pickGraphCharacter")
+              setTimeout(
+                () =>
+                  window.__deliver({
+                    type: "graphCharacter",
+                    requestId: message.requestId,
+                    character: {
+                      path: ".waterfall-flow/assets/test-character.png",
+                      name: "test-character.png",
+                      url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6mvkAAAAASUVORK5CYII=",
+                    },
+                  }),
+                0,
+              );
           },
         });
       },
@@ -126,7 +149,19 @@ const { createWorkflow } = require("../dist/runtime.cjs");
 
     await triggers.nth(5).waitFor();
     assert.equal(await triggers.count(), 6);
+    assert.equal(
+      await page.getByText("Правило Waterfall", { exact: true }).count(),
+      0,
+    );
+    assert.equal(await page.getByText(/Вход слева · выход справа/).count(), 0);
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Читать выбранную карточку" })
+        .count(),
+      1,
+    );
     await approval.check();
+    await page.getByRole("button", { name: "Персонаж fox" }).click();
     await page.waitForFunction(() =>
       window.__messages.some(({ type }) => type === "listCodexModels"),
     );
@@ -136,6 +171,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       () => window.__messages.findLast(({ type }) => type === "save").workflow,
     );
     assert.equal(recordedWaterfall.manualApproval, true);
+    assert.equal(recordedWaterfall.nodes[0].sprite, "fox");
     assert.deepEqual(recordedWaterfall.nodes[0].codexModel, {
       modelId: "test-model",
       reasoningEffort: "high",
@@ -160,8 +196,38 @@ const { createWorkflow } = require("../dist/runtime.cjs");
 
     await page.getByLabel("Режим схемы").selectOption("custom");
     await page.locator(".custom-canvas .agent-card").nth(1).waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Читать выбранную карточку" })
+        .count(),
+      1,
+    );
     assert.equal(await approval.isChecked(), false);
     await approval.check();
+    await page.getByRole("button", { name: "Персонаж owl" }).click();
+    assert.equal(await page.locator(".custom-canvas .sprite.owl").count(), 1);
+    await page.getByRole("button", { name: "Добавить персонажа" }).click();
+    await page
+      .getByRole("button", { name: "Персонаж test-character.png" })
+      .waitFor();
+    await page
+      .locator(".custom-canvas")
+      .getByRole("img", { name: "Иконка агента" })
+      .waitFor();
+    await page.getByRole("button", { name: "Открыть редактор" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("textbox")
+      .fill("Обновлённая задача");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Закрыть" })
+      .click();
+    const bmadSkills = page.getByRole("group", { name: "Навыки BMAD" });
+    await bmadSkills.getByLabel("Назначить навык").selectOption("a".repeat(64));
+    await bmadSkills
+      .getByRole("button", { name: "Снять навык check-result" })
+      .waitFor();
     const canvas = page.locator(".custom-canvas");
     const inspector = page.getByRole("button", {
       name: "Инспектор",
@@ -180,6 +246,12 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         window.__messages.findLast(({ type }) => type === "saveGraph").graph,
     );
     assert.equal(recordedCustom.manualApproval, true);
+    assert.equal(
+      recordedCustom.nodes[0].iconPath,
+      ".waterfall-flow/assets/test-character.png",
+    );
+    assert.equal(recordedCustom.nodes[0].task, "Обновлённая задача");
+    assert.deepEqual(recordedCustom.nodes[0].bmadSkillIds, ["a".repeat(64)]);
     assert.deepEqual(
       recordedCustom.nodes[0].codexModel,
       recordedWaterfall.nodes[0].codexModel,

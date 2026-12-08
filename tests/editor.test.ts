@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import Module from "node:module";
 import path from "node:path";
 import { promises as fs } from "node:fs";
+import { randomUUID } from "node:crypto";
 
 test("editor host: history is metadata only; draft, characters and optional calculator skill survive reopening", async () => {
   const parent = path.resolve(".test/tmp");
@@ -343,6 +344,20 @@ test("editor host: history is metadata only; draft, characters and optional calc
     const bmad = await send(panel, { type: "import" });
     assert.equal(bmad.type, "bmadPreview");
     assert.ok(bmad.preview.agent);
+    selectedFile = path.join(root, "character.png");
+    const requestId = randomUUID();
+    const chosen = await send(panel, { type: "pickGraphCharacter", requestId });
+    assert.equal(chosen.type, "graphCharacter");
+    assert.equal(chosen.requestId, requestId);
+    assert.equal(chosen.character.name, "character.png");
+    assert.notEqual(chosen.character.path, characterPath);
+    assert.deepEqual(latest(panel).workflow, imported.workflow);
+    const reopened = await send(panel, { type: "ready" });
+    assert.ok(
+      reopened.characters.some(
+        ({ path }: { path: string }) => path === chosen.character.path,
+      ),
+    );
     assert.deepEqual(errors, []);
   } finally {
     extension?.deactivate();

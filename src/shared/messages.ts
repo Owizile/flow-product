@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
 import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
-import { normalizeWorkspaceLayout, WorkspaceLayoutSchema } from "./workspace-layout";
+import {
+  normalizeWorkspaceLayout,
+  WorkspaceLayoutSchema,
+} from "./workspace-layout";
 import { GraphSkillNodeSchema, WorkflowGraphSchema } from "./workflow-graph";
 import { CodexModelOptionSchema } from "./codex-models";
 import {
@@ -14,6 +17,10 @@ const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
 const withWorkflow = <T extends string>(type: T) =>
   z.object({ type: z.literal(type), workflow: WorkflowSchema }).strict();
+const EditorCharacterSchema = z
+  .object({ path: z.string(), name: z.string(), url: z.string() })
+  .strict();
+export type EditorCharacter = z.infer<typeof EditorCharacterSchema>;
 export const DEFAULT_PANEL_VISIBILITY = Object.freeze({
   library: true,
   inspector: true,
@@ -46,7 +53,9 @@ export function normalizePanelPreferences(
 ): UiPreferences {
   return {
     ...preferences,
-    ...(preferences.layout && { layout: normalizeWorkspaceLayout(preferences.layout) }),
+    ...(preferences.layout && {
+      layout: normalizeWorkspaceLayout(preferences.layout),
+    }),
     panels: preferences.panels ?? {
       library: !preferences.focusCanvas,
       inspector: !preferences.focusCanvas,
@@ -133,6 +142,12 @@ export const MessageSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
+      type: z.literal("pickGraphCharacter"),
+      requestId: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal("icon"),
       workflow: WorkflowSchema,
       nodeId: z.string(),
@@ -181,13 +196,7 @@ export const HostStateSchema = z
     waterfallOpened: z.literal(true).optional(),
     history: z.array(RunSchema),
     icons: z.record(z.string()),
-    characters: z
-      .array(
-        z
-          .object({ path: z.string(), name: z.string(), url: z.string() })
-          .strict(),
-      )
-      .default([]),
+    characters: z.array(EditorCharacterSchema).default([]),
     reduceMotion: z.boolean(),
     bmadAgents: z.array(BmadLibraryAgentSchema).default([]),
     bmadLibraryIssue: z.string().optional(),
@@ -215,6 +224,13 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
       type: z.literal("graphSkill"),
       requestId: z.string().uuid(),
       node: GraphSkillNodeSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("graphCharacter"),
+      requestId: z.string().uuid(),
+      character: EditorCharacterSchema,
     })
     .strict(),
   z

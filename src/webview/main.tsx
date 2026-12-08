@@ -9,12 +9,9 @@ import { createRoot } from "react-dom/client";
 import {
   ReactFlow,
   Background,
-  Controls,
-  MiniMap,
   type Connection,
   type NodeChange,
   type EdgeChange,
-  type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import "./style.css";
@@ -35,15 +32,17 @@ import {
   normalizePanelPreferences,
   HostMessageSchema,
   UiPreferencesSchema,
+  type EditorCharacter,
   type RuntimeTool,
 } from "../shared/messages";
-import {
-  canvasEdge,
-  nodeTypes,
-  SpriteGlyph,
-  type CardNode,
-} from "./CanvasCards";
+import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
+import { CanvasControls, canvasFitViewOptions } from "./CanvasControls";
 import { SettingsDialog } from "./SettingsDialog";
+import {
+  AgentCharacterPicker,
+  AgentTaskDialog,
+  AgentTaskPanel,
+} from "./AgentInspector";
 import { WorkspaceDivider, workspaceLayoutStyle } from "./WorkspaceDivider";
 import { UI_FONT_FAMILIES } from "./font-families";
 import { INTERFACE_FONT_SIZES } from "../shared/typography";
@@ -93,7 +92,7 @@ type State = {
   active: boolean;
   history: Run[];
   icons: Record<string, string>;
-  characters: Array<{ path: string; name: string; url: string }>;
+  characters: EditorCharacter[];
   bmadAgents: BmadLibraryAgent[];
   bmadLibraryIssue?: string;
   bmadSkills: BmadLibrarySkill[];
@@ -101,9 +100,6 @@ type State = {
   reduceMotion: boolean;
   tool?: RuntimeTool;
 };
-const fitViewOptions = {
-  padding: { top: "45px", left: "45px", right: "190px", bottom: "45px" },
-} as const;
 function elapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)
@@ -132,6 +128,11 @@ function App() {
   );
   const [customGraphRevision, setCustomGraphRevision] = useState(0);
   const skillRequest = useRef<{ id: string; nodeId?: string }>();
+  const characterRequest = useRef<{
+    id: string;
+    graphId: string;
+    nodeId: string;
+  }>();
   const lastValidCustomGraph = useRef(customGraph);
   const custom = editorMode === "custom" ? customGraph : undefined;
   const [bmadPreview, setBmadPreview] = useState<
@@ -142,7 +143,6 @@ function App() {
         requestId?: string;
       }
   >();
-  const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
   const [codexModels, setCodexModels] = useState<CodexModelCatalog>("loading");
   const [workflow, setWorkflow] = useState<Workflow>(() => {
@@ -183,6 +183,7 @@ function App() {
         if (incomingRun?.snapshot.schemaVersion === 2) {
           if (displayedRun.current !== incomingRun.id) {
             skillRequest.current = undefined;
+            characterRequest.current = undefined;
             setCustomGraph(incomingRun.snapshot);
             setCustomGraphRevision((revision) => revision + 1);
             setEditorMode("custom");
@@ -198,6 +199,7 @@ function App() {
         );
       } else if (message.type === "graphPreview") {
         skillRequest.current = undefined;
+        characterRequest.current = undefined;
         setCustomGraph(message.graph);
         setCustomGraphRevision((revision) => revision + 1);
         setEditorMode("custom");
@@ -237,6 +239,29 @@ function App() {
         setError("");
       } else if (message.type === "graphPreviewError") {
         setError(message.diagnostics.join(" "));
+      } else if (message.type === "graphCharacter") {
+        const request = characterRequest.current;
+        if (request?.id !== message.requestId) return;
+        characterRequest.current = undefined;
+        const character = message.character;
+        setState((current) =>
+          current &&
+          !current.characters.some(({ path }) => path === character.path)
+            ? { ...current, characters: [...current.characters, character] }
+            : current,
+        );
+        setCustomGraph((graph) =>
+          graph?.id === request.graphId
+            ? {
+                ...graph,
+                nodes: graph.nodes.map((node) =>
+                  node.type === "agent" && node.id === request.nodeId
+                    ? { ...node, iconPath: character.path }
+                    : node,
+                ),
+              }
+            : graph,
+        );
       } else if (
         message.type === "bmadPreview" ||
         message.type === "bmadSkillPreview"
@@ -778,10 +803,29 @@ function App() {
                   )
                 }
               />
+              <div className="library-skills">
+                <h3 className="panel-title">Навыки BMAD</h3>
+                <button
+                  type="button"
+                  disabled={active}
+                  onClick={() => send("importBmadSkill")}
+                >
+                  Импортировать в библиотеку
+                </button>
+                {state.bmadSkills.length > 0 && (
+                  <ul className="bmad-library-skills">
+                    {state.bmadSkills.map(({ id, name }) => (
+                      <li key={id}>{name}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </aside>
             <CustomGraphEditor
               key={`${custom.id}:${customGraphRevision}`}
               graph={custom}
+              characters={state.characters}
+              reduceMotion={state.reduceMotion}
               bmadAgents={state.bmadAgents}
               inspectorHidden={!visiblePanels.inspector}
               bmadSkills={state.bmadSkills}
@@ -791,6 +835,11 @@ function App() {
               codexModels={codexModels}
               onChange={setCustomGraph}
               onImportBmadSkill={() => send("importBmadSkill")}
+              onImportCharacter={(nodeId) => {
+                const id = crypto.randomUUID();
+                characterRequest.current = { id, graphId: custom.id, nodeId };
+                send("pickGraphCharacter", { requestId: id });
+              }}
               onPickSkill={(nodeId) => {
                 const id = crypto.randomUUID();
                 skillRequest.current = { id, nodeId };
@@ -853,9 +902,6 @@ function App() {
                 >
                   Добавить навык
                 </button>
-                <small className="hint">
-                  Соедините навык с верхней точкой карточки агента.
-                </small>
               </div>
               {(state.bmadAgents.length > 0 || state.bmadLibraryIssue) && (
                 <BmadLibrary
@@ -871,9 +917,6 @@ function App() {
             </aside>
             <div className="canvas-shell">
               <ReactFlow
-                onInit={(instance) => {
-                  flow.current = instance;
-                }}
                 autoPanOnNodeFocus={false}
                 nodes={nodes}
                 edges={edges}
@@ -889,7 +932,7 @@ function App() {
                 fitView
                 minZoom={0.18}
                 maxZoom={1.4}
-                fitViewOptions={fitViewOptions}
+                fitViewOptions={canvasFitViewOptions}
                 proOptions={{ hideAttribution: true }}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -901,40 +944,11 @@ function App() {
                 }}
               >
                 <Background color="#33413e" gap={24} size={1} />
-                <Controls
-                  showInteractive={false}
-                  fitViewOptions={fitViewOptions}
-                >
-                  <button
-                    className="react-flow__controls-button"
-                    title="Читать выбранную карточку"
-                    aria-label="Читать выбранную карточку"
-                    onClick={() =>
-                      void flow.current?.fitView({
-                        nodes: [{ id: selected }],
-                        minZoom: 1,
-                        maxZoom: 1,
-                        duration: state.reduceMotion ? 0 : 200,
-                      })
-                    }
-                  >
-                    Аа
-                  </button>
-                </Controls>
-                <MiniMap
-                  style={{ width: 160, height: 100, overflow: "hidden" }}
-                  ariaLabel="Мини-карта проекта"
-                  pannable
-                  zoomable
-                  nodeColor={(n) =>
-                    n.type === "skill" ? "#9b8abd" : "#69cdb8"
-                  }
-                  maskColor="#0e1718bd"
+                <CanvasControls
+                  selectedId={node?.id}
+                  reduceMotion={state.reduceMotion}
                 />
               </ReactFlow>
-              <div className="canvas-note">
-                Вход слева · выход справа · навык сверху
-              </div>
             </div>
             <aside
               className="inspector"
@@ -951,65 +965,17 @@ function App() {
                   </span>
                   {node.type === "agent" ? (
                     <>
-                      <div className="inspector-group">
-                        <h3 className="panel-title">Персонаж</h3>
-                        <div className="sprite-options">
-                          {(["bot", "fox", "owl"] as const).map((s) => (
-                            <button
-                              key={s}
-                              aria-label={`Персонаж ${s}`}
-                              className={
-                                node.sprite === s && !node.iconPath
-                                  ? "chosen"
-                                  : ""
-                              }
-                              disabled={locked}
-                              onClick={() =>
-                                update(node.id, {
-                                  sprite: s,
-                                  iconPath: undefined,
-                                })
-                              }
-                            >
-                              <SpriteGlyph sprite={s} />
-                            </button>
-                          ))}
-                          {state.characters.map((character) => (
-                            <button
-                              key={character.path}
-                              title={character.name}
-                              aria-label={`Персонаж ${character.name}`}
-                              className={
-                                node.iconPath === character.path ? "chosen" : ""
-                              }
-                              disabled={locked}
-                              onClick={() =>
-                                update(node.id, { iconPath: character.path })
-                              }
-                            >
-                              <img src={character.url} alt={character.name} />
-                            </button>
-                          ))}
-                          <button
-                            disabled={locked}
-                            onClick={() => act("icon", { nodeId: node.id })}
-                            title="Выбрать PNG или WebP"
-                            aria-label="Добавить персонажа"
-                          >
-                            ＋
-                          </button>
-                        </div>
-                      </div>
-                      <div className="inspector-group">
-                        <h3 className="panel-title">Задача</h3>
-                        <p className="task-preview">{node.task}</p>
-                        <button
-                          className="text-button"
-                          onClick={() => setExpanded(true)}
-                        >
-                          Открыть редактор
-                        </button>
-                      </div>
+                      <AgentCharacterPicker
+                        node={node}
+                        characters={state.characters}
+                        locked={locked}
+                        onChange={(appearance) => update(node.id, appearance)}
+                        onImport={() => act("icon", { nodeId: node.id })}
+                      />
+                      <AgentTaskPanel
+                        task={node.task}
+                        onOpen={() => setExpanded(true)}
+                      />
                       <button
                         className="wide"
                         onClick={() => act("preview", { nodeId: node.id })}
@@ -1090,10 +1056,6 @@ function App() {
               ) : (
                 <p className="muted">Выберите карточку на холсте.</p>
               )}
-              <div className="method-rule">
-                <small>Правило {method?.label}</small>
-                <p>{method?.transitionHint}</p>
-              </div>
             </aside>
           </>
         )}
@@ -1333,54 +1295,6 @@ function App() {
         />
       )}
     </main>
-  );
-}
-
-function AgentTaskDialog({
-  node,
-  locked,
-  onChange,
-  onClose,
-}: {
-  node: AgentNode;
-  locked: boolean;
-  onChange: (task: string) => void;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const opener = document.activeElement;
-    const element = dialog.current!;
-    element.showModal();
-    return () => {
-      element.close();
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
-    };
-  }, []);
-  return (
-    <dialog
-      ref={dialog}
-      className="task-modal"
-      aria-labelledby="task-modal-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    >
-      <div className="task-modal-content">
-        <header className="settings-heading">
-          <h2 id="task-modal-title">{node.label}</h2>
-          <button onClick={onClose}>Закрыть</button>
-        </header>
-        <textarea
-          aria-label="Задача агенту"
-          autoFocus={!locked}
-          value={node.task}
-          readOnly={locked}
-          onInput={(event) => onChange(event.currentTarget.value)}
-        />
-      </div>
-    </dialog>
   );
 }
 

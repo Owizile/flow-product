@@ -23,6 +23,7 @@ export function BmadSkillAssignment({
   return (
     <fieldset className="bmad-skill-assignment">
       <legend>Навыки BMAD</legend>
+      {assigned.length === 0 && <p className="muted">Навыки не назначены</p>}
       {issue && <p role="status">{issue}</p>}
       {assigned.length > 0 && (
         <ul>

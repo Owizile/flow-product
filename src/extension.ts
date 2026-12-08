@@ -33,7 +33,7 @@ import {
   resolveCodexExecutable,
 } from "./core/codex-executable";
 import { compilePrompt } from "./core/prompt";
-import { CharacterRepository } from "./core/characters";
+import { CharacterRepository, type Character } from "./core/characters";
 import { createWorkflowGraphModel } from "./shared/workflow-data";
 import {
   WORKFLOW_GRAPH_VERSION,
@@ -398,12 +398,7 @@ class FlowController {
       }
     const history = await this.store.history();
     const characters = (await new CharacterRepository(this.store).list()).map(
-      (c) => ({
-        ...c,
-        url: this.panel.webview
-          .asWebviewUri(vscode.Uri.file(path.resolve(this.root, c.path)))
-          .toString(),
-      }),
+      (c) => this.editorCharacter(c),
     );
     const [bmadLibrary, bmadSkillLibrary] = await Promise.all([
       this.bmadLibrary.list(),
@@ -792,6 +787,7 @@ class FlowController {
         this.workflow = w;
         break;
       }
+      case "pickGraphCharacter":
       case "icon": {
         this.editable();
         const files = await vscode.window.showOpenDialog({
@@ -802,6 +798,14 @@ class FlowController {
         const character = await new CharacterRepository(this.store).import(
           files[0].fsPath,
         );
+        if (m.type === "pickGraphCharacter") {
+          await this.panel.webview.postMessage({
+            type: "graphCharacter",
+            requestId: m.requestId,
+            character: this.editorCharacter(character),
+          });
+          return;
+        }
         const w = WorkflowSchema.parse(m.workflow);
         const n = w.nodes.find((n) => n.id === m.nodeId);
         if (n?.type === "agent") n.iconPath = character.path;
@@ -966,6 +970,14 @@ class FlowController {
     for (const n of w.nodes)
       if (n.type === "agent") await loadRole(this.root, n.role);
     await this.verifyExecutable();
+  }
+  private editorCharacter(character: Character) {
+    return {
+      ...character,
+      url: this.panel.webview
+        .asWebviewUri(vscode.Uri.file(path.resolve(this.root, character.path)))
+        .toString(),
+    };
   }
   private codexExecutable(): Promise<string> {
     const executable = vscode.workspace

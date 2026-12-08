@@ -418,13 +418,6 @@ label {
   background: none;
   font-size: 0.83333rem;
 }
-.hint {
-  display: block;
-  color: var(--muted);
-  font-size: 0.75rem;
-  line-height: 1.45;
-  margin-top: 0;
-}
 .library-bottom {
   margin-top: auto;
   padding-top: 24px;
@@ -442,14 +435,6 @@ label {
   position: relative;
   min-width: 0;
   background: var(--canvas);
-}
-.canvas-note {
-  position: absolute;
-  bottom: 18px;
-  left: 63px;
-  font-size: 0.75rem;
-  color: var(--muted);
-  pointer-events: none;
 }
 .react-flow__controls {
   box-shadow: none !important;
@@ -764,19 +749,6 @@ label {
   margin-top: 4px;
   font-size: 0.83333rem;
   color: var(--secondary);
-}
-.method-rule {
-  margin-top: auto;
-  padding-top: 24px;
-  color: var(--secondary);
-}
-.method-rule small {
-  font-size: 0.83333rem;
-}
-.method-rule p {
-  font-size: 0.83333rem;
-  line-height: 1.5;
-  color: var(--muted);
 }
 .attempt-summary {
   padding: 12px 0;
