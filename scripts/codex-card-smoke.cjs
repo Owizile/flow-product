@@ -149,6 +149,17 @@ const { createWorkflow } = require("../dist/runtime.cjs");
 
     await triggers.nth(5).waitFor();
     assert.equal(await triggers.count(), 6);
+    assert.equal(
+      await page.getByText("Правило Waterfall", { exact: true }).count(),
+      0,
+    );
+    assert.equal(await page.getByText(/Вход слева · выход справа/).count(), 0);
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Читать выбранную карточку" })
+        .count(),
+      1,
+    );
     await approval.check();
     await page.getByRole("button", { name: "Персонаж fox" }).click();
     await page.waitForFunction(() =>
@@ -185,6 +196,12 @@ const { createWorkflow } = require("../dist/runtime.cjs");
 
     await page.getByLabel("Режим схемы").selectOption("custom");
     await page.locator(".custom-canvas .agent-card").nth(1).waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Читать выбранную карточку" })
+        .count(),
+      1,
+    );
     assert.equal(await approval.isChecked(), false);
     await approval.check();
     await page.getByRole("button", { name: "Персонаж owl" }).click();

@@ -1,5 +1,5 @@
 ﻿import React, { useMemo, useState } from "react";
-import { Background, Controls, ReactFlow, type Edge } from "@xyflow/react";
+import { Background, ReactFlow, type Edge } from "@xyflow/react";
 import {
   validateWorkflowGraph,
   type GraphDiagnostic,
@@ -8,6 +8,7 @@ import {
 } from "../shared/workflow-graph";
 import "./custom-graph.css";
 import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
+import { CanvasControls, canvasFitViewOptions } from "./CanvasControls";
 import type { Attempt } from "../shared/model";
 import type { CodexModelCatalog } from "./CodexModelSettings";
 import type {
@@ -58,6 +59,7 @@ export function upgradeGridPositions(graph: WorkflowGraph): WorkflowGraph {
 export function CustomGraphEditor({
   graph,
   characters,
+  reduceMotion,
   bmadAgents,
   inspectorHidden,
   bmadSkills,
@@ -72,6 +74,7 @@ export function CustomGraphEditor({
 }: {
   graph: WorkflowGraph;
   characters: readonly EditorCharacter[];
+  reduceMotion: boolean;
   bmadAgents: BmadLibraryAgent[];
   inspectorHidden: boolean;
   bmadSkills: BmadLibrarySkill[];
@@ -130,16 +133,25 @@ export function CustomGraphEditor({
             : undefined,
         status: statuses.get(item.id),
         limits: { label: 200, task: 100000 },
-        select: setSelectedId,
+        select: selectNode,
         update: (_, patch) => {
           if (!locked && item.type === "agent")
             changeNode({ ...item, ...patch });
         },
       },
-      selected: item.id === selectedId,
+      selected: !validEdge && item.id === selectedId,
       ariaLabel: item.label,
     }));
-  }, [graph, onChange, selectedId, attempts, locked, codexModels, characters]);
+  }, [
+    graph,
+    onChange,
+    selectedId,
+    validEdge,
+    attempts,
+    locked,
+    codexModels,
+    characters,
+  ]);
   const names = useMemo(
     () => new Map(graph.nodes.map(({ id, label }) => [id, label])),
     [graph.nodes],
@@ -177,7 +189,7 @@ export function CustomGraphEditor({
       position,
     };
     onChange({ ...graph, nodes: [...graph.nodes, node] });
-    setSelectedId(id);
+    selectNode(id);
   }
 
   function changeNode(node: GraphNode) {
@@ -187,16 +199,28 @@ export function CustomGraphEditor({
     });
   }
 
-  function removeNode(id: string) {
-    const remaining = graph.nodes.filter((item) => item.id !== id);
+  function selectNode(id: string) {
+    setSelectedId(id);
+    setEdgeId("");
+  }
+
+  function removeElements(nodeIds: string[], edgeIds: string[] = []) {
+    if (locked || (!nodeIds.length && !edgeIds.length)) return;
+    const removedNodes = new Set(nodeIds);
+    const removedEdges = new Set(edgeIds);
+    const remaining = graph.nodes.filter(({ id }) => !removedNodes.has(id));
     onChange({
       ...graph,
       nodes: remaining,
       edges: graph.edges.filter(
-        ({ source, target }) => source !== id && target !== id,
+        ({ id, source, target }) =>
+          !removedEdges.has(id) &&
+          !removedNodes.has(source) &&
+          !removedNodes.has(target),
       ),
     });
-    setSelectedId(remaining[0]?.id ?? "");
+    if (removedNodes.has(selectedId)) selectNode(remaining[0]?.id ?? "");
+    else if (removedEdges.has(edgeId)) setEdgeId("");
   }
 
   function connect(source: string, target: string) {
@@ -241,11 +265,13 @@ export function CustomGraphEditor({
         aria-label="Холст пользовательского графа"
       >
         <ReactFlow
+          autoPanOnNodeFocus={false}
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
           nodesDraggable={!locked}
           nodesConnectable={!locked}
+          onNodeClick={(_, node) => selectNode(node.id)}
           onEdgeClick={(_, edge) => setEdgeId(edge.id)}
           isValidConnection={({ source, target, sourceHandle, targetHandle }) =>
             source !== target &&
@@ -271,14 +297,24 @@ export function CustomGraphEditor({
                 }),
               });
           }}
-          deleteKeyCode={null}
+          deleteKeyCode={locked ? null : ["Backspace", "Delete"]}
+          onDelete={({ nodes: removedNodes, edges: removedEdges }) =>
+            removeElements(
+              removedNodes.map(({ id }) => id),
+              removedEdges.map(({ id }) => id),
+            )
+          }
           fitView
-          fitViewOptions={{ padding: 0.18, maxZoom: 1 }}
-          minZoom={0.12}
+          fitViewOptions={canvasFitViewOptions}
+          minZoom={0.18}
+          maxZoom={1.4}
           proOptions={{ hideAttribution: true }}
         >
           <Background color="#33413e" gap={24} size={1} />
-          <Controls showInteractive={false} />
+          <CanvasControls
+            selectedId={selected?.id}
+            reduceMotion={reduceMotion}
+          />
         </ReactFlow>
         {!nodes.length && (
           <p className="graph-editor-hint">
@@ -340,7 +376,7 @@ export function CustomGraphEditor({
               Узел
               <select
                 value={selected.id}
-                onChange={(event) => setSelectedId(event.target.value)}
+                onChange={(event) => selectNode(event.target.value)}
               >
                 {graph.nodes.map(({ id, label }) => (
                   <option value={id} key={id}>
@@ -463,7 +499,10 @@ export function CustomGraphEditor({
                 </button>
               </>
             )}
-            <button onClick={() => removeNode(selected.id)} disabled={locked}>
+            <button
+              onClick={() => removeElements([selected.id])}
+              disabled={locked}
+            >
               Удалить узел
             </button>
           </>
@@ -526,13 +565,7 @@ export function CustomGraphEditor({
                 </label>
                 <button
                   disabled={locked || !validEdge}
-                  onClick={() => {
-                    onChange({
-                      ...graph,
-                      edges: graph.edges.filter(({ id }) => id !== edgeId),
-                    });
-                    setEdgeId("");
-                  }}
+                  onClick={() => removeElements([], [edgeId])}
                 >
                   Удалить связь
                 </button>
