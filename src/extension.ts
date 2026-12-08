@@ -28,6 +28,10 @@ import {
 } from "./core/orchestrator";
 import { CodexAdapter, type RequestHandler } from "./core/harness";
 import { RpcClient } from "./core/rpc";
+import {
+  codexCatalogError,
+  resolveCodexExecutable,
+} from "./core/codex-executable";
 import { compilePrompt } from "./core/prompt";
 import { CharacterRepository } from "./core/characters";
 import { createWorkflowGraphModel } from "./shared/workflow-data";
@@ -231,6 +235,7 @@ class FlowController {
   private closed = false;
   private messageQueue: Promise<void> = Promise.resolve();
   private stateQueue: Promise<void> = Promise.resolve();
+  private catalogRequest = 0;
   constructor(
     readonly context: vscode.ExtensionContext,
     readonly root: string,
@@ -254,13 +259,7 @@ class FlowController {
             handleRequest,
             config.get("stageTimeoutMinutes", 30) * 60000,
             config.get("sandboxMode", "workspace-write"),
-            () =>
-              new RpcClient(
-                vscode.workspace
-                  .getConfiguration("flow")
-                  .get("codexPath", "codex"),
-                root,
-              ),
+            async () => new RpcClient(await this.codexExecutable(), root),
           ),
           consent,
         );
@@ -294,8 +293,15 @@ class FlowController {
         vscode.window.showErrorMessage(`Flow: ${e.message}`),
       );
     };
+    const configChanges = vscode.workspace.onDidChangeConfiguration?.(
+      (event) => {
+        if (event.affectsConfiguration("flow.codexPath", vscode.Uri.file(root)))
+          void this.sendCodexModels();
+      },
+    );
     this.panel.onDidDispose(() => {
       this.closed = true;
+      configChanges?.dispose();
       this.orchestrator.stop();
       controller = undefined;
     });
@@ -447,23 +453,9 @@ class FlowController {
       case "ready":
         await this.sendState();
         return;
-      case "listCodexModels": {
-        const adapter = this.orchestrator.adapter;
-        if (!(adapter instanceof CodexAdapter)) return;
-        const response = await adapter.listModels().then(
-          (models) => ({ models }),
-          () => ({
-            models: [],
-            error:
-              "Не удалось получить список моделей Codex. Проверьте подключение и повторите запрос.",
-          }),
-        );
-        await this.panel.webview.postMessage({
-          type: "codexModels",
-          ...response,
-        });
+      case "listCodexModels":
+        void this.sendCodexModels();
         return;
-      }
       case "history":
         await this.panel.webview.postMessage({
           type: "history",
@@ -975,10 +967,30 @@ class FlowController {
       if (n.type === "agent") await loadRole(this.root, n.role);
     await this.verifyExecutable();
   }
-  private async verifyExecutable(): Promise<void> {
+  private codexExecutable(): Promise<string> {
     const executable = vscode.workspace
-      .getConfiguration("flow")
+      .getConfiguration("flow", vscode.Uri.file(this.root))
       .get("codexPath", "codex");
+    return resolveCodexExecutable(
+      executable,
+      vscode.extensions?.getExtension("openai.chatgpt")?.extensionPath,
+    );
+  }
+  private async sendCodexModels(): Promise<void> {
+    const adapter = this.orchestrator.adapter;
+    if (!(adapter instanceof CodexAdapter) || this.closed) return;
+    const request = ++this.catalogRequest;
+    const response = await adapter.listModels().then(
+      (models) => ({ models }),
+      (error: unknown) => ({ models: [], error: codexCatalogError(error) }),
+    );
+    if (this.closed || request !== this.catalogRequest) return;
+    await Promise.resolve(
+      this.panel.webview.postMessage({ type: "codexModels", ...response }),
+    ).catch(() => undefined);
+  }
+  private async verifyExecutable(): Promise<void> {
+    const executable = await this.codexExecutable();
     await runFile(executable, ["--version"], {
       cwd: this.root,
       windowsHide: true,

@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CodexAdapter } from "../src/core/harness";
+import {
+  codexCatalogError,
+  resolveCodexExecutable,
+} from "../src/core/codex-executable";
 import type { ToolExecutionOutcome } from "../src/shared/tool-adapter";
 import type { RpcClient } from "../src/core/rpc";
 import type { FlowEvent } from "../src/shared/model";
@@ -27,6 +31,54 @@ const completedResult = {
   blockers: [],
   handoff: "next",
 };
+
+test(
+  "Codex lookup uses the bundled VS Code executable when it is missing from Windows PATH",
+  { skip: process.platform !== "win32" },
+  async () => {
+    const tmp = await fs.mkdtemp(
+      path.join(process.cwd(), ".test", "codex-lookup-"),
+    );
+    try {
+      const architecture = process.arch === "arm64" ? "aarch64" : "x86_64";
+      const standalone = path.join(tmp, "tools");
+      const bundled = path.join(
+        tmp,
+        "extension",
+        "bin",
+        `windows-${architecture}`,
+        "codex.exe",
+      );
+      const extension = path.join(tmp, "extension");
+      await fs.mkdir(path.dirname(bundled), { recursive: true });
+      await fs.mkdir(standalone);
+      await fs.writeFile(bundled, "");
+      assert.equal(
+        await resolveCodexExecutable("codex", extension, standalone),
+        bundled,
+      );
+      const fromPath = path.join(standalone, "codex.exe");
+      await fs.writeFile(fromPath, "");
+      assert.equal(
+        await resolveCodexExecutable("codex", extension, standalone),
+        fromPath,
+      );
+      const configured = path.join(tmp, "custom.exe");
+      assert.equal(
+        await resolveCodexExecutable(configured, extension, standalone),
+        configured,
+      );
+      assert.match(codexCatalogError({ code: "ENOENT" }), /flow\.codexPath/);
+      assert.match(codexCatalogError({ code: -32601 }), /Обновите Codex/);
+      assert.match(
+        codexCatalogError({ code: "ETIMEDOUT" }),
+        /не ответил вовремя/,
+      );
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  },
+);
 class ScriptedRpc {
   onNotification: (m: string, p: any) => void = () => {};
   onDisconnect: (e: Error) => void = () => {};

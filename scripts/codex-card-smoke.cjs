@@ -109,6 +109,10 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         "true",
       );
       await model.selectOption("test-model");
+      assert.equal(
+        await page.locator(".card-model-popup").getByRole("button").count(),
+        0,
+      );
       await effort.selectOption("high");
       await effort.press("Escape");
       await model.waitFor({ state: "hidden" });
@@ -118,6 +122,9 @@ const { createWorkflow } = require("../dist/runtime.cjs");
 
     await triggers.nth(5).waitFor();
     assert.equal(await triggers.count(), 6);
+    await page.waitForFunction(() =>
+      window.__messages.some(({ type }) => type === "listCodexModels"),
+    );
     await configureModel();
     await save.click();
     const recordedWaterfall = await page.evaluate(
@@ -148,7 +155,10 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     await page.getByLabel("Режим схемы").selectOption("custom");
     await page.locator(".custom-canvas .agent-card").nth(1).waitFor();
     const canvas = page.locator(".custom-canvas");
-    const inspector = page.getByRole("button", { name: "Инспектор", exact: true });
+    const inspector = page.getByRole("button", {
+      name: "Инспектор",
+      exact: true,
+    });
     const initialWidth = (await canvas.boundingBox()).width;
     await inspector.click();
     assert.ok((await canvas.boundingBox()).width > initialWidth);
