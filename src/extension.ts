@@ -435,6 +435,23 @@ class FlowController {
       case "ready":
         await this.sendState();
         return;
+      case "listCodexModels": {
+        const adapter = this.orchestrator.adapter;
+        if (!(adapter instanceof CodexAdapter)) return;
+        const response = await adapter.listModels().then(
+          (models) => ({ models }),
+          () => ({
+            models: [],
+            error:
+              "Не удалось получить список моделей Codex. Проверьте подключение и повторите запрос.",
+          }),
+        );
+        await this.panel.webview.postMessage({
+          type: "codexModels",
+          ...response,
+        });
+        return;
+      }
       case "history":
         await this.panel.webview.postMessage({
           type: "history",

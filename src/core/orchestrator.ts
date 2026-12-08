@@ -24,6 +24,7 @@ import type { ToolAdapter, ToolExecutionError } from "../shared/tool-adapter";
 import { WorkspaceStore, inside } from "./storage";
 import { compilePrompt } from "./prompt";
 import { BmadAgentLibrary } from "./bmad-library";
+import { CODEX_DEFAULT_PROVIDER } from "../shared/codex-models";
 
 class StageExecutionError extends Error {
   constructor(
@@ -275,6 +276,7 @@ export class RunOrchestrator {
         priorArtifactDirs,
       );
       phase = "execution";
+      const codexModel = "codexModel" in node ? node.codexModel : undefined;
       const outcome = await this.adapter.execute(
         {
           runId: run.id,
@@ -282,6 +284,9 @@ export class RunOrchestrator {
           attemptId: attempt.id,
           prompt,
           skills,
+          ...(codexModel && {
+            model: { ...codexModel, providerId: CODEX_DEFAULT_PROVIDER },
+          }),
         },
         { emit: (event) => this.event(run, event, attempt), signal },
       );

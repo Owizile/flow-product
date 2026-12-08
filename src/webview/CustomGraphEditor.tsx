@@ -10,6 +10,10 @@ import "./custom-graph.css";
 import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
 import type { Attempt } from "../shared/model";
 import type { BmadLibraryAgent } from "../shared/bmad-preview";
+import {
+  CodexModelSettings,
+  type CodexModelCatalog,
+} from "./CodexModelSettings";
 
 export const gridPosition = (index: number) => ({
   x: (index % 3) * 350,
@@ -51,6 +55,8 @@ export function CustomGraphEditor({
   locked,
   onChange,
   onPickSkill,
+  codexModels,
+  onLoadCodexModels,
 }: {
   graph: WorkflowGraph;
   bmadAgents: BmadLibraryAgent[];
@@ -58,6 +64,8 @@ export function CustomGraphEditor({
   locked: boolean;
   onChange: (next: WorkflowGraph) => void;
   onPickSkill: (nodeId?: string) => void;
+  codexModels?: CodexModelCatalog;
+  onLoadCodexModels: () => void;
 }) {
   const [selectedId, setSelectedId] = useState(graph.nodes[0]?.id ?? "");
   const [sourceId, setSourceId] = useState("");
@@ -397,6 +405,15 @@ export function CustomGraphEditor({
                     }
                   />
                 </label>
+                <CodexModelSettings
+                  value={selected.codexModel}
+                  catalog={codexModels}
+                  disabled={locked}
+                  onLoad={onLoadCodexModels}
+                  onChange={(codexModel) =>
+                    changeNode({ ...selected, codexModel })
+                  }
+                />
               </>
             ) : (
               <>

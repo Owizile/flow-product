@@ -152,7 +152,7 @@ const { version } = require("../package.json");
     assert.equal(await capabilities.locator("dd").count(), 5);
     assert.equal(
       await capabilities.locator("dd").first().textContent(),
-      state.tool.capabilities.modelSelection.reason,
+      "Доступно",
     );
     await page.keyboard.press("ArrowLeft");
     assert.equal(await workspace.getAttribute("aria-selected"), "true");

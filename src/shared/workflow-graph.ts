@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { WorkflowSchema, validateWorkflow } from "./model";
 import { BmadLibraryAgentSchema } from "./bmad-preview";
+import { CodexModelOverrideSchema } from "./codex-models";
 
 /** A separate format: existing version-1 storage and execution are unchanged. */
 export const WORKFLOW_GRAPH_VERSION = 2 as const;
@@ -30,6 +31,7 @@ export const GraphAgentNodeSchema = z
     role: label,
     task: z.string().max(100000),
     bmadAgentId: BmadLibraryAgentSchema.shape.id.optional(),
+    codexModel: CodexModelOverrideSchema.optional(),
     // Retained as an optional migration hint, never an execution order or role rule.
     stageId: identifier.optional(),
     allowDelegation: z.boolean().optional(),
