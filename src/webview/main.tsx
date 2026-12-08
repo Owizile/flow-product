@@ -701,9 +701,7 @@ function App() {
               else setWorkflow({ ...workflow, manualApproval });
             }}
           />{" "}
-          {custom
-            ? "Принимать результаты агентов вручную"
-            : "Принимать этапы вручную"}
+          Принимать результаты агентов вручную
         </label>
       </div>
       {(error || (!custom && errors.length > 0)) && (

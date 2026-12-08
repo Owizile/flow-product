@@ -102,6 +102,10 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     const model = page.getByLabel("Модель Codex", { exact: true });
     const effort = page.getByLabel("Уровень рассуждений");
     const save = page.getByRole("button", { name: "Сохранить", exact: true });
+    const approval = page.getByRole("checkbox", {
+      name: "Принимать результаты агентов вручную",
+      exact: true,
+    });
     async function configureModel() {
       await triggers.first().click();
       assert.equal(
@@ -122,6 +126,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
 
     await triggers.nth(5).waitFor();
     assert.equal(await triggers.count(), 6);
+    await approval.check();
     await page.waitForFunction(() =>
       window.__messages.some(({ type }) => type === "listCodexModels"),
     );
@@ -130,6 +135,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     const recordedWaterfall = await page.evaluate(
       () => window.__messages.findLast(({ type }) => type === "save").workflow,
     );
+    assert.equal(recordedWaterfall.manualApproval, true);
     assert.deepEqual(recordedWaterfall.nodes[0].codexModel, {
       modelId: "test-model",
       reasoningEffort: "high",
@@ -154,6 +160,8 @@ const { createWorkflow } = require("../dist/runtime.cjs");
 
     await page.getByLabel("Режим схемы").selectOption("custom");
     await page.locator(".custom-canvas .agent-card").nth(1).waitFor();
+    assert.equal(await approval.isChecked(), false);
+    await approval.check();
     const canvas = page.locator(".custom-canvas");
     const inspector = page.getByRole("button", {
       name: "Инспектор",
@@ -171,6 +179,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       () =>
         window.__messages.findLast(({ type }) => type === "saveGraph").graph,
     );
+    assert.equal(recordedCustom.manualApproval, true);
     assert.deepEqual(
       recordedCustom.nodes[0].codexModel,
       recordedWaterfall.nodes[0].codexModel,
