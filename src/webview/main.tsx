@@ -326,6 +326,10 @@ function App() {
     },
     [locked],
   );
+  const loadCodexModels = useCallback(() => {
+    setCodexModels("loading");
+    send("listCodexModels");
+  }, []);
   const nodes = useMemo<CardNode[]>(
     () =>
       workflow.nodes.map((n) => {
@@ -358,6 +362,8 @@ function App() {
                 : undefined,
             duration: a ? `${elapsed(a.observedMs)} ≈` : "—",
             locked,
+            codexModels,
+            loadCodexModels,
             update,
             select: setSelected,
             selected: selected === n.id,
@@ -372,6 +378,8 @@ function App() {
       method,
       selected,
       locked,
+      codexModels,
+      loadCodexModels,
       update,
       state?.icons,
       state?.characters,
@@ -770,10 +778,7 @@ function App() {
               attempts={run?.attempts}
               locked={active}
               codexModels={codexModels}
-              onLoadCodexModels={() => {
-                setCodexModels("loading");
-                send("listCodexModels");
-              }}
+              onLoadCodexModels={loadCodexModels}
               onChange={setCustomGraph}
               onImportBmadSkill={() => send("importBmadSkill")}
               onPickSkill={(nodeId) => {

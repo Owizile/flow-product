@@ -1,0 +1,191 @@
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { createWorkflow } = require("../dist/runtime.cjs");
+
+(async () => {
+  const browser = await chromium.launch({
+    ...(process.env.FLOW_CHROMIUM_PATH
+      ? { executablePath: process.env.FLOW_CHROMIUM_PATH }
+      : { channel: "msedge" }),
+    headless: true,
+  });
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1400, height: 900 },
+    });
+    page.setDefaultTimeout(7500);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const workflow = createWorkflow(randomUUID);
+    workflow.task = "Проверка выбора модели";
+    const state = {
+      type: "state",
+      workflow,
+      events: [],
+      active: false,
+      history: [],
+      icons: {},
+      reduceMotion: true,
+    };
+    const custom = {
+      schemaVersion: 2,
+      id: "custom-model-probe",
+      name: "Проверка Custom",
+      task: "Проверить выбор модели",
+      manualApproval: false,
+      nodes: ["first", "second"].map((id, index) => ({
+        type: "agent",
+        id,
+        label: "Агент " + (index + 1),
+        role: "Исполнитель",
+        task: "Проверить ввод",
+        sprite: "bot",
+        position: { x: 350 * index, y: 0 },
+      })),
+      edges: [],
+    };
+    await page.route("http://localhost/flow-model-card", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: '<html lang="ru"><body><div id="root"></div></body></html>',
+      }),
+    );
+    await page.goto("http://localhost/flow-model-card");
+    await page.evaluate(
+      ({ state, custom }) => {
+        window.__messages = [];
+        window.__deliver = (data) =>
+          window.dispatchEvent(new MessageEvent("message", { data }));
+        window.acquireVsCodeApi = () => ({
+          getState: () => window.__editor,
+          setState: (value) => (window.__editor = value),
+          postMessage(message) {
+            window.__messages.push(message);
+            if (message.type === "ready")
+              setTimeout(() => window.__deliver(state), 0);
+            if (message.type === "new")
+              setTimeout(
+                () =>
+                  window.__deliver({
+                    type: "graphPreview",
+                    graph: custom,
+                  }),
+                0,
+              );
+            if (message.type === "listCodexModels")
+              setTimeout(
+                () =>
+                  window.__deliver({
+                    type: "codexModels",
+                    models: [
+                      {
+                        modelId: "test-model",
+                        displayName: "Тестовая модель",
+                        efforts: ["low", "high"],
+                      },
+                    ],
+                  }),
+                0,
+              );
+          },
+        });
+      },
+      { state, custom },
+    );
+    await page.addStyleTag({ path: path.resolve("dist/webview.css") });
+    await page.addScriptTag({ path: path.resolve("dist/webview.js") });
+
+    const cards = page.locator(".agent-card");
+    const triggers = cards.getByRole("button", { name: /Модель Codex агента/ });
+    const model = page.getByLabel("Модель Codex", { exact: true });
+    const effort = page.getByLabel("Уровень рассуждений");
+    const save = page.getByRole("button", { name: "Сохранить", exact: true });
+    async function configureModel() {
+      await triggers.first().click();
+      assert.equal(
+        await triggers.first().getAttribute("aria-expanded"),
+        "true",
+      );
+      await model.selectOption("test-model");
+      await effort.selectOption("high");
+      await effort.press("Escape");
+      await model.waitFor({ state: "hidden" });
+      assert.match(await triggers.first().innerText(), /Тестовая модель/);
+      assert.match(await triggers.nth(1).innerText(), /Наследовать/);
+    }
+
+    await triggers.nth(5).waitFor();
+    assert.equal(await triggers.count(), 6);
+    await configureModel();
+    await save.click();
+    const recordedWaterfall = await page.evaluate(
+      () => window.__messages.findLast(({ type }) => type === "save").workflow,
+    );
+    assert.deepEqual(recordedWaterfall.nodes[0].codexModel, {
+      modelId: "test-model",
+      reasoningEffort: "high",
+    });
+    assert.equal(recordedWaterfall.nodes[1].codexModel, undefined);
+    assert.deepEqual(
+      recordedWaterfall.nodes[0].position,
+      workflow.nodes[0].position,
+    );
+    await triggers.first().click();
+    await model.selectOption("");
+    await model.press("Escape");
+    await save.click();
+    assert.equal(
+      await page.evaluate(
+        () =>
+          window.__messages.findLast(({ type }) => type === "save").workflow
+            .nodes[0].codexModel,
+      ),
+      undefined,
+    );
+
+    await page.getByLabel("Режим схемы").selectOption("custom");
+    await page.locator(".custom-canvas .agent-card").nth(1).waitFor();
+    assert.equal(await triggers.count(), 2);
+    await configureModel();
+    await save.click();
+    const recordedCustom = await page.evaluate(
+      () =>
+        window.__messages.findLast(({ type }) => type === "saveGraph").graph,
+    );
+    assert.deepEqual(
+      recordedCustom.nodes[0].codexModel,
+      recordedWaterfall.nodes[0].codexModel,
+    );
+    assert.equal(recordedCustom.nodes[1].codexModel, undefined);
+    assert.deepEqual(
+      recordedCustom.nodes[0].position,
+      custom.nodes[0].position,
+    );
+    assert.equal(
+      await page.evaluate(
+        () =>
+          window.__messages.filter(({ type }) => type === "listCodexModels")
+            .length,
+      ),
+      1,
+    );
+    await page.evaluate(
+      (host) => window.__deliver({ ...host, active: true }),
+      state,
+    );
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll(".card-model-trigger")).every(
+        (button) => button.disabled,
+      ),
+    );
+    assert.deepEqual(errors, []);
+    console.log("Codex card smoke passed in Waterfall and Custom.");
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

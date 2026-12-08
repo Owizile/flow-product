@@ -1,0 +1,52 @@
+.card-model-picker {
+  position: relative;
+  min-width: 0;
+  margin-left: auto;
+  font-family: var(--flow-font-family, inherit);
+}
+.card-model-trigger {
+  display: flex;
+  max-width: 148px;
+  min-height: 23px;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  color: var(--secondary);
+  border-color: var(--line);
+  background: var(--base);
+  font-size: 0.72rem;
+  line-height: 1.15;
+}
+.card-model-trigger > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-model-popup {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: calc(100% + 6px);
+  display: grid;
+  width: 238px;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 0.8rem;
+  box-shadow: 0 5px 16px #0006;
+}
+.card-model-popup label {
+  display: grid;
+  gap: 3px;
+}
+.card-model-popup select {
+  width: 100%;
+  min-width: 0;
+}
+.card-model-popup p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

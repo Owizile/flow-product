@@ -9,10 +9,7 @@ import {
 import "./custom-graph.css";
 import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
 import type { Attempt } from "../shared/model";
-import {
-  CodexModelSettings,
-  type CodexModelCatalog,
-} from "./CodexModelSettings";
+import type { CodexModelCatalog } from "./CodexModelSettings";
 import type {
   BmadLibraryAgent,
   BmadLibrarySkill,
@@ -114,6 +111,8 @@ export function CustomGraphEditor({
         number: item.type === "agent" ? ++number : 0,
         selected: item.id === selectedId,
         locked,
+        codexModels,
+        loadCodexModels: onLoadCodexModels,
         status: statuses.get(item.id),
         limits: { label: 200, task: 100000 },
         select: setSelectedId,
@@ -125,7 +124,15 @@ export function CustomGraphEditor({
       selected: item.id === selectedId,
       ariaLabel: item.label,
     }));
-  }, [graph, onChange, selectedId, attempts, locked]);
+  }, [
+    graph,
+    onChange,
+    selectedId,
+    attempts,
+    locked,
+    codexModels,
+    onLoadCodexModels,
+  ]);
   const names = useMemo(
     () => new Map(graph.nodes.map(({ id, label }) => [id, label])),
     [graph.nodes],
@@ -431,15 +438,6 @@ export function CustomGraphEditor({
                     }
                   />
                 </label>
-                <CodexModelSettings
-                  value={selected.codexModel}
-                  catalog={codexModels}
-                  disabled={locked}
-                  onLoad={onLoadCodexModels}
-                  onChange={(codexModel) =>
-                    changeNode({ ...selected, codexModel })
-                  }
-                />
               </>
             ) : (
               <>

@@ -1,26 +1,105 @@
-import React from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import type {
   CodexModelOption,
   CodexModelOverride,
 } from "../shared/codex-models";
+import "./codex-model-picker.css";
 
 export type CodexModelCatalog =
   | "loading"
   | { models: CodexModelOption[]; error?: string };
 
-export function CodexModelSettings({
-  value,
-  catalog,
-  disabled,
-  onLoad,
-  onChange,
-}: {
+type ModelSettingsProps = {
   value?: CodexModelOverride;
   catalog?: CodexModelCatalog;
   disabled: boolean;
   onLoad: () => void;
   onChange: (override?: CodexModelOverride) => void;
-}) {
+};
+
+export function CodexModelPicker({
+  agent,
+  onOpen,
+  ...settings
+}: ModelSettingsProps & { agent: string; onOpen: () => void }) {
+  const { catalog, disabled, onLoad, value } = settings;
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const visible = open && !disabled;
+  const model =
+    catalog && catalog !== "loading"
+      ? catalog.models.find(({ modelId }) => modelId === value?.modelId)
+      : undefined;
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+  useEffect(() => {
+    if (!visible) return;
+    root.current?.querySelector("select")?.focus();
+    const dismiss = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [visible]);
+
+  return (
+    <div
+      ref={root}
+      className="card-model-picker nodrag nopan nowheel"
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Escape" && visible) {
+          setOpen(false);
+          trigger.current?.focus();
+        }
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        className="card-model-trigger"
+        title={value?.modelId ?? "Наследовать настройки Codex"}
+        aria-label={`Модель Codex агента ${agent}`}
+        aria-expanded={visible}
+        aria-controls={visible ? panelId : undefined}
+        disabled={disabled}
+        onClick={() => {
+          if (!visible) {
+            onOpen();
+            if (!catalog) onLoad();
+          }
+          setOpen(!visible);
+        }}
+      >
+        <span>{model?.displayName ?? value?.modelId ?? "Наследовать"}</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      {visible && (
+        <div
+          id={panelId}
+          className="card-model-popup"
+          role="group"
+          aria-label="Настройки модели"
+        >
+          <CodexModelSettings {...settings} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CodexModelSettings({
+  value,
+  catalog,
+  disabled,
+  onLoad,
+  onChange,
+}: ModelSettingsProps) {
   const ready =
     catalog !== undefined && catalog !== "loading" && !catalog.error;
   const models = ready ? catalog.models : [];
@@ -31,6 +110,7 @@ export function CodexModelSettings({
       <label>
         Модель Codex
         <select
+          aria-label="Модель Codex"
           value={value?.modelId ?? ""}
           disabled={disabled}
           onChange={({ target }) =>
@@ -74,6 +154,7 @@ export function CodexModelSettings({
         <label>
           Уровень рассуждений
           <select
+            aria-label="Уровень рассуждений"
             value={effort ?? ""}
             disabled={disabled}
             onChange={({ target }) =>
