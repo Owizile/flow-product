@@ -9,12 +9,9 @@ import { createRoot } from "react-dom/client";
 import {
   ReactFlow,
   Background,
-  Controls,
-  MiniMap,
   type Connection,
   type NodeChange,
   type EdgeChange,
-  type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import "./style.css";
@@ -43,6 +40,7 @@ import {
   SpriteGlyph,
   type CardNode,
 } from "./CanvasCards";
+import { CanvasControls, canvasFitViewOptions } from "./CanvasControls";
 import { SettingsDialog } from "./SettingsDialog";
 import { WorkspaceDivider, workspaceLayoutStyle } from "./WorkspaceDivider";
 import { UI_FONT_FAMILIES } from "./font-families";
@@ -101,9 +99,6 @@ type State = {
   reduceMotion: boolean;
   tool?: RuntimeTool;
 };
-const fitViewOptions = {
-  padding: { top: "45px", left: "45px", right: "190px", bottom: "45px" },
-} as const;
 function elapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)
@@ -142,7 +137,6 @@ function App() {
         requestId?: string;
       }
   >();
-  const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
   const [codexModels, setCodexModels] = useState<CodexModelCatalog>("loading");
   const [workflow, setWorkflow] = useState<Workflow>(() => {
@@ -782,6 +776,7 @@ function App() {
             <CustomGraphEditor
               key={`${custom.id}:${customGraphRevision}`}
               graph={custom}
+              reduceMotion={state.reduceMotion}
               bmadAgents={state.bmadAgents}
               inspectorHidden={!visiblePanels.inspector}
               bmadSkills={state.bmadSkills}
@@ -853,9 +848,6 @@ function App() {
                 >
                   Добавить навык
                 </button>
-                <small className="hint">
-                  Соедините навык с верхней точкой карточки агента.
-                </small>
               </div>
               {(state.bmadAgents.length > 0 || state.bmadLibraryIssue) && (
                 <BmadLibrary
@@ -871,9 +863,6 @@ function App() {
             </aside>
             <div className="canvas-shell">
               <ReactFlow
-                onInit={(instance) => {
-                  flow.current = instance;
-                }}
                 autoPanOnNodeFocus={false}
                 nodes={nodes}
                 edges={edges}
@@ -889,7 +878,7 @@ function App() {
                 fitView
                 minZoom={0.18}
                 maxZoom={1.4}
-                fitViewOptions={fitViewOptions}
+                fitViewOptions={canvasFitViewOptions}
                 proOptions={{ hideAttribution: true }}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -901,40 +890,11 @@ function App() {
                 }}
               >
                 <Background color="#33413e" gap={24} size={1} />
-                <Controls
-                  showInteractive={false}
-                  fitViewOptions={fitViewOptions}
-                >
-                  <button
-                    className="react-flow__controls-button"
-                    title="Читать выбранную карточку"
-                    aria-label="Читать выбранную карточку"
-                    onClick={() =>
-                      void flow.current?.fitView({
-                        nodes: [{ id: selected }],
-                        minZoom: 1,
-                        maxZoom: 1,
-                        duration: state.reduceMotion ? 0 : 200,
-                      })
-                    }
-                  >
-                    Аа
-                  </button>
-                </Controls>
-                <MiniMap
-                  style={{ width: 160, height: 100, overflow: "hidden" }}
-                  ariaLabel="Мини-карта проекта"
-                  pannable
-                  zoomable
-                  nodeColor={(n) =>
-                    n.type === "skill" ? "#9b8abd" : "#69cdb8"
-                  }
-                  maskColor="#0e1718bd"
+                <CanvasControls
+                  selectedId={node?.id}
+                  reduceMotion={state.reduceMotion}
                 />
               </ReactFlow>
-              <div className="canvas-note">
-                Вход слева · выход справа · навык сверху
-              </div>
             </div>
             <aside
               className="inspector"
@@ -1090,10 +1050,6 @@ function App() {
               ) : (
                 <p className="muted">Выберите карточку на холсте.</p>
               )}
-              <div className="method-rule">
-                <small>Правило {method?.label}</small>
-                <p>{method?.transitionHint}</p>
-              </div>
             </aside>
           </>
         )}
