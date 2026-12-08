@@ -60,7 +60,6 @@ export function CustomGraphEditor({
   onChange,
   onPickSkill,
   codexModels,
-  onLoadCodexModels,
   onImportBmadSkill,
 }: {
   graph: WorkflowGraph;
@@ -73,7 +72,6 @@ export function CustomGraphEditor({
   onChange: (next: WorkflowGraph) => void;
   onPickSkill: (nodeId?: string) => void;
   codexModels?: CodexModelCatalog;
-  onLoadCodexModels: () => void;
   onImportBmadSkill: () => void;
 }) {
   const [selectedId, setSelectedId] = useState(graph.nodes[0]?.id ?? "");
@@ -112,7 +110,6 @@ export function CustomGraphEditor({
         selected: item.id === selectedId,
         locked,
         codexModels,
-        loadCodexModels: onLoadCodexModels,
         status: statuses.get(item.id),
         limits: { label: 200, task: 100000 },
         select: setSelectedId,
@@ -124,15 +121,7 @@ export function CustomGraphEditor({
       selected: item.id === selectedId,
       ariaLabel: item.label,
     }));
-  }, [
-    graph,
-    onChange,
-    selectedId,
-    attempts,
-    locked,
-    codexModels,
-    onLoadCodexModels,
-  ]);
+  }, [graph, onChange, selectedId, attempts, locked, codexModels]);
   const names = useMemo(
     () => new Map(graph.nodes.map(({ id, label }) => [id, label])),
     [graph.nodes],

@@ -18,7 +18,6 @@ type CardData = {
   duration?: string;
   locked: boolean;
   codexModels?: CodexModelCatalog;
-  loadCodexModels: () => void;
   update: (
     id: string,
     patch: Partial<Pick<AgentNode, "label" | "task" | "codexModel">>,
@@ -141,7 +140,6 @@ function Card({ data: d }: NodeProps<CardNode>) {
           catalog={d.codexModels}
           disabled={d.locked}
           onOpen={() => d.select(n.id)}
-          onLoad={d.loadCodexModels}
           onChange={(codexModel) => d.update(n.id, { codexModel })}
         />
       </footer>

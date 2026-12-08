@@ -13,7 +13,6 @@ type ModelSettingsProps = {
   value?: CodexModelOverride;
   catalog?: CodexModelCatalog;
   disabled: boolean;
-  onLoad: () => void;
   onChange: (override?: CodexModelOverride) => void;
 };
 
@@ -22,7 +21,7 @@ export function CodexModelPicker({
   onOpen,
   ...settings
 }: ModelSettingsProps & { agent: string; onOpen: () => void }) {
-  const { catalog, disabled, onLoad, value } = settings;
+  const { catalog, disabled, value } = settings;
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -69,10 +68,7 @@ export function CodexModelPicker({
         aria-controls={visible ? panelId : undefined}
         disabled={disabled}
         onClick={() => {
-          if (!visible) {
-            onOpen();
-            if (!catalog) onLoad();
-          }
+          if (!visible) onOpen();
           setOpen(!visible);
         }}
       >
@@ -97,7 +93,6 @@ function CodexModelSettings({
   value,
   catalog,
   disabled,
-  onLoad,
   onChange,
 }: ModelSettingsProps) {
   const ready =
@@ -131,17 +126,7 @@ function CodexModelSettings({
           ))}
         </select>
       </label>
-      <button
-        type="button"
-        onClick={onLoad}
-        disabled={disabled || catalog === "loading"}
-      >
-        {catalog === "loading"
-          ? "Загрузка моделей…"
-          : ready
-            ? "Обновить список моделей"
-            : "Загрузить модели"}
-      </button>
+      {catalog === "loading" && <p role="status">Загрузка моделей Codex…</p>}
       {catalog && catalog !== "loading" && catalog.error && (
         <p className="error-text" role="status">
           {catalog.error}

@@ -144,7 +144,7 @@ function App() {
   >();
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
-  const [codexModels, setCodexModels] = useState<CodexModelCatalog>();
+  const [codexModels, setCodexModels] = useState<CodexModelCatalog>("loading");
   const [workflow, setWorkflow] = useState<Workflow>(() => {
     const cached = WorkflowSchema.safeParse(cachedEditor?.workflow);
     return cached.success
@@ -248,6 +248,7 @@ function App() {
     };
     window.addEventListener("message", receive);
     send("ready");
+    send("listCodexModels");
     return () => window.removeEventListener("message", receive);
   }, []);
   const active = !!state?.active;
@@ -337,10 +338,6 @@ function App() {
     },
     [locked],
   );
-  const loadCodexModels = useCallback(() => {
-    setCodexModels("loading");
-    send("listCodexModels");
-  }, []);
   const nodes = useMemo<CardNode[]>(
     () =>
       workflow.nodes.map((n) => {
@@ -374,7 +371,6 @@ function App() {
             duration: a ? `${elapsed(a.observedMs)} ≈` : "—",
             locked,
             codexModels,
-            loadCodexModels,
             update,
             select: setSelected,
             selected: selected === n.id,
@@ -390,7 +386,6 @@ function App() {
       selected,
       locked,
       codexModels,
-      loadCodexModels,
       update,
       state?.icons,
       state?.characters,
@@ -796,7 +791,6 @@ function App() {
               attempts={run?.attempts}
               locked={active}
               codexModels={codexModels}
-              onLoadCodexModels={loadCodexModels}
               onChange={setCustomGraph}
               onImportBmadSkill={() => send("importBmadSkill")}
               onPickSkill={(nodeId) => {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { RpcClient } from "./rpc";
 import { CODEX_DEFAULT_PROVIDER } from "../shared/codex-models";
 import { readCodexModels } from "./codex-model-catalog";
+import { codexCatalogError } from "./codex-executable";
 import {
   ResultJsonSchema,
   StageResultSchema,
@@ -63,11 +64,11 @@ export class CodexAdapter implements ToolAdapter {
     readonly handleRequest: RequestHandler,
     readonly timeoutMs = 30 * 60 * 1000,
     readonly sandbox: "read-only" | "workspace-write" = "workspace-write",
-    readonly createClient: () => RpcClient = () =>
+    readonly createClient: () => RpcClient | Promise<RpcClient> = () =>
       new RpcClient(executable, cwd),
   ) {}
   async listModels() {
-    const rpc = this.createClient();
+    const rpc = await this.createClient();
     try {
       await rpc.connect();
       return await readCodexModels(rpc);
@@ -103,7 +104,7 @@ export class CodexAdapter implements ToolAdapter {
 
     let rpc: RpcClient;
     try {
-      rpc = this.createClient();
+      rpc = await this.createClient();
     } catch {
       return {
         status: "failed",
@@ -420,13 +421,12 @@ export class CodexAdapter implements ToolAdapter {
       await rpc.connect();
       if (signal.aborted) return cancelled();
       if (model) {
-        const catalog = await readCodexModels(rpc).catch(() => undefined);
+        const catalog = await readCodexModels(rpc).catch((error: unknown) =>
+          codexCatalogError(error),
+        );
         if (signal.aborted) return cancelled();
-        if (!catalog)
-          return unsupported(
-            "modelSelection",
-            "Не удалось получить список моделей Codex. Проверьте подключение и повторите запуск.",
-          );
+        if (typeof catalog === "string")
+          return unsupported("modelSelection", catalog);
         const selected = catalog.find(
           ({ modelId }) => modelId === model.modelId,
         );

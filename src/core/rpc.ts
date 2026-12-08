@@ -85,7 +85,10 @@ export class RpcClient {
       if (!p) return;
       this.pending.delete(msg.id);
       clearTimeout(p.timer);
-      if (msg.error) p.reject(new Error(msg.error.message));
+      if (msg.error)
+        p.reject(
+          Object.assign(new Error(msg.error.message), { code: msg.error.code }),
+        );
       else p.resolve(msg.result);
     }
   }
@@ -108,7 +111,11 @@ export class RpcClient {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`Тайм-аут ${method}.`));
+        reject(
+          Object.assign(new Error(`Тайм-аут ${method}.`), {
+            code: "ETIMEDOUT",
+          }),
+        );
       }, timeout);
       this.pending.set(id, { resolve, reject, timer });
       try {
