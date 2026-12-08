@@ -176,7 +176,7 @@ test("editor host: history is metadata only; draft, characters and optional calc
     assert.deepEqual(state.preferences, migratedPreferences);
     const panelPreferences = {
       ...migratedPreferences,
-      layout: { libraryWidth: 350, executionPosition: "top" },
+      layout: { libraryWidth: 350 },
       panels: {
         library: false,
         inspector: true,

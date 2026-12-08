@@ -44,7 +44,7 @@ import {
   type CardNode,
 } from "./CanvasCards";
 import { SettingsDialog } from "./SettingsDialog";
-import { workspaceLayoutStyle } from "./WorkspaceLayoutSettings";
+import { WorkspaceDivider, workspaceLayoutStyle } from "./WorkspaceDivider";
 import { UI_FONT_FAMILIES } from "./font-families";
 import { INTERFACE_FONT_SIZES } from "../shared/typography";
 import {
@@ -290,6 +290,17 @@ function App() {
     setPreferences(next);
     send("preferences", { preferences: next });
   };
+  const resizeWorkspace = (
+    panel: "libraryWidth" | "inspectorWidth" | "executionHeight",
+    size?: number,
+  ) => {
+    const layout = { ...preferences.layout };
+    if (size === undefined) delete layout[panel];
+    else layout[panel] = size;
+    changePreferences({
+      layout: Object.keys(layout).length ? layout : undefined,
+    });
+  };
   useEffect(() => {
     if (!state || locked) return;
     const timer = window.setTimeout(() => send("draft", { workflow }), 200);
@@ -522,8 +533,6 @@ function App() {
   return (
     <main
       className={state.reduceMotion ? "reduce-motion" : ""}
-      data-side-panels={preferences.layout?.sidePanels}
-      data-execution-position={preferences.layout?.executionPosition}
       style={workspaceLayoutStyle(preferences.layout)}
     >
       <header className="app-header">
@@ -722,44 +731,53 @@ function App() {
           )}
         </div>
       )}
-      <section className="workspace">
+      <section
+        className="workspace"
+        data-library={visiblePanels.library || undefined}
+        data-inspector={visiblePanels.inspector || undefined}
+        data-execution={visiblePanels.execution || undefined}
+      >
         {custom ? (
           <>
-            {(state.bmadAgents.length > 0 || state.bmadLibraryIssue) && (
-              <aside
-                className="library"
-                aria-label="Библиотека"
-                hidden={!visiblePanels.library}
-              >
-                <BmadLibrary
-                  agents={state.bmadAgents}
-                  issue={state.bmadLibraryIssue}
-                  disabled={active || custom.nodes.length >= 200}
-                  onAdd={(agent) =>
-                    setCustomGraph((graph) =>
-                      graph && graph.nodes.length < 200
-                        ? {
-                            ...graph,
-                            nodes: [
-                              ...graph.nodes,
-                              {
-                                id: crypto.randomUUID(),
-                                type: "agent",
-                                label: agent.name,
-                                role: agent.role,
-                                task: "",
-                                bmadAgentId: agent.id,
-                                sprite: "bot",
-                                position: gridPosition(graph.nodes.length),
-                              },
-                            ],
-                          }
-                        : graph,
-                    )
-                  }
-                />
-              </aside>
-            )}
+            <aside
+              className="library"
+              id="workspace-library"
+              aria-label="Библиотека"
+              hidden={!visiblePanels.library}
+            >
+              {state.bmadAgents.length === 0 && !state.bmadLibraryIssue && (
+                <p className="muted">
+                  Агентов BMAD можно добавить через «Импорт».
+                </p>
+              )}
+              <BmadLibrary
+                agents={state.bmadAgents}
+                issue={state.bmadLibraryIssue}
+                disabled={active || custom.nodes.length >= 200}
+                onAdd={(agent) =>
+                  setCustomGraph((graph) =>
+                    graph && graph.nodes.length < 200
+                      ? {
+                          ...graph,
+                          nodes: [
+                            ...graph.nodes,
+                            {
+                              id: crypto.randomUUID(),
+                              type: "agent",
+                              label: agent.name,
+                              role: agent.role,
+                              task: "",
+                              bmadAgentId: agent.id,
+                              sprite: "bot",
+                              position: gridPosition(graph.nodes.length),
+                            },
+                          ],
+                        }
+                      : graph,
+                  )
+                }
+              />
+            </aside>
             <CustomGraphEditor
               key={`${custom.id}:${customGraphRevision}`}
               graph={custom}
@@ -788,6 +806,7 @@ function App() {
           <>
             <aside
               className="library"
+              id="workspace-library"
               aria-label="Библиотека"
               hidden={!visiblePanels.library}
             >
@@ -926,6 +945,7 @@ function App() {
             </div>
             <aside
               className="inspector"
+              id="workspace-inspector"
               aria-label="Свойства агента"
               hidden={!visiblePanels.inspector}
             >
@@ -1084,131 +1104,146 @@ function App() {
             </aside>
           </>
         )}
-      </section>
-      <section
-        className="execution"
-        aria-label="Панель выполнения"
-        hidden={!visiblePanels.execution}
-      >
-        <div className="execution-heading">
-          <div className="tabs" role="group" aria-label="Разделы выполнения">
-            {(["activity", "results", "history"] as const).map((t) => (
-              <button
-                key={t}
-                className={tab === t ? "active" : ""}
-                aria-pressed={tab === t}
-                onClick={() => {
-                  setTab(t);
-                  if (t === "history") send("history");
-                }}
-              >
-                {t === "activity"
-                  ? "Активность"
-                  : t === "results"
-                    ? "Результаты"
-                    : "История"}
-              </button>
-            ))}
-          </div>
-          <div className="run-summary">
-            <span className={active ? "live-dot" : "rest-dot"} />
-            {run ? labels[run.status] : "Готов к запуску"}
-            <span className="mono">
-              {completed} / {runSize}
-            </span>
-            <div className="progress-track">
-              <i
-                style={{
-                  width: `${runSize ? (completed / runSize) * 100 : 0}%`,
-                }}
-              />
-            </div>
-          </div>
-        </div>
-        <div id="execution-content" className="execution-content">
-          {tab === "activity" ? (
-            executionEvents.length ? (
-              <div className="event-list">
-                {executionEvents.slice(-80).map((e) => (
-                  <div className="event" key={`${e.attemptId}:${e.eventId}`}>
-                    <time>{new Date(e.at).toLocaleTimeString("ru-RU")}</time>
-                    <span className="event-stage">{attemptName(e.nodeId)}</span>
-                    <span>{e.message}</span>
-                  </div>
-                ))}
-                {run?.error && <p className="error-text">{run.error}</p>}
-              </div>
-            ) : (
-              <div className="empty-state">
-                <div>
-                  <strong>
-                    {run?.error || "Здесь появится ход выполнения"}
-                  </strong>
-                  <p>Запустите процесс, чтобы увидеть события по этапам.</p>
-                </div>
-              </div>
-            )
-          ) : tab === "results" ? (
-            <div className="results-list">
-              {run?.attempts.map((a) => (
-                <div className="result-row" key={a.id}>
-                  <div>
-                    <strong>{attemptName(a.nodeId, a.stageId)}</strong>
-                    <small>
-                      {labels[a.status]} ·{" "}
-                      {a.result?.summary || a.error || "Результат ожидается"}
-                    </small>
-                  </div>
-                  <div className="artifact-links">
-                    {a.result?.artifacts.map((f) => (
-                      <button
-                        key={f.path}
-                        onClick={() => send("artifact", { path: f.path })}
-                      >
-                        {f.path.split(/[\\/]/).at(-1)}
-                      </button>
-                    ))}
-                  </div>
-                  {!active && !custom && (
-                    <button
-                      onClick={() =>
-                        send("retry", { runId: run!.id, stageId: a.stageId })
-                      }
-                    >
-                      Повторить отсюда
-                    </button>
-                  )}
-                </div>
-              ))}
-              {!run && (
-                <p className="muted">Результаты появятся после запуска.</p>
-              )}
-            </div>
-          ) : (
-            <div className="history-list">
-              {state.history.map((r) => (
+        {visiblePanels.library && (
+          <WorkspaceDivider panel="libraryWidth" onResize={resizeWorkspace} />
+        )}
+        {visiblePanels.inspector && (
+          <WorkspaceDivider panel="inspectorWidth" onResize={resizeWorkspace} />
+        )}
+        {visiblePanels.execution && (
+          <WorkspaceDivider
+            panel="executionHeight"
+            onResize={resizeWorkspace}
+          />
+        )}
+        <section
+          className="execution"
+          id="workspace-execution"
+          aria-label="Панель выполнения"
+          hidden={!visiblePanels.execution}
+        >
+          <div className="execution-heading">
+            <div className="tabs" role="group" aria-label="Разделы выполнения">
+              {(["activity", "results", "history"] as const).map((t) => (
                 <button
-                  key={r.id}
-                  disabled={active}
+                  key={t}
+                  className={tab === t ? "active" : ""}
+                  aria-pressed={tab === t}
                   onClick={() => {
-                    displayedRun.current = undefined;
-                    send("selectRun", { runId: r.id });
+                    setTab(t);
+                    if (t === "history") send("history");
                   }}
                 >
-                  <span>{r.snapshot.name}</span>
-                  <small>
-                    {new Date(r.createdAt).toLocaleString("ru-RU")} ·{" "}
-                    {labels[r.status]}
-                    {r.revisionOf ? " · ревизия" : ""}
-                  </small>
+                  {t === "activity"
+                    ? "Активность"
+                    : t === "results"
+                      ? "Результаты"
+                      : "История"}
                 </button>
               ))}
-              {!state.history.length && (
-                <p className="muted">Сохранённых запусков пока нет.</p>
-              )}
             </div>
-          )}
-        </div>
+            <div className="run-summary">
+              <span className={active ? "live-dot" : "rest-dot"} />
+              {run ? labels[run.status] : "Готов к запуску"}
+              <span className="mono">
+                {completed} / {runSize}
+              </span>
+              <div className="progress-track">
+                <i
+                  style={{
+                    width: `${runSize ? (completed / runSize) * 100 : 0}%`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+          <div id="execution-content" className="execution-content">
+            {tab === "activity" ? (
+              executionEvents.length ? (
+                <div className="event-list">
+                  {executionEvents.slice(-80).map((e) => (
+                    <div className="event" key={`${e.attemptId}:${e.eventId}`}>
+                      <time>{new Date(e.at).toLocaleTimeString("ru-RU")}</time>
+                      <span className="event-stage">
+                        {attemptName(e.nodeId)}
+                      </span>
+                      <span>{e.message}</span>
+                    </div>
+                  ))}
+                  {run?.error && <p className="error-text">{run.error}</p>}
+                </div>
+              ) : (
+                <div className="empty-state">
+                  <div>
+                    <strong>
+                      {run?.error || "Здесь появится ход выполнения"}
+                    </strong>
+                    <p>Запустите процесс, чтобы увидеть события по этапам.</p>
+                  </div>
+                </div>
+              )
+            ) : tab === "results" ? (
+              <div className="results-list">
+                {run?.attempts.map((a) => (
+                  <div className="result-row" key={a.id}>
+                    <div>
+                      <strong>{attemptName(a.nodeId, a.stageId)}</strong>
+                      <small>
+                        {labels[a.status]} ·{" "}
+                        {a.result?.summary || a.error || "Результат ожидается"}
+                      </small>
+                    </div>
+                    <div className="artifact-links">
+                      {a.result?.artifacts.map((f) => (
+                        <button
+                          key={f.path}
+                          onClick={() => send("artifact", { path: f.path })}
+                        >
+                          {f.path.split(/[\\/]/).at(-1)}
+                        </button>
+                      ))}
+                    </div>
+                    {!active && !custom && (
+                      <button
+                        onClick={() =>
+                          send("retry", { runId: run!.id, stageId: a.stageId })
+                        }
+                      >
+                        Повторить отсюда
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {!run && (
+                  <p className="muted">Результаты появятся после запуска.</p>
+                )}
+              </div>
+            ) : (
+              <div className="history-list">
+                {state.history.map((r) => (
+                  <button
+                    key={r.id}
+                    disabled={active}
+                    onClick={() => {
+                      displayedRun.current = undefined;
+                      send("selectRun", { runId: r.id });
+                    }}
+                  >
+                    <span>{r.snapshot.name}</span>
+                    <small>
+                      {new Date(r.createdAt).toLocaleString("ru-RU")} ·{" "}
+                      {labels[r.status]}
+                      {r.revisionOf ? " · ревизия" : ""}
+                    </small>
+                  </button>
+                ))}
+                {!state.history.length && (
+                  <p className="muted">Сохранённых запусков пока нет.</p>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
       </section>
       <footer className="statusbar">
         <span>
@@ -1224,6 +1259,34 @@ function App() {
           · {(custom ?? workflow).nodes.length} узлов ·{" "}
           {(custom ?? workflow).edges.length} связей
         </span>
+        <button
+          type="button"
+          className="workspace-reset"
+          aria-pressed={visiblePanels.inspector}
+          aria-controls="workspace-inspector"
+          onClick={() =>
+            changePreferences({
+              panels: { ...visiblePanels, inspector: !visiblePanels.inspector },
+            })
+          }
+        >
+          Инспектор
+        </button>
+        {(preferences.layout ||
+          Object.values(visiblePanels).some((visible) => !visible)) && (
+          <button
+            type="button"
+            className="workspace-reset"
+            onClick={() =>
+              changePreferences({
+                layout: undefined,
+                panels: { ...DEFAULT_PANEL_VISIBILITY },
+              })
+            }
+          >
+            Сбросить макет
+          </button>
+        )}
         <span>
           v{FLOW_VERSION}
           {__FLOW_BUILD_CHANNEL__ === "develop" && " (Develop)"}

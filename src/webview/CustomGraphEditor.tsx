@@ -274,6 +274,7 @@ export function CustomGraphEditor({
       </div>
       <aside
         className="inspector graph-editor-panel"
+        id="workspace-inspector"
         aria-label="Редактирование графа"
         hidden={inspectorHidden}
       >
