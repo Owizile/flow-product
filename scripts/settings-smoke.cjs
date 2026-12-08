@@ -557,6 +557,33 @@ const { version } = require("../package.json");
     const headerDivider = page.getByRole("separator", {
       name: "Высота шапки",
     });
+    const inspectorDivider = page.getByRole("separator", {
+      name: "Ширина инспектора",
+    });
+    for (const divider of [headerDivider, inspectorDivider]) {
+      await page.mouse.move(0, 0);
+      const { x, y, width, height } = await divider.boundingBox();
+      const background = () =>
+        divider.evaluate((element) => getComputedStyle(element).backgroundColor);
+      const idle = await background();
+      await page.mouse.move(x + width / 2, y + height / 2);
+      assert.equal(await background(), idle);
+      await divider.and(page.locator("[data-hover-highlight]")).waitFor();
+      assert.notEqual(await background(), idle);
+      await page.mouse.down();
+      assert.equal(await divider.getAttribute("data-drag-highlight"), "");
+      await page.mouse.up();
+      assert.equal(await background(), idle);
+      await page.waitForTimeout(250);
+      assert.equal(await background(), idle);
+    }
+    assert.equal(
+      await headerDivider.evaluate(
+        (element) => getComputedStyle(element, "::after").content,
+      ),
+      "none",
+    );
+    checks.push("dividers delay hover feedback and clear it on release");
     const projectTask = page.getByLabel("Общая задача", { exact: true });
     const canvas = page.locator(".canvas-shell");
     const initialCanvas = await canvas.boundingBox();

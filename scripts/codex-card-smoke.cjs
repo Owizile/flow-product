@@ -136,6 +136,15 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         "true",
       );
       await model.selectOption("test-model");
+      const selectStyle = (select) =>
+        select.evaluate((element) => {
+          const { backgroundColor, borderTopColor, borderRadius, color } =
+            getComputedStyle(element);
+          return { backgroundColor, borderTopColor, borderRadius, color };
+        });
+      const toolbarSelectStyle = await selectStyle(page.getByLabel("Режим схемы"));
+      assert.deepEqual(await selectStyle(model), toolbarSelectStyle);
+      assert.deepEqual(await selectStyle(effort), toolbarSelectStyle);
       const badge = cards.first().locator(".card-model-effort");
       assert.equal(await badge.innerText(), "Авто");
       assert.equal(

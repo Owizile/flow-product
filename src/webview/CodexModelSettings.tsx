@@ -122,6 +122,7 @@ function CodexModelSettings({
       <label>
         Модель Codex
         <select
+          className="toolbar-select"
           aria-label="Модель Codex"
           value={value?.modelId ?? ""}
           disabled={disabled}
@@ -156,6 +157,7 @@ function CodexModelSettings({
         <label>
           Уровень рассуждений
           <select
+            className="toolbar-select"
             aria-label="Уровень рассуждений"
             value={effort ?? ""}
             disabled={disabled}

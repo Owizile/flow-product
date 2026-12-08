@@ -46,6 +46,36 @@ export function workspaceLayoutStyle(
   );
 }
 
+function useDividerHighlight() {
+  const timer = useRef<number>();
+  const stopHover = () => window.clearTimeout(timer.current);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return {
+    onPointerEnter(event: React.PointerEvent<HTMLDivElement>) {
+      const target = event.currentTarget;
+      if (event.pointerType === "touch" || event.buttons) return;
+      stopHover();
+      timer.current = window.setTimeout(() => {
+        target.dataset.hoverHighlight = "";
+      }, 220);
+    },
+    onPointerLeave(event: React.PointerEvent<HTMLDivElement>) {
+      stopHover();
+      delete event.currentTarget.dataset.hoverHighlight;
+    },
+    press(target: HTMLDivElement) {
+      stopHover();
+      delete target.dataset.hoverHighlight;
+      target.dataset.dragHighlight = "";
+    },
+    release(target: HTMLDivElement) {
+      stopHover();
+      delete target.dataset.hoverHighlight;
+      delete target.dataset.dragHighlight;
+    },
+  };
+}
+
 export function HeaderDivider({
   compact,
   onPreview,
@@ -56,6 +86,7 @@ export function HeaderDivider({
   onResize: (compact: boolean) => void;
 }) {
   const drag = useRef<{ pointer: number; start: number; compact: boolean }>();
+  const highlight = useDividerHighlight();
   const modeAt = (event: React.PointerEvent) => {
     const current = drag.current;
     if (!current || current.pointer !== event.pointerId) return;
@@ -66,6 +97,7 @@ export function HeaderDivider({
     const current = drag.current;
     if (!current) return;
     drag.current = undefined;
+    highlight.release(separator);
     onPreview();
     if (separator.hasPointerCapture(current.pointer))
       separator.releasePointerCapture(current.pointer);
@@ -84,6 +116,8 @@ export function HeaderDivider({
       aria-valuetext={compact ? "Компактная" : "Полная"}
       tabIndex={0}
       title="Перетащите вверх или вниз, чтобы изменить высоту шапки"
+      onPointerEnter={highlight.onPointerEnter}
+      onPointerLeave={highlight.onPointerLeave}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary || drag.current) return;
         const separator = event.currentTarget;
@@ -92,6 +126,7 @@ export function HeaderDivider({
           start: event.clientY,
           compact,
         };
+        highlight.press(separator);
         separator.focus();
         separator.setPointerCapture(event.pointerId);
         event.preventDefault();
@@ -146,6 +181,7 @@ export function WorkspaceDivider({
   const vertical = orientation === "vertical";
   const element = useRef<HTMLDivElement>(null);
   const drag = useRef<{ pointer: number; start: number; size: number }>();
+  const highlight = useDividerHighlight();
   const [dimensions, setDimensions] = useState<{ size: number; limit: number }>(
     {
       size: initial,
@@ -189,6 +225,7 @@ export function WorkspaceDivider({
     const current = drag.current;
     if (!current) return;
     drag.current = undefined;
+    highlight.release(target);
     target.parentElement?.style.removeProperty(preview);
     if (target.hasPointerCapture(current.pointer))
       target.releasePointerCapture(current.pointer);
@@ -209,6 +246,8 @@ export function WorkspaceDivider({
       aria-valuemax={dimensions.limit}
       aria-valuenow={dimensions.size}
       title={label}
+      onPointerEnter={highlight.onPointerEnter}
+      onPointerLeave={highlight.onPointerLeave}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary || drag.current) return;
         const target = event.currentTarget;
@@ -217,6 +256,7 @@ export function WorkspaceDivider({
           start: coordinate(event),
           size: geometry().size,
         };
+        highlight.press(target);
         target.focus();
         target.setPointerCapture(event.pointerId);
         event.preventDefault();

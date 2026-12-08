@@ -276,7 +276,7 @@ label {
   line-height: 1.25;
   padding-block: 8px;
 }
-[data-compact-header]
+[data-compact-header] #editor-header
   :is(.toolbar-select, .header-actions > button, .run-actions > button) {
   height: max(32px, calc(1.25em + 10px));
   padding-block: 4px;
@@ -1385,20 +1385,13 @@ label {
   width: 100%;
   height: 1px;
 }
-.header-divider::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 28px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--muted);
-  pointer-events: none;
-}
-.workspace-divider:is(:hover, :focus-visible, :active) {
+.workspace-divider:is([data-hover-highlight], [data-drag-highlight]) {
   background: var(--mint);
   color: var(--mint);
+}
+.workspace-divider:focus-visible {
+  outline: 1px dashed var(--muted);
+  outline-offset: -1px;
 }
 .workspace-reset {
   background: transparent;
