@@ -44,6 +44,7 @@ import {
   type CardNode,
 } from "./CanvasCards";
 import { SettingsDialog } from "./SettingsDialog";
+import { workspaceLayoutStyle } from "./WorkspaceLayoutSettings";
 import { UI_FONT_FAMILIES } from "./font-families";
 import { INTERFACE_FONT_SIZES } from "../shared/typography";
 import {
@@ -504,7 +505,12 @@ function App() {
       </main>
     );
   return (
-    <main className={state.reduceMotion ? "reduce-motion" : ""}>
+    <main
+      className={state.reduceMotion ? "reduce-motion" : ""}
+      data-side-panels={preferences.layout?.sidePanels}
+      data-execution-position={preferences.layout?.executionPosition}
+      style={workspaceLayoutStyle(preferences.layout)}
+    >
       <header className="app-header">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -743,6 +749,7 @@ function App() {
               key={`${custom.id}:${customGraphRevision}`}
               graph={custom}
               bmadAgents={state.bmadAgents}
+              inspectorHidden={!visiblePanels.inspector}
               attempts={run?.attempts}
               locked={active}
               onChange={setCustomGraph}
