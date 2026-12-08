@@ -872,10 +872,6 @@ function App() {
               </div>
             </aside>
             <div className="canvas-shell">
-              <div className="canvas-caption">
-                <span>Схема выполнения</span>
-                <span>Последовательно · {method?.stages.length} этапов</span>
-              </div>
               <ReactFlow
                 onInit={(instance) => {
                   flow.current = instance;
