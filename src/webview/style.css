@@ -239,6 +239,7 @@ label {
   max-width: 100%;
 }
 .toolbar-select,
+.header-actions > button,
 .run-actions > button {
   height: max(44px, calc(1.25em + 18px));
   line-height: 1.25;

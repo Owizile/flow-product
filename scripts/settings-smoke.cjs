@@ -83,6 +83,13 @@ const { version } = require("../package.json");
         .waitFor();
     };
     const opener = page.getByRole("button", { name: "Настройки", exact: true });
+    const schemaMode = page.getByLabel("Режим схемы");
+    const assertHeaderControls = async () => {
+      const mode = await schemaMode.boundingBox();
+      const settings = await opener.boundingBox();
+      assert.equal(mode.height, settings.height);
+      assert.equal(mode.y, settings.y);
+    };
     const dialog = page.getByRole("dialog", { name: "Настройки", exact: true });
     const size = page.getByLabel("Интерфейс", { exact: true });
     const focus = page.getByRole("checkbox", {
@@ -111,6 +118,7 @@ const { version } = require("../package.json");
       );
     await page.goto("http://localhost/flow-settings");
     await mount();
+    await assertHeaderControls();
     const versionLabel = process.argv.includes("--release")
       ? `v${version}`
       : `v${version} (Develop)`;
@@ -492,11 +500,12 @@ const { version } = require("../package.json");
     await closeSettings();
     for (const control of [
       opener,
-      page.getByLabel("Режим схемы"),
+      schemaMode,
       page.getByLabel("Начать с этапа"),
     ]) {
       assert.deepEqual(await computedFont(control), customFont);
     }
+    await assertHeaderControls();
     const selectStyle = (select) =>
       select.evaluate((element) => {
         const { backgroundColor, borderRadius, color, height, padding } =
