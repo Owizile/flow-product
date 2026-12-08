@@ -46,6 +46,94 @@ export function workspaceLayoutStyle(
   );
 }
 
+export function HeaderDivider({
+  compact,
+  onPreview,
+  onResize,
+}: {
+  compact: boolean;
+  onPreview: (compact?: boolean) => void;
+  onResize: (compact: boolean) => void;
+}) {
+  const drag = useRef<{ pointer: number; start: number; compact: boolean }>();
+  const modeAt = (event: React.PointerEvent) => {
+    const current = drag.current;
+    if (!current || current.pointer !== event.pointerId) return;
+    const distance = event.clientY - current.start;
+    return Math.abs(distance) < 20 ? current.compact : distance < 0;
+  };
+  const cancel = (separator: HTMLDivElement) => {
+    const current = drag.current;
+    if (!current) return;
+    drag.current = undefined;
+    onPreview();
+    if (separator.hasPointerCapture(current.pointer))
+      separator.releasePointerCapture(current.pointer);
+  };
+
+  return (
+    <div
+      className="workspace-divider header-divider"
+      role="separator"
+      aria-controls="editor-header"
+      aria-label="Высота шапки"
+      aria-orientation="horizontal"
+      aria-valuemin={0}
+      aria-valuemax={1}
+      aria-valuenow={compact ? 0 : 1}
+      aria-valuetext={compact ? "Компактная" : "Полная"}
+      tabIndex={0}
+      title="Перетащите вверх или вниз, чтобы изменить высоту шапки"
+      onPointerDown={(event) => {
+        if (event.button !== 0 || !event.isPrimary || drag.current) return;
+        const separator = event.currentTarget;
+        drag.current = {
+          pointer: event.pointerId,
+          start: event.clientY,
+          compact,
+        };
+        separator.focus();
+        separator.setPointerCapture(event.pointerId);
+        event.preventDefault();
+      }}
+      onPointerMove={(event) => {
+        const next = modeAt(event);
+        if (next !== undefined) onPreview(next);
+      }}
+      onPointerUp={(event) => {
+        const next = modeAt(event);
+        if (next === undefined) return;
+        const previous = drag.current?.compact;
+        cancel(event.currentTarget);
+        if (next !== previous) onResize(next);
+      }}
+      onPointerCancel={(event) => {
+        if (drag.current?.pointer === event.pointerId)
+          cancel(event.currentTarget);
+      }}
+      onLostPointerCapture={(event) => {
+        if (drag.current?.pointer === event.pointerId)
+          cancel(event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && drag.current) {
+          event.preventDefault();
+          cancel(event.currentTarget);
+          return;
+        }
+        const next = ["ArrowUp", "Home"].includes(event.key)
+          ? true
+          : ["ArrowDown", "End"].includes(event.key)
+            ? false
+            : undefined;
+        if (next === undefined || drag.current) return;
+        event.preventDefault();
+        if (next !== compact) onResize(next);
+      }}
+    />
+  );
+}
+
 export function WorkspaceDivider({
   panel,
   onResize,

@@ -554,14 +554,31 @@ const { version } = require("../package.json");
     );
     await closeSettings();
     await page.setViewportSize({ width: 1280, height: 800 });
-    const compactHeader = page.getByRole("button", {
-      name: "Компактная шапка",
+    const headerDivider = page.getByRole("separator", {
+      name: "Высота шапки",
     });
     const projectTask = page.getByLabel("Общая задача", { exact: true });
     const canvas = page.locator(".canvas-shell");
     const initialCanvas = await canvas.boundingBox();
-    await compactHeader.click();
-    assert.equal(await compactHeader.getAttribute("aria-pressed"), "true");
+    const dragHeader = async (deltaY, beforeRelease) => {
+      const { x, y, width, height } = await headerDivider.boundingBox();
+      const startX = x + width / 2;
+      const startY = y + height / 2;
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(startX, startY + deltaY, { steps: 6 });
+      if (beforeRelease) await beforeRelease();
+      await page.mouse.up();
+    };
+    const beforeDrag = await preferenceMessages();
+    await dragHeader(-80, async () => {
+      await projectTask.waitFor({ state: "hidden" });
+      assert.equal(await preferenceMessages(), beforeDrag);
+    });
+    assert.equal(
+      await headerDivider.getAttribute("aria-valuetext"),
+      "Компактная",
+    );
     assert.equal(await projectTask.isVisible(), false);
     assert.ok((await canvas.boundingBox()).height > initialCanvas.height);
     assert.equal(
@@ -572,11 +589,18 @@ const { version } = require("../package.json");
     await page.evaluate(() => localStorage.removeItem("editorState"));
     await page.reload();
     await mount();
-    assert.equal(await compactHeader.getAttribute("aria-pressed"), "true");
-    await compactHeader.click();
+    assert.equal(
+      await headerDivider.getAttribute("aria-valuetext"),
+      "Компактная",
+    );
+    await dragHeader(80);
+    assert.equal(await projectTask.isVisible(), true);
+    await headerDivider.press("ArrowUp");
+    assert.equal(await projectTask.isVisible(), false);
+    await headerDivider.press("ArrowDown");
     assert.equal(await projectTask.isVisible(), true);
     checks.push(
-      "compact header frees canvas space and survives workspace reload",
+      "header divider previews, persists on release, restores on reload and supports the keyboard",
     );
     assert.deepEqual(errors, []);
     await fs.mkdir(".integration-probe", { recursive: true });

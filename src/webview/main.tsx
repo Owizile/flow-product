@@ -43,7 +43,11 @@ import {
   AgentTaskDialog,
   AgentTaskPanel,
 } from "./AgentInspector";
-import { WorkspaceDivider, workspaceLayoutStyle } from "./WorkspaceDivider";
+import {
+  HeaderDivider,
+  WorkspaceDivider,
+  workspaceLayoutStyle,
+} from "./WorkspaceDivider";
 import { UI_FONT_FAMILIES } from "./font-families";
 import { INTERFACE_FONT_SIZES } from "../shared/typography";
 import {
@@ -115,7 +119,8 @@ function App() {
   });
   const preferencesLoaded = useRef(false);
   const visiblePanels = preferences.panels ?? DEFAULT_PANEL_VISIBILITY;
-  const compactHeader = preferences.compactHeader === true;
+  const [headerPreview, setHeaderPreview] = useState<boolean>();
+  const compactHeader = headerPreview ?? preferences.compactHeader === true;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customGraph, setCustomGraph] = useState(() => {
     const cached = WorkflowGraphSchema.safeParse(cachedEditor?.customGraph);
@@ -565,187 +570,186 @@ function App() {
       data-compact-header={compactHeader || undefined}
       style={workspaceLayoutStyle(preferences.layout)}
     >
-      <header className="app-header">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            f
-          </span>
-          <strong>flow</strong>
-          <div className="method-control">
-            <select
-              className="toolbar-select"
-              aria-label="Режим схемы"
-              value={custom ? "custom" : "waterfall"}
-              disabled={active}
-              onChange={(event) => {
-                const mode =
-                  event.currentTarget.value === "custom"
-                    ? "custom"
-                    : "waterfall";
-                setError("");
-                if (mode === "custom" && !customGraph)
-                  send("new", { template: "Custom" });
-                else setEditorMode(mode);
-              }}
+      <div id="editor-header">
+        <header className="app-header">
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              f
+            </span>
+            <strong>flow</strong>
+            <div className="method-control">
+              <select
+                className="toolbar-select"
+                aria-label="Режим схемы"
+                value={custom ? "custom" : "waterfall"}
+                disabled={active}
+                onChange={(event) => {
+                  const mode =
+                    event.currentTarget.value === "custom"
+                      ? "custom"
+                      : "waterfall";
+                  setError("");
+                  if (mode === "custom" && !customGraph)
+                    send("new", { template: "Custom" });
+                  else setEditorMode(mode);
+                }}
+              >
+                <option value="waterfall">Waterfall</option>
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+          </div>
+          <div className="header-actions">
+            <button
+              aria-haspopup="dialog"
+              onClick={() => setSettingsOpen(true)}
             >
-              <option value="waterfall">Waterfall</option>
-              <option value="custom">Custom</option>
-            </select>
+              Настройки
+            </button>
+          </div>
+        </header>
+        <div className="toolbar">
+          <div className="workflow-title">
+            <label htmlFor="workflow-name">Процесс</label>
+            <textarea
+              id="workflow-name"
+              aria-label="Название процесса"
+              value={(custom ?? workflow).name}
+              title={(custom ?? workflow).name}
+              rows={1}
+              maxLength={200}
+              disabled={locked}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing)
+                  event.preventDefault();
+              }}
+              onChange={(e) => {
+                const name = e.currentTarget.value.replace(/[\r\n]+/g, " ");
+                if (custom) setCustomGraph({ ...custom, name });
+                else setWorkflow({ ...workflow, name });
+              }}
+            />
+          </div>
+          <div
+            className="file-actions"
+            role="group"
+            aria-label="Команды процесса"
+          >
+            <button onClick={() => send("new")} disabled={active}>
+              Новый
+            </button>
+            <button onClick={() => send("open")} disabled={active}>
+              Открыть
+            </button>
+            <button
+              onClick={() => (custom ? saveGraph("saveGraph") : act("save"))}
+              disabled={custom ? active : locked}
+            >
+              Сохранить
+            </button>
+            {!custom && <button onClick={() => act("duplicate")}>Копия</button>}
+            <button
+              onClick={() => send("import")}
+              disabled={active}
+              title="Открыть схему Flow или SKILL.md агента BMAD"
+            >
+              Импорт
+            </button>
+            <button
+              onClick={() =>
+                custom ? saveGraph("exportGraph") : act("export")
+              }
+            >
+              Экспорт
+            </button>
+          </div>
+          <div
+            className="run-actions"
+            role="group"
+            aria-label="Управление запуском"
+          >
+            {!custom && (
+              <select
+                className="toolbar-select"
+                aria-label="Начать с этапа"
+                value={startStage}
+                disabled={active}
+                onChange={(e) => setStartStage(e.currentTarget.value)}
+              >
+                {method?.stages.map((stage) => (
+                  <option key={stage.id} value={stage.id}>
+                    С этапа: {stage.label}
+                  </option>
+                ))}
+              </select>
+            )}
+            {active ? (
+              <button className="stop" onClick={() => send("stop")}>
+                ■ Остановить
+              </button>
+            ) : (
+              <button
+                className="play"
+                onClick={() => {
+                  setError("");
+                  if (customReadiness) {
+                    if (customReadiness.valid)
+                      send("playGraph", { graph: customReadiness.graph });
+                    return;
+                  }
+                  if (run || startStage !== method?.stages[0].id)
+                    send("startFrom", {
+                      workflow,
+                      stageId: startStage,
+                      ...(run ? { runId: run.id } : {}),
+                    });
+                  else act("play");
+                }}
+                disabled={Boolean(runError)}
+                title={runError || "Запустить настоящих субагентов Codex"}
+              >
+                ▶ Запустить
+              </button>
+            )}
           </div>
         </div>
-        <div className="header-actions">
-          <button
-            type="button"
-            className="header-size-toggle"
-            aria-label="Компактная шапка"
-            aria-pressed={compactHeader}
-            title={compactHeader ? "Развернуть шапку" : "Свернуть шапку"}
-            onClick={() =>
-              changePreferences({
-                compactHeader: compactHeader ? undefined : true,
-              })
-            }
-          >
-            <span aria-hidden="true">{compactHeader ? "▾" : "▴"}</span>
-            <span className="header-size-label">Компактная шапка</span>
-          </button>
-          <button aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
-            Настройки
-          </button>
-        </div>
-      </header>
-      <div className="toolbar">
-        <div className="workflow-title">
-          <label htmlFor="workflow-name">Процесс</label>
+        <div className="brief" hidden={!visiblePanels.brief || compactHeader}>
+          <label htmlFor="project-task">Общая задача</label>
           <textarea
-            id="workflow-name"
-            aria-label="Название процесса"
-            value={(custom ?? workflow).name}
-            title={(custom ?? workflow).name}
-            rows={1}
-            maxLength={200}
+            id="project-task"
+            rows={2}
+            maxLength={100000}
             disabled={locked}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing)
-                event.preventDefault();
-            }}
-            onChange={(e) => {
-              const name = e.currentTarget.value.replace(/[\r\n]+/g, " ");
-              if (custom) setCustomGraph({ ...custom, name });
-              else setWorkflow({ ...workflow, name });
+            value={(custom ?? workflow).task}
+            placeholder="Например: создать локальный CLI для списка задач с сохранением в JSON…"
+            onInput={(e) => {
+              const task = e.currentTarget.value;
+              if (custom) setCustomGraph({ ...custom, task });
+              else setWorkflow((w) => ({ ...w, task }));
             }}
           />
-        </div>
-        <div
-          className="file-actions"
-          role="group"
-          aria-label="Команды процесса"
-        >
-          <button onClick={() => send("new")} disabled={active}>
-            Новый
-          </button>
-          <button onClick={() => send("open")} disabled={active}>
-            Открыть
-          </button>
-          <button
-            onClick={() => (custom ? saveGraph("saveGraph") : act("save"))}
-            disabled={custom ? active : locked}
-          >
-            Сохранить
-          </button>
-          {!custom && <button onClick={() => act("duplicate")}>Копия</button>}
-          <button
-            onClick={() => send("import")}
-            disabled={active}
-            title="Открыть схему Flow или SKILL.md агента BMAD"
-          >
-            Импорт
-          </button>
-          <button
-            onClick={() => (custom ? saveGraph("exportGraph") : act("export"))}
-          >
-            Экспорт
-          </button>
-        </div>
-        <div
-          className="run-actions"
-          role="group"
-          aria-label="Управление запуском"
-        >
-          {!custom && (
-            <select
-              className="toolbar-select"
-              aria-label="Начать с этапа"
-              value={startStage}
-              disabled={active}
-              onChange={(e) => setStartStage(e.currentTarget.value)}
-            >
-              {method?.stages.map((stage) => (
-                <option key={stage.id} value={stage.id}>
-                  С этапа: {stage.label}
-                </option>
-              ))}
-            </select>
-          )}
-          {active ? (
-            <button className="stop" onClick={() => send("stop")}>
-              ■ Остановить
-            </button>
-          ) : (
-            <button
-              className="play"
-              onClick={() => {
-                setError("");
-                if (customReadiness) {
-                  if (customReadiness.valid)
-                    send("playGraph", { graph: customReadiness.graph });
-                  return;
-                }
-                if (run || startStage !== method?.stages[0].id)
-                  send("startFrom", {
-                    workflow,
-                    stageId: startStage,
-                    ...(run ? { runId: run.id } : {}),
-                  });
-                else act("play");
+          <label className="approval-toggle">
+            <input
+              type="checkbox"
+              checked={(custom ?? workflow).manualApproval}
+              disabled={locked}
+              onChange={(e) => {
+                const manualApproval = e.target.checked;
+                if (custom) setCustomGraph({ ...custom, manualApproval });
+                else setWorkflow({ ...workflow, manualApproval });
               }}
-              disabled={Boolean(runError)}
-              title={runError || "Запустить настоящих субагентов Codex"}
-            >
-              ▶ Запустить
-            </button>
-          )}
+            />{" "}
+            Принимать результаты агентов вручную
+          </label>
         </div>
       </div>
-      <div className="brief" hidden={!visiblePanels.brief || compactHeader}>
-        <label htmlFor="project-task">Общая задача</label>
-        <textarea
-          id="project-task"
-          rows={2}
-          maxLength={100000}
-          disabled={locked}
-          value={(custom ?? workflow).task}
-          placeholder="Например: создать локальный CLI для списка задач с сохранением в JSON…"
-          onInput={(e) => {
-            const task = e.currentTarget.value;
-            if (custom) setCustomGraph({ ...custom, task });
-            else setWorkflow((w) => ({ ...w, task }));
-          }}
-        />
-        <label className="approval-toggle">
-          <input
-            type="checkbox"
-            checked={(custom ?? workflow).manualApproval}
-            disabled={locked}
-            onChange={(e) => {
-              const manualApproval = e.target.checked;
-              if (custom) setCustomGraph({ ...custom, manualApproval });
-              else setWorkflow({ ...workflow, manualApproval });
-            }}
-          />{" "}
-          Принимать результаты агентов вручную
-        </label>
-      </div>
+      <HeaderDivider
+        compact={compactHeader}
+        onPreview={setHeaderPreview}
+        onResize={(compact) =>
+          changePreferences({ compactHeader: compact || undefined })
+        }
+      />
       {(error || (!custom && errors.length > 0)) && (
         <div className="issues" role="alert">
           <span>{error || errors[0]}</span>
@@ -1245,7 +1249,7 @@ function App() {
           Инспектор
         </button>
         {(preferences.layout ||
-          compactHeader ||
+          preferences.compactHeader ||
           Object.values(visiblePanels).some((visible) => !visible)) && (
           <button
             type="button"
