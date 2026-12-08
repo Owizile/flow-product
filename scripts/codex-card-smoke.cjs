@@ -123,7 +123,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     const cards = page.locator(".agent-card");
     const triggers = cards.getByRole("button", { name: /Модель Codex агента/ });
     const model = page.getByLabel("Модель Codex", { exact: true });
-    const effort = page.getByLabel("Уровень рассуждений");
+    const effort = page.getByLabel("Уровень рассуждений", { exact: true });
     const save = page.getByRole("button", { name: "Сохранить", exact: true });
     const approval = page.getByRole("checkbox", {
       name: "Принимать результаты агентов вручную",
@@ -136,6 +136,8 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         "true",
       );
       await model.selectOption("test-model");
+      const badge = cards.first().locator(".card-model-effort");
+      assert.equal(await badge.innerText(), "Авто");
       assert.equal(
         await page.locator(".card-model-popup").getByRole("button").count(),
         0,
@@ -143,6 +145,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       await effort.selectOption("high");
       await effort.press("Escape");
       await model.waitFor({ state: "hidden" });
+      await badge.filter({ hasText: /^Высокий$/ }).waitFor();
       assert.match(await triggers.first().innerText(), /Тестовая модель/);
       assert.match(await triggers.nth(1).innerText(), /Наследовать/);
     }

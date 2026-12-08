@@ -165,6 +165,37 @@ label {
   gap: 8px;
   margin-inline-start: auto;
 }
+[data-compact-header] .app-header {
+  min-height: 42px;
+  padding-block: 4px;
+}
+[data-compact-header] .brand-mark {
+  width: 23px;
+  height: 25px;
+  font-size: 2rem;
+  line-height: 23px;
+}
+[data-compact-header] .brand strong {
+  font-size: 1.65rem;
+}
+[data-compact-header] .toolbar {
+  min-height: 0;
+  padding-block: 4px;
+  gap: 6px 12px;
+}
+[data-compact-header] .workflow-title label {
+  margin-bottom: 0;
+}
+[data-compact-header] .workflow-title textarea {
+  font-size: 1.15rem;
+  max-height: 2lh;
+}
+[data-compact-header] .file-actions {
+  padding: 2px;
+}
+[data-compact-header] .file-actions button {
+  min-height: 28px;
+}
 .live-dot {
   display: inline-block;
   width: 5px;
@@ -244,6 +275,30 @@ label {
   height: max(44px, calc(1.25em + 18px));
   line-height: 1.25;
   padding-block: 8px;
+}
+[data-compact-header]
+  :is(.toolbar-select, .header-actions > button, .run-actions > button) {
+  height: max(32px, calc(1.25em + 10px));
+  padding-block: 4px;
+}
+.header-actions > button[aria-pressed="true"] {
+  border-color: var(--mint);
+}
+.header-size-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 480px) {
+  .header-size-label {
+    display: none;
+  }
+  .app-header .brand {
+    gap: 8px;
+  }
+  .app-header .method-control {
+    padding-inline-start: 8px;
+  }
 }
 .run-actions[hidden] {
   display: none;

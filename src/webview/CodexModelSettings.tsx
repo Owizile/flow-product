@@ -16,6 +16,16 @@ type ModelSettingsProps = {
   onChange: (override?: CodexModelOverride) => void;
 };
 
+const effortLabels = new Map([
+  ["none", "Выкл."],
+  ["minimal", "Мин."],
+  ["low", "Низкий"],
+  ["medium", "Средний"],
+  ["high", "Высокий"],
+  ["xhigh", "Очень высокий"],
+  ["max", "Макс."],
+]);
+
 export function CodexModelPicker({
   agent,
   onOpen,
@@ -31,6 +41,12 @@ export function CodexModelPicker({
     catalog && catalog !== "loading"
       ? catalog.models.find(({ modelId }) => modelId === value?.modelId)
       : undefined;
+  const modelLabel = model?.displayName ?? value?.modelId;
+  const effort = value?.reasoningEffort;
+  const effortLabel = effort ? (effortLabels.get(effort) ?? effort) : "Авто";
+  const summary = modelLabel
+    ? `${modelLabel} · Уровень рассуждений: ${effortLabel}`
+    : "Наследовать настройки Codex";
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
@@ -62,8 +78,8 @@ export function CodexModelPicker({
         ref={trigger}
         type="button"
         className="card-model-trigger"
-        title={value?.modelId ?? "Наследовать настройки Codex"}
-        aria-label={`Модель Codex агента ${agent}`}
+        title={summary}
+        aria-label={`Модель Codex агента ${agent}: ${summary}`}
         aria-expanded={visible}
         aria-controls={visible ? panelId : undefined}
         disabled={disabled}
@@ -72,7 +88,8 @@ export function CodexModelPicker({
           setOpen(!visible);
         }}
       >
-        <span>{model?.displayName ?? value?.modelId ?? "Наследовать"}</span>
+        <span className="card-model-name">{modelLabel ?? "Наследовать"}</span>
+        {modelLabel && <span className="card-model-effort">{effortLabel}</span>}
         <span aria-hidden="true">▾</span>
       </button>
       {visible && (

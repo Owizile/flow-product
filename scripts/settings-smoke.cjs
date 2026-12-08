@@ -552,6 +552,32 @@ const { version } = require("../package.json");
     checks.push(
       "font preview, range errors, apply, workspace reload, small viewport and reset to the preset",
     );
+    await closeSettings();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const compactHeader = page.getByRole("button", {
+      name: "Компактная шапка",
+    });
+    const projectTask = page.getByLabel("Общая задача", { exact: true });
+    const canvas = page.locator(".canvas-shell");
+    const initialCanvas = await canvas.boundingBox();
+    await compactHeader.click();
+    assert.equal(await compactHeader.getAttribute("aria-pressed"), "true");
+    assert.equal(await projectTask.isVisible(), false);
+    assert.ok((await canvas.boundingBox()).height > initialCanvas.height);
+    assert.equal(
+      await page.getByRole("button", { name: /Запустить/ }).isVisible(),
+      true,
+    );
+    await assertHeaderControls();
+    await page.evaluate(() => localStorage.removeItem("editorState"));
+    await page.reload();
+    await mount();
+    assert.equal(await compactHeader.getAttribute("aria-pressed"), "true");
+    await compactHeader.click();
+    assert.equal(await projectTask.isVisible(), true);
+    checks.push(
+      "compact header frees canvas space and survives workspace reload",
+    );
     assert.deepEqual(errors, []);
     await fs.mkdir(".integration-probe", { recursive: true });
     const result = {

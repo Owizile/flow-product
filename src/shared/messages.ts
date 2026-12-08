@@ -40,6 +40,7 @@ export const UiPreferencesSchema = z
     size: z.enum(["compact", "comfortable", "large"]).default("comfortable"),
     fontFamily: UiFontFamilySchema.optional(),
     fontSize: UiFontSizeSchema.optional(),
+    compactHeader: z.boolean().optional(),
     panelCollapsed: z.boolean().default(false),
     focusCanvas: z.boolean().default(false),
     panels: UiPanelVisibilitySchema.optional(),

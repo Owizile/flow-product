@@ -115,6 +115,7 @@ function App() {
   });
   const preferencesLoaded = useRef(false);
   const visiblePanels = preferences.panels ?? DEFAULT_PANEL_VISIBILITY;
+  const compactHeader = preferences.compactHeader === true;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [customGraph, setCustomGraph] = useState(() => {
     const cached = WorkflowGraphSchema.safeParse(cachedEditor?.customGraph);
@@ -561,6 +562,7 @@ function App() {
   return (
     <main
       className={state.reduceMotion ? "reduce-motion" : ""}
+      data-compact-header={compactHeader || undefined}
       style={workspaceLayoutStyle(preferences.layout)}
     >
       <header className="app-header">
@@ -592,6 +594,21 @@ function App() {
           </div>
         </div>
         <div className="header-actions">
+          <button
+            type="button"
+            className="header-size-toggle"
+            aria-label="Компактная шапка"
+            aria-pressed={compactHeader}
+            title={compactHeader ? "Развернуть шапку" : "Свернуть шапку"}
+            onClick={() =>
+              changePreferences({
+                compactHeader: compactHeader ? undefined : true,
+              })
+            }
+          >
+            <span aria-hidden="true">{compactHeader ? "▾" : "▴"}</span>
+            <span className="header-size-label">Компактная шапка</span>
+          </button>
           <button aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
             Настройки
           </button>
@@ -700,7 +717,7 @@ function App() {
           )}
         </div>
       </div>
-      <div className="brief" hidden={!visiblePanels.brief}>
+      <div className="brief" hidden={!visiblePanels.brief || compactHeader}>
         <label htmlFor="project-task">Общая задача</label>
         <textarea
           id="project-task"
@@ -1228,6 +1245,7 @@ function App() {
           Инспектор
         </button>
         {(preferences.layout ||
+          compactHeader ||
           Object.values(visiblePanels).some((visible) => !visible)) && (
           <button
             type="button"
@@ -1235,6 +1253,7 @@ function App() {
             onClick={() =>
               changePreferences({
                 layout: undefined,
+                compactHeader: undefined,
                 panels: { ...DEFAULT_PANEL_VISIBILITY },
               })
             }

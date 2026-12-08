@@ -6,7 +6,7 @@
 }
 .card-model-trigger {
   display: flex;
-  max-width: 148px;
+  max-width: min(182px, 100%);
   min-height: 23px;
   align-items: center;
   gap: 5px;
@@ -17,10 +17,18 @@
   font-size: 0.72rem;
   line-height: 1.15;
 }
-.card-model-trigger > span:first-child {
+.card-model-name,
+.card-model-effort {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.card-model-effort {
+  flex: none;
+  max-width: 86px;
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 5px;
+  color: var(--mint);
 }
 .card-model-popup {
   position: absolute;
