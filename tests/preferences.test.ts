@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  readWorkspacePreferences,
+  writeWorkspacePreferences,
+} from "../src/core/workspace-preferences";
+import {
   DEFAULT_PANEL_VISIBILITY,
   MessageSchema,
   UiPreferencesSchema,
@@ -33,6 +37,71 @@ test("explicit panel choices take precedence over retired flags", () => {
   assert.deepEqual(migrated.panels, DEFAULT_PANEL_VISIBILITY);
   assert.equal(migrated.focusCanvas, false);
   assert.equal(migrated.panelCollapsed, false);
+});
+
+test("workspace preferences migrate once and restore the saved layout on reopen", async () => {
+  const record = new Map<string, unknown>([
+    [
+      "flow.uiPreferences",
+      {
+        focusCanvas: true,
+        panelCollapsed: true,
+        fontFamily: "mono",
+        fontSize: 18,
+      },
+    ],
+  ]);
+  let writes = 0;
+  const state = {
+    get<T>(key: string, defaultValue?: T): T {
+      return (record.get(key) as T | undefined) ?? (defaultValue as T);
+    },
+    async update(key: string, value: unknown) {
+      writes++;
+      record.set(key, JSON.parse(JSON.stringify(value)));
+    },
+  };
+  const otherWorkspace = {
+    get<T>(_key: string, defaultValue?: T): T {
+      return defaultValue as T;
+    },
+    async update() {
+      assert.fail("Opening a clean workspace should not write preferences");
+    },
+  };
+  assert.equal(await readWorkspacePreferences(otherWorkspace), undefined);
+
+  const migrated = await readWorkspacePreferences(state);
+  assert.ok(migrated);
+  assert.deepEqual(migrated.panels, {
+    library: false,
+    inspector: false,
+    brief: false,
+    execution: false,
+  });
+  assert.equal(migrated.fontFamily, "mono");
+  assert.equal(migrated.fontSize, 18);
+  assert.deepEqual(await readWorkspacePreferences(state), migrated);
+  assert.equal(writes, 1);
+
+  const layout = { sidePanels: "swapped", libraryWidth: 350 } as const;
+  await writeWorkspacePreferences(state, { ...migrated, layout });
+  assert.deepEqual(await readWorkspacePreferences(state), {
+    ...migrated,
+    layout,
+  });
+  assert.equal(await readWorkspacePreferences(otherWorkspace), undefined);
+
+  await writeWorkspacePreferences(state, {
+    ...migrated,
+    layout: undefined,
+    panels: DEFAULT_PANEL_VISIBILITY,
+  });
+  assert.deepEqual(await readWorkspacePreferences(state), {
+    ...migrated,
+    panels: DEFAULT_PANEL_VISIBILITY,
+  });
+  assert.equal(writes, 3);
 });
 
 test("legacy preferences preserve their shape and inherit visible panels", () => {

@@ -17,6 +17,10 @@ import {
 import { MessageSchema, type WebviewMessage } from "./shared/messages";
 import { WorkspaceStore, inside } from "./core/storage";
 import {
+  readWorkspacePreferences,
+  writeWorkspacePreferences,
+} from "./core/workspace-preferences";
+import {
   RunOrchestrator,
   loadRole,
   loadSkills,
@@ -406,7 +410,7 @@ class FlowController {
       characters,
       bmadAgents: bmadLibrary.agents,
       bmadLibraryIssue: bmadLibrary.issue,
-      preferences: this.context.workspaceState.get("flow.uiPreferences"),
+      preferences: await readWorkspacePreferences(this.context.workspaceState),
       reduceMotion: vscode.workspace
         .getConfiguration("flow")
         .get("reduceMotion", false),
@@ -427,8 +431,8 @@ class FlowController {
     let waterfallOpened: true | undefined;
     switch (m.type) {
       case "preferences":
-        await this.context.workspaceState.update(
-          "flow.uiPreferences",
+        await writeWorkspacePreferences(
+          this.context.workspaceState,
           m.preferences,
         );
         return;
