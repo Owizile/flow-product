@@ -147,6 +147,13 @@ const { createWorkflow } = require("../dist/runtime.cjs");
 
     await page.getByLabel("Режим схемы").selectOption("custom");
     await page.locator(".custom-canvas .agent-card").nth(1).waitFor();
+    const canvas = page.locator(".custom-canvas");
+    const inspector = page.getByRole("button", { name: "Инспектор", exact: true });
+    const initialWidth = (await canvas.boundingBox()).width;
+    await inspector.click();
+    assert.ok((await canvas.boundingBox()).width > initialWidth);
+    await inspector.click();
+    assert.equal((await canvas.boundingBox()).width, initialWidth);
     assert.equal(await triggers.count(), 2);
     await configureModel();
     await save.click();
