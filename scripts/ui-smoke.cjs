@@ -117,15 +117,15 @@ const { randomUUID } = require("node:crypto");
         expected,
       );
     }
-    const workspaceHeight = await page
-      .locator(".workspace")
+    const canvasHeight = await page
+      .locator(".canvas-shell")
       .evaluate((el) => el.clientHeight);
     await setWorkspaceOption("Панель выполнения", false);
     if (await page.locator(".execution").isVisible())
       throw new Error("Execution panel still visible");
     if (
-      (await page.locator(".workspace").evaluate((el) => el.clientHeight)) <=
-      workspaceHeight
+      (await page.locator(".canvas-shell").evaluate((el) => el.clientHeight)) <=
+      canvasHeight
     )
       throw new Error("Hiding panel did not free space");
     await setWorkspaceOption("Панель выполнения", true);
@@ -150,46 +150,55 @@ const { randomUUID } = require("node:crypto");
       });
     const defaultLayout = await layoutGeometry();
     await withSettings("Внешний вид", async () => {
-      await page.getByLabel("Боковые панели").selectOption("swapped");
-      await page
-        .getByRole("combobox", { name: "Панель выполнения", exact: true })
-        .selectOption("top");
-      await page
-        .getByRole("slider", { name: "Ширина библиотеки" })
-        .press("End");
-      await page
-        .getByRole("slider", { name: "Высота панели выполнения" })
-        .press("End");
-      const preview = await page
-        .locator(".layout-preview-content")
-        .evaluate((preview) => ({
-          sides: preview.dataset.sidePanels,
-          execution: preview.dataset.executionPosition,
-          libraryWidth: preview.style.getPropertyValue("--flow-library-width"),
-          executionHeight: preview.style.getPropertyValue(
-            "--flow-execution-height",
-          ),
-        }));
       if (
-        preview.sides !== "swapped" ||
-        preview.execution !== "top" ||
-        preview.libraryWidth !== "420px" ||
-        preview.executionHeight !== "420px"
+        await page
+          .getByText("Размеры и расположение панелей", { exact: true })
+          .count()
       )
-        throw new Error("Layout preview did not follow draft input");
-      if ((await layoutGeometry()).library.x !== defaultLayout.library.x)
-        throw new Error("Layout was applied before confirmation");
-      await page.getByRole("button", { name: "Применить макет" }).click();
+        throw new Error("Old workspace layout settings are still visible");
     });
+    const libraryDivider = page.getByRole("separator", {
+      name: "Ширина библиотеки",
+    });
+    const inspectorDivider = page.getByRole("separator", {
+      name: "Ширина инспектора",
+    });
+    const executionDivider = page.getByRole("separator", {
+      name: "Высота панели выполнения",
+    });
+    const dragDivider = async (divider, dx, dy) => {
+      const rect = await divider.boundingBox();
+      const x = rect.x + rect.width / 2;
+      const y = rect.y + rect.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 6 });
+      await page.mouse.up();
+    };
+    await dragDivider(libraryDivider, 65, 0);
+    await inspectorDivider.press("Shift+ArrowLeft");
+    await dragDivider(executionDivider, 0, -55);
     const changedLayout = await layoutGeometry();
     if (
-      changedLayout.inspector.right > changedLayout.canvas.left ||
-      changedLayout.library.left < changedLayout.canvas.right ||
-      changedLayout.execution.bottom > changedLayout.canvas.top ||
-      changedLayout.library.width !== 420 ||
-      changedLayout.execution.height !== 420
+      changedLayout.library.right > changedLayout.canvas.left ||
+      changedLayout.inspector.left < changedLayout.canvas.right ||
+      changedLayout.execution.top < changedLayout.canvas.bottom ||
+      changedLayout.library.width <= defaultLayout.library.width ||
+      changedLayout.inspector.width <= defaultLayout.inspector.width ||
+      changedLayout.execution.height <= defaultLayout.execution.height
     )
-      throw new Error("Layout not applied: " + JSON.stringify(changedLayout));
+      throw new Error(
+        "Direct resize or panel placement failed: " +
+          JSON.stringify(changedLayout),
+      );
+    const inspectorToggle = page.getByRole("button", {
+      name: "Инспектор",
+      exact: true,
+    });
+    await inspectorToggle.click();
+    if ((await layoutGeometry()).canvas.width <= changedLayout.canvas.width)
+      throw new Error("Closing the inspector did not widen the canvas");
+    await inspectorToggle.click();
     for (const width of [900, 600]) {
       await page.setViewportSize({ width, height: 600 });
       const geometry = await layoutGeometry();
@@ -200,44 +209,19 @@ const { randomUUID } = require("node:crypto");
     }
     await page.setViewportSize({ width: 1500, height: 1000 });
     await loadEditor();
-    await page.locator('#root > [data-side-panels="swapped"]').waitFor();
+    await libraryDivider.waitFor();
+    const reopened = await layoutGeometry();
     if (
-      (await layoutGeometry()).library.width !== changedLayout.library.width ||
-      (await layoutGeometry()).execution.height !==
-        changedLayout.execution.height
+      reopened.library.width !== changedLayout.library.width ||
+      reopened.inspector.width !== changedLayout.inspector.width ||
+      reopened.execution.height !== changedLayout.execution.height
     )
       throw new Error("Saved layout was not restored after reopening");
-    await withSettings("Внешний вид", async () => {
-      await page.getByLabel("Боковые панели").selectOption("standard");
-      await page
-        .getByRole("combobox", { name: "Панель выполнения", exact: true })
-        .selectOption("bottom");
-      await page
-        .getByRole("button", {
-          name: "Автоматический размер: ширина библиотеки",
-        })
-        .click();
-      await page
-        .getByRole("button", {
-          name: "Автоматический размер: высота панели выполнения",
-        })
-        .click();
-      await page.getByRole("button", { name: "Применить макет" }).click();
-    });
-    const restoredLayout = await layoutGeometry();
-    if (
-      restoredLayout.library.width !== defaultLayout.library.width ||
-      restoredLayout.library.x !== defaultLayout.library.x ||
-      restoredLayout.execution.height !== defaultLayout.execution.height
-    )
-      throw new Error("Automatic layout settings were not restored");
     await setWorkspaceOption("Библиотека", false);
     await setSize("large");
-    await withSettings("Внешний вид", async () => {
-      await page.getByLabel("Боковые панели").selectOption("swapped");
-      await page.getByRole("button", { name: "Применить макет" }).click();
-      await page.getByRole("button", { name: "Сбросить макет" }).click();
-    });
+    await page
+      .getByRole("button", { name: "Сбросить макет", exact: true })
+      .click();
     const reset = await page.evaluate(() =>
       JSON.parse(localStorage.getItem("preferences")),
     );
@@ -540,7 +524,7 @@ const { randomUUID } = require("node:crypto");
         "three interface sizes and persisted preferences",
         "hide execution panel frees canvas space; restore through panel list",
         "panel list hides and restores library",
-        "panel placement and dimensions preview, apply and restore",
+        "direct mouse and keyboard panel resizing; inspector releases canvas space",
         "workspace layout reopens and resets without changing typography",
         "read selected card at 100 percent zoom",
         "large text and hidden panels at 900px and 600px widths",

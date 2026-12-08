@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
 import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
-import { WorkspaceLayoutSchema } from "./workspace-layout";
+import { normalizeWorkspaceLayout, WorkspaceLayoutSchema } from "./workspace-layout";
 import { GraphSkillNodeSchema, WorkflowGraphSchema } from "./workflow-graph";
 import { CodexModelOptionSchema } from "./codex-models";
 import {
@@ -46,6 +46,7 @@ export function normalizePanelPreferences(
 ): UiPreferences {
   return {
     ...preferences,
+    ...(preferences.layout && { layout: normalizeWorkspaceLayout(preferences.layout) }),
     panels: preferences.panels ?? {
       library: !preferences.focusCanvas,
       inspector: !preferences.focusCanvas,

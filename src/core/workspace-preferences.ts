@@ -18,7 +18,9 @@ export async function readWorkspacePreferences(
   if (
     !parsed.data.panels ||
     parsed.data.panelCollapsed ||
-    parsed.data.focusCanvas
+    parsed.data.focusCanvas ||
+    parsed.data.layout?.sidePanels ||
+    parsed.data.layout?.executionPosition
   ) {
     await state.update(key, preferences);
   }

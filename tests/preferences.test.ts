@@ -48,6 +48,12 @@ test("workspace preferences migrate once and restore the saved layout on reopen"
         panelCollapsed: true,
         fontFamily: "mono",
         fontSize: 18,
+        layout: {
+          sidePanels: "swapped",
+          executionPosition: "top",
+          libraryWidth: 350,
+          inspectorWidth: 310,
+        },
       },
     ],
   ]);
@@ -81,10 +87,14 @@ test("workspace preferences migrate once and restore the saved layout on reopen"
   });
   assert.equal(migrated.fontFamily, "mono");
   assert.equal(migrated.fontSize, 18);
+  assert.deepEqual(migrated.layout, {
+    libraryWidth: 350,
+    inspectorWidth: 310,
+  });
   assert.deepEqual(await readWorkspacePreferences(state), migrated);
   assert.equal(writes, 1);
 
-  const layout = { sidePanels: "swapped", libraryWidth: 350 } as const;
+  const layout = { libraryWidth: 325, executionHeight: 295 };
   await writeWorkspacePreferences(state, { ...migrated, layout });
   assert.deepEqual(await readWorkspacePreferences(state), {
     ...migrated,
@@ -97,10 +107,11 @@ test("workspace preferences migrate once and restore the saved layout on reopen"
     layout: undefined,
     panels: DEFAULT_PANEL_VISIBILITY,
   });
-  assert.deepEqual(await readWorkspacePreferences(state), {
-    ...migrated,
-    panels: DEFAULT_PANEL_VISIBILITY,
-  });
+  const reset = await readWorkspacePreferences(state);
+  assert.equal(reset?.layout, undefined);
+  assert.deepEqual(reset?.panels, DEFAULT_PANEL_VISIBILITY);
+  assert.equal(reset?.fontFamily, "mono");
+  assert.equal(reset?.fontSize, 18);
   assert.equal(writes, 3);
 });
 

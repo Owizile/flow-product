@@ -3,7 +3,6 @@ import type { RuntimeTool, UiPreferences } from "../shared/messages";
 import { DEFAULT_PANEL_VISIBILITY } from "../shared/messages";
 import { FontSettings } from "./FontSettings";
 import { ToolCapabilitiesPanel } from "./ToolCapabilitiesPanel";
-import { WorkspaceLayoutSettings } from "./WorkspaceLayoutSettings";
 
 const panels = [
   { id: "library", label: "Библиотека" },
@@ -142,17 +141,6 @@ export function SettingsDialog({
             Масштаб элементов и размер текста по умолчанию.
           </p>
           <FontSettings preferences={preferences} onChange={onChange} />
-          <WorkspaceLayoutSettings
-            layout={preferences.layout}
-            visiblePanels={visiblePanels}
-            onApply={(layout) => onChange({ layout })}
-            onReset={() =>
-              onChange({
-                layout: undefined,
-                panels: { ...DEFAULT_PANEL_VISIBILITY },
-              })
-            }
-          />
         </section>
         <section
           id="settings-panel-workspace"

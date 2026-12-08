@@ -1313,173 +1313,89 @@ label {
   }
 }
 
-.workspace-layout-settings {
+/* The library has its own rail. Results share the width of the editor. */
+.workspace {
+  --library-track: 0px;
+  --inspector-track: 0px;
+  --library-divider: 0px;
+  --inspector-divider: 0px;
+  --execution-divider: 0px;
+  --execution-track: 0px;
   display: grid;
-  gap: 14px;
+  grid-template-columns:
+    var(--library-track) var(--library-divider) minmax(0, 1fr)
+    var(--inspector-divider) var(--inspector-track);
+  grid-template-rows: minmax(0, 1fr) var(--execution-divider) var(--execution-track);
+}
+.workspace[data-library] {
+  --library-track: min(32%, var(--flow-library-width-preview, var(--flow-library-width, var(--flow-default-library-width, 220px))));
+  --library-divider: 5px;
+}
+.workspace[data-inspector] {
+  --inspector-track: min(32%, var(--flow-inspector-width-preview, var(--flow-inspector-width, var(--flow-default-inspector-width, 255px))));
+  --inspector-divider: 5px;
+}
+.workspace[data-execution] {
+  --execution-track: min(42%, var(--flow-execution-height-preview, var(--flow-execution-height, var(--flow-default-execution-height, clamp(130px, 23vh, 250px)))));
+  --execution-divider: 5px;
+}
+.workspace > :is(.library, .inspector) {
+  width: auto;
   min-width: 0;
-  margin: 20px 0 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-.workspace-layout-settings legend {
-  padding-inline: 5px;
-}
-.layout-position-controls,
-.layout-dimensions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
-  gap: 12px;
-}
-.workspace-layout-settings select {
-  width: 100%;
-  min-width: 0;
-}
-.layout-dimension {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 8px;
-}
-.layout-dimension label {
-  grid-column: 1 / -1;
-}
-.layout-dimension input {
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  accent-color: var(--mint);
-}
-.layout-dimension-value {
-  min-width: 60px;
-  padding-inline: 6px;
-  font-variant-numeric: tabular-nums;
-}
-.layout-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.layout-preview {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-}
-.layout-preview-content {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 5px;
-  background: var(--base);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-.layout-preview-content span {
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  padding: 4px;
-  overflow-wrap: anywhere;
-  text-align: center;
-  font-size: 0.75rem;
-  line-height: 1.15;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-}
-.layout-preview-content .layout-preview-brief {
-  min-height: calc(var(--flow-brief-height, 46px) * 0.32);
-}
-.layout-preview-content .layout-preview-execution {
-  min-height: calc(var(--flow-execution-height, 210px) * 0.19);
-}
-.layout-preview-workspace {
-  display: flex;
-  gap: 4px;
-  min-height: 66px;
-}
-.layout-preview-content .layout-preview-canvas {
-  flex: 1;
-  color: var(--mint);
-  background: var(--canvas);
-}
-.layout-preview-library {
-  width: min(32%, calc(var(--flow-library-width, 220px) * 0.35));
-}
-.layout-preview-inspector {
-  width: min(32%, calc(var(--flow-inspector-width, 255px) * 0.35));
-}
-[data-side-panels="swapped"] > .workspace,
-[data-execution-position="top"] {
-  reading-flow: flex-visual;
-}
-[data-side-panels="swapped"] > .workspace > .inspector,
-[data-side-panels="swapped"] .layout-preview-inspector {
-  order: -1;
-}
-[data-side-panels="swapped"] > .workspace > .library,
-[data-side-panels="swapped"] .layout-preview-library,
-[data-execution-position="top"] > .workspace,
-[data-execution-position="top"]:is(.layout-preview-content)
-  > .layout-preview-workspace {
-  order: 1;
-}
-[data-execution-position="top"] > .statusbar {
-  order: 2;
-}
-.workspace > .library,
-.workspace > .inspector {
+  min-height: 0;
   border-inline: 0;
 }
-.workspace > .library,
-[data-side-panels="swapped"] > .workspace > .inspector {
-  border-inline-end: 1px solid var(--line);
+.workspace > .library { grid-area: 1 / 1 / -1 / 2; }
+.workspace > .canvas-shell { grid-area: 1 / 3; min-height: 0; }
+.workspace > .inspector { grid-area: 1 / 5; }
+.workspace > .execution { grid-area: 3 / 3 / 4 / -1; height: auto; overflow: hidden; min-width: 0; }
+
+.workspace-divider {
+  position: relative;
+  z-index: 4;
+  touch-action: none;
+  background: var(--surface);
+  color: var(--line);
+  cursor: col-resize;
+  outline: none;
 }
-.workspace > .inspector,
-[data-side-panels="swapped"] > .workspace > .library {
-  border-inline-start: 1px solid var(--line);
+.workspace-divider::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 1px;
+  height: 100%;
+  background: currentColor;
+  pointer-events: none;
 }
-[data-side-panels="swapped"] > .workspace > .inspector {
-  border-inline-start: 0;
+.workspace-divider[data-panel="libraryWidth"] { grid-area: 1 / 2 / -1 / 3; }
+.workspace-divider[data-panel="inspectorWidth"] { grid-area: 1 / 4; }
+.workspace-divider[data-panel="executionHeight"] {
+  grid-area: 2 / 3 / 3 / -1;
+  cursor: row-resize;
 }
-[data-side-panels="swapped"] > .workspace > .library {
-  border-inline-end: 0;
+.workspace-divider[data-panel="executionHeight"]::before {
+  width: 100%;
+  height: 1px;
 }
+.workspace-divider:is(:hover, :focus-visible, :active) {
+  background: var(--mint);
+  color: var(--mint);
+}
+.workspace-reset {
+  background: transparent;
+  border: 0;
+  font-size: inherit;
+  color: var(--secondary);
+  padding: 2px 6px;
+}
+.workspace-reset[aria-pressed="true"] { color: var(--ink); }
 .brief textarea {
   height: var(--flow-brief-height, auto);
   max-height: max(46px, 22vh);
 }
-.execution {
-  height: var(
-    --flow-execution-height,
-    var(--flow-default-execution-height, clamp(130px, 23vh, 250px))
-  );
-  max-height: max(180px, 42vh);
-}
-@media (max-height: 700px) {
-  .execution {
-    max-height: max(130px, 30vh);
-  }
-}
-@media (min-width: 801px) {
-  .workspace > .library,
-  .workspace > .inspector {
-    flex-shrink: 0;
-    min-width: 0;
-  }
-  .workspace > .library {
-    width: min(
-      32%,
-      var(--flow-library-width, var(--flow-default-library-width, 220px))
-    );
-  }
-  .workspace > .inspector {
-    width: min(
-      32%,
-      var(--flow-inspector-width, var(--flow-default-inspector-width, 255px))
-    );
-  }
-}
+
 @media (max-width: 1100px) {
   .workspace {
     --flow-default-library-width: 170px;
@@ -1487,32 +1403,20 @@ label {
   }
 }
 @media (max-width: 800px) {
-  .execution {
+  .workspace {
     --flow-default-execution-height: 180px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: auto;
   }
-  [data-side-panels] > .workspace {
-    reading-flow: grid-rows;
+  .workspace > :is(.library, .inspector, .canvas-shell, .execution, .workspace-divider[data-panel="executionHeight"]) {
+    grid-area: auto;
   }
-  .workspace > :is(.library, .inspector),
-  [data-side-panels="swapped"] > .workspace > :is(.library, .inspector) {
-    border-inline: 0;
+  .workspace > .execution {
+    height: min(42dvh, var(--flow-execution-height-preview, var(--flow-execution-height, var(--flow-default-execution-height))));
   }
-  [data-side-panels="swapped"] > .workspace > .inspector {
-    border-block-start: 0;
-    border-block-end: 1px solid var(--line);
-    max-height: min(320px, 44vh);
-  }
-  [data-side-panels="swapped"] > .workspace > .library {
-    border-block-start: 1px solid var(--line);
-    border-block-end: 0;
-  }
-  .layout-preview-workspace {
-    flex-direction: column;
-  }
-  .layout-preview-library,
-  .layout-preview-inspector {
-    width: 100%;
-  }
+  .workspace-divider[data-panel="executionHeight"] { height: 5px; }
+  .workspace-divider[aria-orientation="vertical"] { display: none; }
 }
 
 .panel-title {

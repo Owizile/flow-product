@@ -24,3 +24,10 @@ export const WorkspaceLayoutSchema = z
   .strict();
 
 export type WorkspaceLayout = z.infer<typeof WorkspaceLayoutSchema>;
+
+export function normalizeWorkspaceLayout(layout: WorkspaceLayout) {
+  const { sidePanels, executionPosition, ...dimensions } = layout;
+  return Object.values(dimensions).some((value) => value !== undefined)
+    ? dimensions
+    : undefined;
+}
