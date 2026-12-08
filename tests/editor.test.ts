@@ -162,9 +162,21 @@ test("editor host: history is metadata only; draft, characters and optional calc
     panel = panels.at(-1);
     state = latest(panel);
     assert.deepEqual(state.workflow.nodes[0].position, { x: 725, y: 385 });
-    assert.deepEqual(state.preferences, preferences);
-    const panelPreferences = {
+    const migratedPreferences = {
       ...preferences,
+      panelCollapsed: false,
+      focusCanvas: false,
+      panels: {
+        library: false,
+        inspector: false,
+        brief: false,
+        execution: false,
+      },
+    };
+    assert.deepEqual(state.preferences, migratedPreferences);
+    const panelPreferences = {
+      ...migratedPreferences,
+      layout: { libraryWidth: 350, executionPosition: "top" },
       panels: {
         library: false,
         inspector: true,
@@ -174,7 +186,8 @@ test("editor host: history is metadata only; draft, characters and optional calc
     };
     panel.receive({ type: "preferences", preferences: panelPreferences });
     await wait(
-      () => (saved.get("flow.uiPreferences") as any)?.panels?.library === false,
+      () =>
+        (saved.get("flow.uiPreferences") as any)?.layout?.libraryWidth === 350,
     );
     panel.dispose();
     await commands.get("flow.open")!();

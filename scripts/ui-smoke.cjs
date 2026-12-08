@@ -43,12 +43,13 @@ const { randomUUID } = require("node:crypto");
         body: '<html lang="ru"><head></head><body><div id="root"></div></body></html>',
       }),
     );
-    await page.goto("http://localhost/flow");
-    await page.evaluate((s) => {
+    await page.addInitScript((s) => {
       window.__messages = [];
       window.acquireVsCodeApi = () => ({
         postMessage(m) {
           window.__messages.push(m);
+          if (m.type === "preferences")
+            localStorage.setItem("preferences", JSON.stringify(m.preferences));
           if (m.type === "history")
             setTimeout(
               () =>
@@ -60,11 +61,16 @@ const { randomUUID } = require("node:crypto");
               0,
             );
           if (m.type === "ready")
-            setTimeout(
-              () =>
-                window.dispatchEvent(new MessageEvent("message", { data: s })),
-              10,
-            );
+            setTimeout(() => {
+              const preferences = JSON.parse(
+                localStorage.getItem("preferences"),
+              );
+              window.dispatchEvent(
+                new MessageEvent("message", {
+                  data: { ...s, ...(preferences && { preferences }) },
+                }),
+              );
+            }, 10);
         },
         getState() {
           return window.__editorState;
@@ -74,9 +80,13 @@ const { randomUUID } = require("node:crypto");
         },
       });
     }, state);
-    await page.addStyleTag({ path: path.resolve("dist/webview.css") });
-    await page.addScriptTag({ path: path.resolve("dist/webview.js") });
-    await page.getByRole("button", { name: "▶ Запустить" }).waitFor();
+    const loadEditor = async () => {
+      await page.goto("http://localhost/flow");
+      await page.addStyleTag({ path: path.resolve("dist/webview.css") });
+      await page.addScriptTag({ path: path.resolve("dist/webview.js") });
+      await page.getByRole("button", { name: "▶ Запустить" }).waitFor();
+    };
+    await loadEditor();
     const sizePicker = page.getByLabel("Интерфейс", { exact: true });
     const withSettings = async (section, action) => {
       await page
@@ -189,6 +199,14 @@ const { randomUUID } = require("node:crypto");
         );
     }
     await page.setViewportSize({ width: 1500, height: 1000 });
+    await loadEditor();
+    await page.locator('#root > [data-side-panels="swapped"]').waitFor();
+    if (
+      (await layoutGeometry()).library.width !== changedLayout.library.width ||
+      (await layoutGeometry()).execution.height !==
+        changedLayout.execution.height
+    )
+      throw new Error("Saved layout was not restored after reopening");
     await withSettings("Внешний вид", async () => {
       await page.getByLabel("Боковые панели").selectOption("standard");
       await page
@@ -213,6 +231,24 @@ const { randomUUID } = require("node:crypto");
       restoredLayout.execution.height !== defaultLayout.execution.height
     )
       throw new Error("Automatic layout settings were not restored");
+    await setWorkspaceOption("Библиотека", false);
+    await setSize("large");
+    await withSettings("Внешний вид", async () => {
+      await page.getByLabel("Боковые панели").selectOption("swapped");
+      await page.getByRole("button", { name: "Применить макет" }).click();
+      await page.getByRole("button", { name: "Сбросить макет" }).click();
+    });
+    const reset = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("preferences")),
+    );
+    if (
+      reset.layout ||
+      !Object.values(reset.panels).every(Boolean) ||
+      reset.size !== "large"
+    )
+      throw new Error("Workspace reset did not preserve the interface size");
+    await page.locator(".workspace > .library").waitFor();
+    await setSize("comfortable");
     await page
       .getByRole("button", { name: "Читать выбранную карточку", exact: true })
       .click();
@@ -318,7 +354,9 @@ const { randomUUID } = require("node:crypto");
     );
     if (connected.workflow.edges.length !== 5)
       throw new Error("Creating next edge failed");
-    await page.getByRole("button", { name: "Добавить навык", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Добавить навык", exact: true })
+      .click();
     if (
       !(await page.evaluate(() =>
         window.__messages.some((m) => m.type === "skill"),
@@ -503,6 +541,7 @@ const { randomUUID } = require("node:crypto");
         "hide execution panel frees canvas space; restore through panel list",
         "panel list hides and restores library",
         "panel placement and dimensions preview, apply and restore",
+        "workspace layout reopens and resets without changing typography",
         "read selected card at 100 percent zoom",
         "large text and hidden panels at 900px and 600px widths",
         "edit name and tasks",

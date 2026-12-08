@@ -1355,8 +1355,10 @@ label {
   padding-inline: 6px;
   font-variant-numeric: tabular-nums;
 }
-.workspace-layout-settings > button {
-  justify-self: start;
+.layout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .layout-preview {
   display: grid;

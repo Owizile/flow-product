@@ -146,6 +146,12 @@ export function SettingsDialog({
             layout={preferences.layout}
             visiblePanels={visiblePanels}
             onApply={(layout) => onChange({ layout })}
+            onReset={() =>
+              onChange({
+                layout: undefined,
+                panels: { ...DEFAULT_PANEL_VISIBILITY },
+              })
+            }
           />
         </section>
         <section

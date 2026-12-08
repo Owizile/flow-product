@@ -42,10 +42,12 @@ export function WorkspaceLayoutSettings({
   layout,
   visiblePanels,
   onApply,
+  onReset,
 }: {
   layout?: WorkspaceLayout;
   visiblePanels: NonNullable<UiPreferences["panels"]>;
   onApply: (layout: WorkspaceLayout | undefined) => void;
+  onReset: () => void;
 }) {
   const [draft, setDraft] = useState<WorkspaceLayout>(layout ?? {});
 
@@ -57,6 +59,8 @@ export function WorkspaceLayoutSettings({
     draft.sidePanels !== layout?.sidePanels ||
     draft.executionPosition !== layout?.executionPosition ||
     dimensions.some(({ key }) => draft[key] !== layout?.[key]);
+  const canReset =
+    changed || !!layout || Object.values(visiblePanels).some((panel) => !panel);
 
   return (
     <fieldset className="workspace-layout-settings">
@@ -164,18 +168,30 @@ export function WorkspaceLayoutSettings({
           )}
         </div>
       </figure>
-      <button
-        type="button"
-        disabled={!changed}
-        onClick={() => {
-          const settings = Object.fromEntries(
-            Object.entries(draft).filter(([, value]) => value !== undefined),
-          );
-          onApply(Object.keys(settings).length ? settings : undefined);
-        }}
-      >
-        Применить макет
-      </button>
+      <div className="layout-actions">
+        <button
+          type="button"
+          disabled={!changed}
+          onClick={() => {
+            const settings = Object.fromEntries(
+              Object.entries(draft).filter(([, value]) => value !== undefined),
+            );
+            onApply(Object.keys(settings).length ? settings : undefined);
+          }}
+        >
+          Применить макет
+        </button>
+        <button
+          type="button"
+          disabled={!canReset}
+          onClick={() => {
+            setDraft({});
+            onReset();
+          }}
+        >
+          Сбросить макет
+        </button>
+      </div>
     </fieldset>
   );
 }
