@@ -125,6 +125,94 @@ const { randomUUID } = require("node:crypto");
       throw new Error("Library still visible");
     await setWorkspaceOption("Библиотека", true);
     await setSize("comfortable");
+    const layoutGeometry = () =>
+      page.evaluate(() => {
+        const bounds = (selector) =>
+          document.querySelector(selector).getBoundingClientRect();
+        return {
+          library: bounds(".workspace > .library").toJSON(),
+          inspector: bounds(".workspace > .inspector").toJSON(),
+          execution: bounds(".execution").toJSON(),
+          canvas: bounds(".workspace > .canvas-shell").toJSON(),
+          width: document.documentElement.clientWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+        };
+      });
+    const defaultLayout = await layoutGeometry();
+    await withSettings("Внешний вид", async () => {
+      await page.getByLabel("Боковые панели").selectOption("swapped");
+      await page
+        .getByRole("combobox", { name: "Панель выполнения", exact: true })
+        .selectOption("top");
+      await page
+        .getByRole("slider", { name: "Ширина библиотеки" })
+        .press("End");
+      await page
+        .getByRole("slider", { name: "Высота панели выполнения" })
+        .press("End");
+      const preview = await page
+        .locator(".layout-preview-content")
+        .evaluate((preview) => ({
+          sides: preview.dataset.sidePanels,
+          execution: preview.dataset.executionPosition,
+          libraryWidth: preview.style.getPropertyValue("--flow-library-width"),
+          executionHeight: preview.style.getPropertyValue(
+            "--flow-execution-height",
+          ),
+        }));
+      if (
+        preview.sides !== "swapped" ||
+        preview.execution !== "top" ||
+        preview.libraryWidth !== "420px" ||
+        preview.executionHeight !== "420px"
+      )
+        throw new Error("Layout preview did not follow draft input");
+      if ((await layoutGeometry()).library.x !== defaultLayout.library.x)
+        throw new Error("Layout was applied before confirmation");
+      await page.getByRole("button", { name: "Применить макет" }).click();
+    });
+    const changedLayout = await layoutGeometry();
+    if (
+      changedLayout.inspector.right > changedLayout.canvas.left ||
+      changedLayout.library.left < changedLayout.canvas.right ||
+      changedLayout.execution.bottom > changedLayout.canvas.top ||
+      changedLayout.library.width !== 420 ||
+      changedLayout.execution.height !== 420
+    )
+      throw new Error("Layout not applied: " + JSON.stringify(changedLayout));
+    for (const width of [900, 600]) {
+      await page.setViewportSize({ width, height: 600 });
+      const geometry = await layoutGeometry();
+      if (geometry.scrollWidth > geometry.width || geometry.canvas.height < 120)
+        throw new Error(
+          "Adjusted layout unusable: " + JSON.stringify(geometry),
+        );
+    }
+    await page.setViewportSize({ width: 1500, height: 1000 });
+    await withSettings("Внешний вид", async () => {
+      await page.getByLabel("Боковые панели").selectOption("standard");
+      await page
+        .getByRole("combobox", { name: "Панель выполнения", exact: true })
+        .selectOption("bottom");
+      await page
+        .getByRole("button", {
+          name: "Автоматический размер: ширина библиотеки",
+        })
+        .click();
+      await page
+        .getByRole("button", {
+          name: "Автоматический размер: высота панели выполнения",
+        })
+        .click();
+      await page.getByRole("button", { name: "Применить макет" }).click();
+    });
+    const restoredLayout = await layoutGeometry();
+    if (
+      restoredLayout.library.width !== defaultLayout.library.width ||
+      restoredLayout.library.x !== defaultLayout.library.x ||
+      restoredLayout.execution.height !== defaultLayout.execution.height
+    )
+      throw new Error("Automatic layout settings were not restored");
     await page
       .getByRole("button", { name: "Читать выбранную карточку", exact: true })
       .click();
@@ -414,6 +502,7 @@ const { randomUUID } = require("node:crypto");
         "three interface sizes and persisted preferences",
         "hide execution panel frees canvas space; restore through panel list",
         "panel list hides and restores library",
+        "panel placement and dimensions preview, apply and restore",
         "read selected card at 100 percent zoom",
         "large text and hidden panels at 900px and 600px widths",
         "edit name and tasks",

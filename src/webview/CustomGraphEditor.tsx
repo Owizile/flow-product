@@ -51,6 +51,7 @@ export function upgradeGridPositions(graph: WorkflowGraph): WorkflowGraph {
 export function CustomGraphEditor({
   graph,
   bmadAgents,
+  inspectorHidden,
   attempts,
   locked,
   onChange,
@@ -60,6 +61,7 @@ export function CustomGraphEditor({
 }: {
   graph: WorkflowGraph;
   bmadAgents: BmadLibraryAgent[];
+  inspectorHidden: boolean;
   attempts?: Attempt[];
   locked: boolean;
   onChange: (next: WorkflowGraph) => void;
@@ -263,6 +265,7 @@ export function CustomGraphEditor({
       <aside
         className="inspector graph-editor-panel"
         aria-label="Редактирование графа"
+        hidden={inspectorHidden}
       >
         <div className="graph-editor-buttons">
           <button

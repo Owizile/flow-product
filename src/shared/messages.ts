@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
 import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
+import { WorkspaceLayoutSchema } from "./workspace-layout";
 import { GraphSkillNodeSchema, WorkflowGraphSchema } from "./workflow-graph";
 import { BmadLibraryAgentSchema, BmadPreviewSchema } from "./bmad-preview";
 import { CodexModelOptionSchema } from "./codex-models";
@@ -30,6 +31,7 @@ export const UiPreferencesSchema = z
     panelCollapsed: z.boolean().default(false),
     focusCanvas: z.boolean().default(false),
     panels: UiPanelVisibilitySchema.optional(),
+    layout: WorkspaceLayoutSchema.optional(),
   })
   .strict();
 export type UiPreferences = z.infer<typeof UiPreferencesSchema>;
