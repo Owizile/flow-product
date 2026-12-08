@@ -61,7 +61,9 @@ import { BmadPreviewDialog } from "./BmadPreviewDialog";
 import { BmadLibrary } from "./BmadLibrary";
 import type {
   BmadLibraryAgent,
+  BmadLibrarySkill,
   BmadPreviewResult,
+  BmadSkillPreviewResult,
 } from "../shared/bmad-preview";
 import { FLOW_VERSION } from "../shared/version";
 import type { CodexModelCatalog } from "./CodexModelSettings";
@@ -94,6 +96,8 @@ type State = {
   characters: Array<{ path: string; name: string; url: string }>;
   bmadAgents: BmadLibraryAgent[];
   bmadLibraryIssue?: string;
+  bmadSkills: BmadLibrarySkill[];
+  bmadSkillLibraryIssue?: string;
   reduceMotion: boolean;
   tool?: RuntimeTool;
 };
@@ -130,10 +134,14 @@ function App() {
   const skillRequest = useRef<{ id: string; nodeId?: string }>();
   const lastValidCustomGraph = useRef(customGraph);
   const custom = editorMode === "custom" ? customGraph : undefined;
-  const [bmadPreview, setBmadPreview] = useState<{
-    preview: BmadPreviewResult;
-    requestId?: string;
-  }>();
+  const [bmadPreview, setBmadPreview] = useState<
+    | { type: "bmadPreview"; preview: BmadPreviewResult; requestId?: string }
+    | {
+        type: "bmadSkillPreview";
+        preview: BmadSkillPreviewResult;
+        requestId?: string;
+      }
+  >();
   const flow = useRef<Pick<ReactFlowInstance<CardNode>, "fitView">>();
   const [state, setState] = useState<State>();
   const [codexModels, setCodexModels] = useState<CodexModelCatalog>();
@@ -229,7 +237,10 @@ function App() {
         setError("");
       } else if (message.type === "graphPreviewError") {
         setError(message.diagnostics.join(" "));
-      } else if (message.type === "bmadPreview") {
+      } else if (
+        message.type === "bmadPreview" ||
+        message.type === "bmadSkillPreview"
+      ) {
         setBmadPreview(message);
       } else if (message.type === "codexModels") {
         setCodexModels(message);
@@ -754,6 +765,8 @@ function App() {
               graph={custom}
               bmadAgents={state.bmadAgents}
               inspectorHidden={!visiblePanels.inspector}
+              bmadSkills={state.bmadSkills}
+              bmadSkillLibraryIssue={state.bmadSkillLibraryIssue}
               attempts={run?.attempts}
               locked={active}
               codexModels={codexModels}
@@ -762,6 +775,7 @@ function App() {
                 send("listCodexModels");
               }}
               onChange={setCustomGraph}
+              onImportBmadSkill={() => send("importBmadSkill")}
               onPickSkill={(nodeId) => {
                 const id = crypto.randomUUID();
                 skillRequest.current = { id, nodeId };
@@ -1217,18 +1231,28 @@ function App() {
       </footer>
       {bmadPreview && (
         <BmadPreviewDialog
-          preview={bmadPreview.preview}
+          {...(bmadPreview.type === "bmadPreview"
+            ? { kind: "agent", preview: bmadPreview.preview }
+            : { kind: "skill", preview: bmadPreview.preview })}
           onClose={() => {
             if (bmadPreview.requestId)
-              send("cancelBmadImport", { requestId: bmadPreview.requestId });
+              send(
+                bmadPreview.type === "bmadPreview"
+                  ? "cancelBmadImport"
+                  : "cancelBmadSkillImport",
+                { requestId: bmadPreview.requestId },
+              );
             setBmadPreview(undefined);
           }}
           onImport={
             bmadPreview.requestId
               ? () => {
-                  send("confirmBmadImport", {
-                    requestId: bmadPreview.requestId,
-                  });
+                  send(
+                    bmadPreview.type === "bmadPreview"
+                      ? "confirmBmadImport"
+                      : "confirmBmadSkillImport",
+                    { requestId: bmadPreview.requestId },
+                  );
                   setBmadPreview(undefined);
                 }
               : undefined

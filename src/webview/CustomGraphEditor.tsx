@@ -9,11 +9,15 @@ import {
 import "./custom-graph.css";
 import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
 import type { Attempt } from "../shared/model";
-import type { BmadLibraryAgent } from "../shared/bmad-preview";
 import {
   CodexModelSettings,
   type CodexModelCatalog,
 } from "./CodexModelSettings";
+import type {
+  BmadLibraryAgent,
+  BmadLibrarySkill,
+} from "../shared/bmad-preview";
+import { BmadSkillAssignment } from "./BmadSkillAssignment";
 
 export const gridPosition = (index: number) => ({
   x: (index % 3) * 350,
@@ -52,22 +56,28 @@ export function CustomGraphEditor({
   graph,
   bmadAgents,
   inspectorHidden,
+  bmadSkills,
+  bmadSkillLibraryIssue,
   attempts,
   locked,
   onChange,
   onPickSkill,
   codexModels,
   onLoadCodexModels,
+  onImportBmadSkill,
 }: {
   graph: WorkflowGraph;
   bmadAgents: BmadLibraryAgent[];
   inspectorHidden: boolean;
+  bmadSkills: BmadLibrarySkill[];
+  bmadSkillLibraryIssue?: string;
   attempts?: Attempt[];
   locked: boolean;
   onChange: (next: WorkflowGraph) => void;
   onPickSkill: (nodeId?: string) => void;
   codexModels?: CodexModelCatalog;
   onLoadCodexModels: () => void;
+  onImportBmadSkill: () => void;
 }) {
   const [selectedId, setSelectedId] = useState(graph.nodes[0]?.id ?? "");
   const [sourceId, setSourceId] = useState("");
@@ -386,6 +396,19 @@ export function CustomGraphEditor({
                     </select>
                   </label>
                 )}
+                <BmadSkillAssignment
+                  assigned={selected.bmadSkillIds ?? []}
+                  skills={bmadSkills}
+                  issue={bmadSkillLibraryIssue}
+                  locked={locked}
+                  onChange={(ids) =>
+                    changeNode({
+                      ...selected,
+                      bmadSkillIds: ids.length ? ids : undefined,
+                    })
+                  }
+                  onImport={onImportBmadSkill}
+                />
                 <label>
                   Роль
                   <input

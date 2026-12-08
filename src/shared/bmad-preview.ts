@@ -36,6 +36,31 @@ export const BmadPreviewSchema = z
   })
   .strict();
 
+const BmadSkillSchema = z
+  .object({
+    name: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    description: z.string(),
+    instructions: z.string(),
+    resources: z.array(z.string()),
+    sourceDirectory: z.string().optional(),
+  })
+  .strict();
+
+export const BmadLibrarySkillSchema = BmadSkillSchema.extend({
+  id: BmadLibraryAgentSchema.shape.id,
+});
+
+export const BmadSkillPreviewSchema = z
+  .object({
+    skill: BmadSkillSchema.optional(),
+    diagnostics: z.array(diagnostic),
+  })
+  .strict();
+
+export const MAX_ASSIGNED_BMAD_SKILLS = 32;
+
 export type BmadPreviewResult = z.infer<typeof BmadPreviewSchema>;
 export type BmadDiagnostic = z.infer<typeof diagnostic>;
 export type BmadLibraryAgent = z.infer<typeof BmadLibraryAgentSchema>;
+export type BmadSkillPreviewResult = z.infer<typeof BmadSkillPreviewSchema>;
+export type BmadLibrarySkill = z.infer<typeof BmadLibrarySkillSchema>;

@@ -3,7 +3,11 @@ import path from "node:path";
 import { parse as parseToml } from "@iarna/toml";
 import { CORE_SCHEMA, load as parseYaml } from "js-yaml";
 import { z } from "zod";
-import type { BmadDiagnostic, BmadPreviewResult } from "../shared/bmad-preview";
+import type {
+  BmadDiagnostic,
+  BmadPreviewResult,
+  BmadSkillPreviewResult,
+} from "../shared/bmad-preview";
 import { inside } from "./storage";
 
 const maxBytes = 256 * 1024;
@@ -93,6 +97,36 @@ function decode<Schema extends z.ZodTypeAny>(
         : "Некорректный синтаксис файла.",
     );
   }
+}
+
+async function readProfile(skill: string) {
+  const source = await readCompanion(skill, "SKILL.md");
+  const header = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(
+    source,
+  );
+  if (!header)
+    return invalid(
+      "SKILL.md",
+      "Требуется заголовок YAML между строками «---».",
+    );
+  const metadata = decode(
+    header[1],
+    "SKILL.md",
+    (input) => parseYaml(input, { schema: CORE_SCHEMA }),
+    profile,
+  );
+  if (metadata.name !== path.basename(skill))
+    return invalid(
+      "SKILL.md",
+      "Поле name должно совпадать с именем каталога пакета.",
+    );
+  const instructions = source.slice(header[0].length);
+  if (!instructions.trim())
+    return invalid(
+      "SKILL.md",
+      "Добавьте текст инструкций после заголовка YAML.",
+    );
+  return { ...metadata, instructions };
 }
 
 interface Resource {
@@ -240,32 +274,7 @@ export async function previewBmadAgent(
   try {
     const skill = await fs.realpath(path.dirname(selectedFile));
     const project = await fs.realpath(workspace);
-    const source = await readCompanion(skill, "SKILL.md");
-    const header = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(
-      source,
-    );
-    if (!header)
-      return invalid(
-        "SKILL.md",
-        "Требуется заголовок YAML между строками «---».",
-      );
-    const { name } = decode(
-      header[1],
-      "SKILL.md",
-      (input) => parseYaml(input, { schema: CORE_SCHEMA }),
-      profile,
-    );
-    if (name !== path.basename(skill))
-      return invalid(
-        "SKILL.md",
-        "Поле name должно совпадать с именем каталога агента.",
-      );
-    const instructions = source.slice(header[0].length).trim();
-    if (!instructions)
-      return invalid(
-        "SKILL.md",
-        "Добавьте текст инструкций после заголовка YAML.",
-      );
+    const instructions = (await readProfile(skill)).instructions.trim();
     const { agent } = decode(
       await readCompanion(skill, "customize.toml"),
       "customize.toml",
@@ -328,6 +337,79 @@ export async function previewBmadAgent(
               code: "BMAD_INVALID_FORMAT",
               source: "SKILL.md",
               message: "Не удалось открыть выбранный пакет BMAD.",
+            },
+      ],
+    };
+  }
+}
+
+export async function previewBmadSkill(
+  selectedFile: string,
+  workspace: string,
+): Promise<BmadSkillPreviewResult> {
+  if (path.basename(selectedFile) !== "SKILL.md")
+    return {
+      diagnostics: [
+        {
+          code: "BMAD_UNSUPPORTED_REVISION",
+          source: "SKILL.md",
+          message: "Выберите SKILL.md навыка BMAD с соседним файлом bmod.toml.",
+        },
+      ],
+    };
+  try {
+    const skill = await fs.realpath(path.dirname(selectedFile));
+    const project = await fs.realpath(workspace);
+    const metadata = await readProfile(skill);
+    const { skill: module } = decode(
+      await readCompanion(skill, "bmod.toml"),
+      "bmod.toml",
+      parseToml,
+      moduleInfo,
+    );
+    const resources = instructionsResources(metadata.instructions);
+    if (resources.length > 256)
+      return invalid("SKILL.md", "Поддерживается до 256 ссылок на ресурсы.");
+    const diagnostics: BmadDiagnostic[] = [];
+    let sourceDirectory: string | undefined;
+    if (resources.some(({ root }) => root === "skill")) {
+      try {
+        await inside(project, skill);
+        sourceDirectory =
+          path.relative(project, skill).replaceAll("\\", "/") || ".";
+      } catch {
+        diagnostics.push({
+          code: "BMAD_RESOURCE_OUTSIDE_ROOT",
+          source: "SKILL.md",
+          message:
+            "Поместите пакет навыка в workspace, чтобы Flow мог передать путь к его ресурсам.",
+        });
+      }
+    }
+    for (const resource of resources) {
+      const diagnostic = await checkResource(resource, { skill, project });
+      if (diagnostic) diagnostics.push(diagnostic);
+    }
+    return {
+      skill: {
+        ...metadata,
+        resources: [
+          "Модуль: " + module.bmod,
+          ...new Set(resources.map(({ reference }) => reference)),
+        ],
+        ...(sourceDirectory && { sourceDirectory }),
+      },
+      diagnostics,
+    };
+  } catch (error) {
+    return {
+      diagnostics: [
+        error instanceof PreviewError
+          ? error.diagnostic
+          : {
+              code: "BMAD_INVALID_FORMAT",
+              source: "SKILL.md",
+              message: "Не удалось открыть выбранный навык BMAD.",
             },
       ],
     };

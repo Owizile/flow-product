@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { WorkflowSchema, validateWorkflow } from "./model";
-import { BmadLibraryAgentSchema } from "./bmad-preview";
 import { CodexModelOverrideSchema } from "./codex-models";
+import {
+  BmadLibraryAgentSchema,
+  BmadLibrarySkillSchema,
+  MAX_ASSIGNED_BMAD_SKILLS,
+} from "./bmad-preview";
 
 /** A separate format: existing version-1 storage and execution are unchanged. */
 export const WORKFLOW_GRAPH_VERSION = 2 as const;
@@ -32,6 +36,14 @@ export const GraphAgentNodeSchema = z
     task: z.string().max(100000),
     bmadAgentId: BmadLibraryAgentSchema.shape.id.optional(),
     codexModel: CodexModelOverrideSchema.optional(),
+    bmadSkillIds: z
+      .array(BmadLibrarySkillSchema.shape.id)
+      .max(MAX_ASSIGNED_BMAD_SKILLS)
+      .refine(
+        (ids) => new Set(ids).size === ids.length,
+        "Навыки BMAD должны быть уникальными.",
+      )
+      .optional(),
     // Retained as an optional migration hint, never an execution order or role rule.
     stageId: identifier.optional(),
     allowDelegation: z.boolean().optional(),

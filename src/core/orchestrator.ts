@@ -25,6 +25,8 @@ import { WorkspaceStore, inside } from "./storage";
 import { compilePrompt } from "./prompt";
 import { BmadAgentLibrary } from "./bmad-library";
 import { CODEX_DEFAULT_PROVIDER } from "../shared/codex-models";
+import { BmadSkillLibrary } from "./bmad-skill-library";
+import type { BmadLibrarySkill } from "../shared/bmad-preview";
 
 class StageExecutionError extends Error {
   constructor(
@@ -242,6 +244,7 @@ export class RunOrchestrator {
     inputs: StageResult[],
     instructions: () => Promise<string>,
     priorArtifactDirs: string[] = [],
+    bmadSkills: BmadLibrarySkill[] = [],
   ): Promise<Attempt> {
     const attempt: Attempt = {
       id: randomUUID(),
@@ -274,6 +277,7 @@ export class RunOrchestrator {
         inputs,
         roleInstructions,
         priorArtifactDirs,
+        bmadSkills,
       );
       phase = "execution";
       const codexModel = "codexModel" in node ? node.codexModel : undefined;
@@ -494,7 +498,9 @@ export class RunOrchestrator {
       await this.update(run);
       await this.store.snapshot(run);
       const library = new BmadAgentLibrary(this.store);
+      const skillLibrary = new BmadSkillLibrary(this.store);
       const bmadInstructions = new Map<string, string>();
+      const bmadSkills = new Map<string, BmadLibrarySkill>();
       for (const { bmadAgentId, label } of nodes) {
         if (!bmadAgentId || bmadInstructions.has(bmadAgentId)) continue;
         try {
@@ -504,6 +510,23 @@ export class RunOrchestrator {
           throw new Error(
             `Узел «${label}»: агент BMAD недоступен. Импортируйте его в библиотеку и выберите в инспекторе.`,
           );
+        }
+      }
+      for (const { bmadSkillIds, label } of nodes) {
+        for (const id of bmadSkillIds ?? []) {
+          if (bmadSkills.has(id)) continue;
+          try {
+            const skill = await skillLibrary.get(id);
+            if (skill.sourceDirectory) {
+              const dir = await inside(this.store.root, skill.sourceDirectory);
+              if (!(await fs.stat(dir)).isDirectory()) throw new Error();
+            }
+            bmadSkills.set(id, skill);
+          } catch {
+            throw new Error(
+              `Узел «${label}»: назначенный навык BMAD недоступен. Проверьте библиотеку и назначение в инспекторе.`,
+            );
+          }
         }
       }
       const nodesById = new Map(nodes.map((node) => [node.id, node]));
@@ -563,6 +586,8 @@ export class RunOrchestrator {
                 return `Work in the user-selected role ${JSON.stringify(node.role)}.\n\n${bmadInstructions.get(node.bmadAgentId)!}`;
               return loadGraphRole(this.store.root, node);
             },
+            [],
+            (node.bmadSkillIds ?? []).map((id) => bmadSkills.get(id)!),
           );
         });
         scheduled.set(node.id, pending);
