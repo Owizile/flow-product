@@ -33,6 +33,7 @@ import {
   type WorkflowGraph,
 } from "./shared/workflow-graph";
 import { BmadAgentLibrary } from "./core/bmad-library";
+import { BmadSkillLibrary } from "./core/bmad-skill-library";
 
 const runFile = promisify(execFile);
 let controller: FlowController | undefined;
@@ -219,6 +220,7 @@ class FlowController {
   readonly store: WorkspaceStore;
   readonly orchestrator: RunOrchestrator;
   private readonly bmadLibrary: BmadAgentLibrary;
+  private readonly bmadSkillLibrary: BmadSkillLibrary;
   private workflow = createWorkflow(randomUUID);
   private run?: Run;
   private events: FlowEvent[] = [];
@@ -231,6 +233,7 @@ class FlowController {
   ) {
     this.store = new WorkspaceStore(root);
     this.bmadLibrary = new BmadAgentLibrary(this.store);
+    this.bmadSkillLibrary = new BmadSkillLibrary(this.store);
     const cached = WorkflowSchema.safeParse(
       context.workspaceState.get("flow.editorDraft"),
     );
@@ -392,7 +395,10 @@ class FlowController {
           .toString(),
       }),
     );
-    const bmadLibrary = await this.bmadLibrary.list();
+    const [bmadLibrary, bmadSkillLibrary] = await Promise.all([
+      this.bmadLibrary.list(),
+      this.bmadSkillLibrary.list(),
+    ]);
     await this.panel.webview.postMessage({
       type: "state",
       workflow: this.workflow,
@@ -406,6 +412,8 @@ class FlowController {
       characters,
       bmadAgents: bmadLibrary.agents,
       bmadLibraryIssue: bmadLibrary.issue,
+      bmadSkills: bmadSkillLibrary.skills,
+      bmadSkillLibraryIssue: bmadSkillLibrary.issue,
       preferences: this.context.workspaceState.get("flow.uiPreferences"),
       reduceMotion: vscode.workspace
         .getConfiguration("flow")
@@ -625,6 +633,40 @@ class FlowController {
         this.events = [];
         void vscode.window.showInformationMessage(
           "Flow: импортировано. Повторно выберите навыки и локальные иконки.",
+        );
+        break;
+      }
+      case "importBmadSkill": {
+        this.editable();
+        const files = await vscode.window.showOpenDialog({
+          canSelectMany: false,
+          filters: { "Навык BMAD": ["md"] },
+          title: "Выберите SKILL.md навыка BMAD",
+        });
+        if (!files?.[0]) return;
+        await this.panel.webview.postMessage(
+          await this.bmadSkillLibrary.preview(files[0].fsPath),
+        );
+        return;
+      }
+      case "cancelBmadSkillImport":
+        this.bmadSkillLibrary.cancel(m.requestId);
+        return;
+      case "confirmBmadSkillImport": {
+        this.editable();
+        const result = await this.bmadSkillLibrary.confirm(m.requestId);
+        if (result.changed) {
+          await this.panel.webview.postMessage({
+            type: "bmadSkillPreview",
+            preview: result.preview,
+          });
+          void vscode.window.showWarningMessage(
+            "Навык BMAD изменился после предпросмотра. Выберите его заново.",
+          );
+          return;
+        }
+        void vscode.window.showInformationMessage(
+          "Flow: навык BMAD добавлен в библиотеку и доступен в инспекторе.",
         );
         break;
       }

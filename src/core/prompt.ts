@@ -7,6 +7,7 @@ import type {
   StageDefinition,
 } from "../shared/model";
 import type { GraphAgentNode, WorkflowGraph } from "../shared/workflow-graph";
+import type { BmadLibrarySkill } from "../shared/bmad-preview";
 
 export function compilePrompt(
   w: Workflow | WorkflowGraph,
@@ -18,6 +19,7 @@ export function compilePrompt(
   previous: StageResult[],
   roleInstructions: string,
   priorArtifactDirs: string[] = [],
+  bmadSkills: BmadLibrarySkill[] = [],
 ): string {
   const skills = w.edges
     .filter((e) => e.type === "uses-skill" && e.target === node.id)
@@ -55,7 +57,7 @@ Current node task (user data): ${JSON.stringify(node.task)}
 Required role instructions:
 ${instructions}
 ${delegationPolicy}
-Selected skills: ${JSON.stringify(skills.map((n) => (n && n.type === "skill" ? { name: n.label, path: n.skillPath } : null)))}. Read their SKILL.md and apply their instructions. Resolve any referenced resources relative to the skill directory.
+Selected skills: ${JSON.stringify(skills.map((n) => (n && n.type === "skill" ? { name: n.label, path: n.skillPath } : null)))}. Read their SKILL.md and apply their instructions. Resolve any referenced resources relative to the skill directory.${bmadSkills.map(({ name, instructions, sourceDirectory }) => `\n\nImported BMAD skill ${JSON.stringify(name)} (original instructions). Resolve {project-root} to the Flow workspace root.${sourceDirectory ? ` Resolve {skill-root} and skill-relative resources within ${JSON.stringify(sourceDirectory)}.` : ""}\n${instructions}`).join("")}
 Accepted predecessor results: ${JSON.stringify(previous)}
 ${priorArtifactDirs.length ? `Earlier attempts of THIS stage have artifacts in these workspace-relative directories: ${JSON.stringify(priorArtifactDirs)}. Inspect and reuse useful existing reports and product changes. They are recovery material, not accepted predecessor inputs. Validate their relevance and checks; copy or update reusable mandatory reports into the CURRENT attempt directory below. Do not redo completed work solely to regenerate reports, and do not claim old checks prove changed code passed.` : ""}
 ${run.startStage ? `This run was explicitly started by the user from stage ${run.startStage}. Earlier stages without accepted predecessor results were NOT executed or accepted by Flow. Inspect and reuse existing project files and reports as inputs where appropriate; do not rerun skipped stages or claim they completed. If required inputs cannot be found, return blocked with the specific missing inputs.` : ""}

@@ -2,7 +2,12 @@ import { z } from "zod";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
 import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
 import { GraphSkillNodeSchema, WorkflowGraphSchema } from "./workflow-graph";
-import { BmadLibraryAgentSchema, BmadPreviewSchema } from "./bmad-preview";
+import {
+  BmadLibraryAgentSchema,
+  BmadLibrarySkillSchema,
+  BmadPreviewSchema,
+  BmadSkillPreviewSchema,
+} from "./bmad-preview";
 const plain = <T extends string>(type: T) =>
   z.object({ type: z.literal(type) }).strict();
 const withWorkflow = <T extends string>(type: T) =>
@@ -65,6 +70,7 @@ export const MessageSchema = z.discriminatedUnion("type", [
     .strict(),
   plain("open"),
   plain("import"),
+  plain("importBmadSkill"),
   z
     .object({
       type: z.literal("confirmBmadImport"),
@@ -74,6 +80,18 @@ export const MessageSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("cancelBmadImport"),
+      requestId: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("confirmBmadSkillImport"),
+      requestId: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("cancelBmadSkillImport"),
       requestId: z.string().uuid(),
     })
     .strict(),
@@ -166,6 +184,8 @@ export const HostStateSchema = z
     reduceMotion: z.boolean(),
     bmadAgents: z.array(BmadLibraryAgentSchema).default([]),
     bmadLibraryIssue: z.string().optional(),
+    bmadSkills: z.array(BmadLibrarySkillSchema).default([]),
+    bmadSkillLibraryIssue: z.string().optional(),
     preferences: UiPreferencesSchema.optional(),
     tool: RuntimeToolSchema.optional(),
   })
@@ -196,6 +216,13 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
     .object({
       type: z.literal("bmadPreview"),
       preview: BmadPreviewSchema,
+      requestId: z.string().uuid().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("bmadSkillPreview"),
+      preview: BmadSkillPreviewSchema,
       requestId: z.string().uuid().optional(),
     })
     .strict(),
