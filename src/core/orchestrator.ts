@@ -280,7 +280,7 @@ export class RunOrchestrator {
         bmadSkills,
       );
       phase = "execution";
-      const codexModel = "codexModel" in node ? node.codexModel : undefined;
+      const { codexModel } = node;
       const outcome = await this.adapter.execute(
         {
           runId: run.id,

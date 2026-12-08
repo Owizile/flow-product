@@ -9,6 +9,7 @@ import {
 } from "@xyflow/react";
 import { labels, type AgentNode, type FlowNode } from "../shared/model";
 import type { GraphNode } from "../shared/workflow-graph";
+import { CodexModelPicker, type CodexModelCatalog } from "./CodexModelSettings";
 
 type CardData = {
   node: FlowNode | GraphNode;
@@ -16,9 +17,11 @@ type CardData = {
   icon?: string;
   duration?: string;
   locked: boolean;
+  codexModels?: CodexModelCatalog;
+  loadCodexModels: () => void;
   update: (
     id: string,
-    patch: Partial<Pick<AgentNode, "label" | "task">>,
+    patch: Partial<Pick<AgentNode, "label" | "task" | "codexModel">>,
   ) => void;
   select: (id: string) => void;
   selected: boolean;
@@ -125,14 +128,23 @@ function Card({ data: d }: NodeProps<CardNode>) {
         onInput={(e) => d.update(n.id, { task: e.currentTarget.value })}
         placeholder="Что должен сделать агент?"
       />
-      {(d.stageLabel || d.duration) && (
-        <footer>
-          <span>↳ {d.stageLabel}</span>
+      <footer>
+        {d.stageLabel && <span>↳ {d.stageLabel}</span>}
+        {d.duration && (
           <span title="Длительность по наблюдаемым событиям, точное активное время не подтверждено">
             ◷ {d.duration}
           </span>
-        </footer>
-      )}
+        )}
+        <CodexModelPicker
+          agent={n.label}
+          value={n.codexModel}
+          catalog={d.codexModels}
+          disabled={d.locked}
+          onOpen={() => d.select(n.id)}
+          onLoad={d.loadCodexModels}
+          onChange={(codexModel) => d.update(n.id, { codexModel })}
+        />
+      </footer>
     </article>
   );
 }

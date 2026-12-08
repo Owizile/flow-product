@@ -13,6 +13,8 @@ import {
   type FlowEvent,
 } from "../src/shared/model";
 import { MessageSchema } from "../src/shared/messages";
+import { CODEX_DEFAULT_PROVIDER } from "../src/shared/codex-models";
+import { graphFromWaterfall } from "../src/shared/workflow-graph";
 import { CharacterRepository } from "../src/core/characters";
 import { compilePrompt } from "../src/core/prompt";
 import { WorkspaceStore, inside } from "../src/core/storage";
@@ -320,6 +322,40 @@ test("T04: six sequential accepted stages, valid artifacts, immutable snapshot",
   } finally {
     await f.cleanup();
   }
+});
+test("Waterfall preserves a per-stage Codex model in storage, snapshots and execution", async (t) => {
+  const f = await fixture();
+  t.after(() => f.cleanup());
+  const w = workflow();
+  const first = w.nodes.find((node) => node.id === "requirements");
+  assert.ok(first?.type === "agent");
+  const override = { modelId: "selected-model", reasoningEffort: "high" };
+  first.codexModel = override;
+  await f.store.saveWorkflow(w);
+  const reopened = await f.store.readWorkflow(
+    `.waterfall-flow/workflows/${w.id}.json`,
+  );
+  assert.deepEqual(reopened.nodes, w.nodes);
+  const converted = graphFromWaterfall(reopened).nodes.find(
+    (node) => node.id === first.id,
+  );
+  assert.ok(converted?.type === "agent");
+  assert.deepEqual(converted.codexModel, override);
+
+  const requests: ToolExecutionRequest[] = [];
+  const runtime = adapter(async (request, _emit, _signal, result) => {
+    requests.push(request);
+    return { status: "completed", result, sawSubagent: true };
+  }, f.root);
+  const run = await new RunOrchestrator(f.store, runtime).start(reopened);
+  assert.equal(run.status, "completed");
+  assert.equal(requests.length, STAGES.length);
+  assert.deepEqual(requests[0].model, {
+    ...override,
+    providerId: CODEX_DEFAULT_PROVIDER,
+  });
+  assert.ok(requests.slice(1).every((request) => !("model" in request)));
+  assert.deepEqual((await f.store.history())[0].snapshot, reopened);
 });
 test("T05: failed gate stops before next agent (checks and missing file)", async () => {
   for (const bad of ["check", "artifact", "identity", "native"]) {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CodexModelOverrideSchema } from "./codex-models";
 import { WorkflowGraphSchema, type WorkflowGraph } from "./workflow-graph";
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
@@ -11,6 +12,7 @@ export const AgentNodeSchema = z
     stageId: id,
     role: id,
     task: z.string().max(100000),
+    codexModel: CodexModelOverrideSchema.optional(),
     allowDelegation: z.boolean().optional(),
     sprite: z.enum(["bot", "fox", "owl"]).default("bot"),
     iconPath: z.string().optional(),
