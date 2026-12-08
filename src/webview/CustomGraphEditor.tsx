@@ -15,6 +15,12 @@ import type {
   BmadLibrarySkill,
 } from "../shared/bmad-preview";
 import { BmadSkillAssignment } from "./BmadSkillAssignment";
+import type { EditorCharacter } from "../shared/messages";
+import {
+  AgentCharacterPicker,
+  AgentTaskDialog,
+  AgentTaskPanel,
+} from "./AgentInspector";
 
 export const gridPosition = (index: number) => ({
   x: (index % 3) * 350,
@@ -51,6 +57,7 @@ export function upgradeGridPositions(graph: WorkflowGraph): WorkflowGraph {
 
 export function CustomGraphEditor({
   graph,
+  characters,
   bmadAgents,
   inspectorHidden,
   bmadSkills,
@@ -61,8 +68,10 @@ export function CustomGraphEditor({
   onPickSkill,
   codexModels,
   onImportBmadSkill,
+  onImportCharacter,
 }: {
   graph: WorkflowGraph;
+  characters: readonly EditorCharacter[];
   bmadAgents: BmadLibraryAgent[];
   inspectorHidden: boolean;
   bmadSkills: BmadLibrarySkill[];
@@ -73,11 +82,13 @@ export function CustomGraphEditor({
   onPickSkill: (nodeId?: string) => void;
   codexModels?: CodexModelCatalog;
   onImportBmadSkill: () => void;
+  onImportCharacter: (nodeId: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState(graph.nodes[0]?.id ?? "");
   const [sourceId, setSourceId] = useState("");
   const [targetId, setTargetId] = useState("");
   const [edgeId, setEdgeId] = useState("");
+  const [expandedAgentId, setExpandedAgentId] = useState<string>();
   const [rejectedConnection, setRejectedConnection] = useState<{
     graph: WorkflowGraph;
     diagnostics: GraphDiagnostic[];
@@ -88,6 +99,9 @@ export function CustomGraphEditor({
       ? rejectedConnection.diagnostics
       : diagnostics;
   const selected = graph.nodes.find(({ id }) => id === selectedId);
+  const expandedAgent = graph.nodes.find(
+    (node) => node.id === expandedAgentId && node.type === "agent",
+  );
   const bmadAgentId =
     selected?.type === "agent" ? selected.bmadAgentId : undefined;
   const missingBmadAgent =
@@ -110,6 +124,10 @@ export function CustomGraphEditor({
         selected: item.id === selectedId,
         locked,
         codexModels,
+        icon:
+          item.type === "agent"
+            ? characters.find(({ path }) => path === item.iconPath)?.url
+            : undefined,
         status: statuses.get(item.id),
         limits: { label: 200, task: 100000 },
         select: setSelectedId,
@@ -121,7 +139,7 @@ export function CustomGraphEditor({
       selected: item.id === selectedId,
       ariaLabel: item.label,
     }));
-  }, [graph, onChange, selectedId, attempts, locked, codexModels]);
+  }, [graph, onChange, selectedId, attempts, locked, codexModels, characters]);
   const names = useMemo(
     () => new Map(graph.nodes.map(({ id, label }) => [id, label])),
     [graph.nodes],
@@ -344,6 +362,30 @@ export function CustomGraphEditor({
             </label>
             {selected.type === "agent" ? (
               <>
+                <AgentCharacterPicker
+                  node={selected}
+                  characters={characters}
+                  locked={locked}
+                  onChange={(appearance) =>
+                    changeNode({ ...selected, ...appearance })
+                  }
+                  onImport={() => onImportCharacter(selected.id)}
+                />
+                <AgentTaskPanel
+                  task={selected.task}
+                  onOpen={() => setExpandedAgentId(selected.id)}
+                />
+                <label>
+                  Роль
+                  <input
+                    value={selected.role}
+                    maxLength={200}
+                    disabled={locked}
+                    onChange={(event) =>
+                      changeNode({ ...selected, role: event.target.value })
+                    }
+                  />
+                </label>
                 {(bmadAgents.length > 0 || bmadAgentId) && (
                   <label>
                     Агент BMAD
@@ -406,28 +448,6 @@ export function CustomGraphEditor({
                   }
                   onImport={onImportBmadSkill}
                 />
-                <label>
-                  Роль
-                  <input
-                    value={selected.role}
-                    maxLength={200}
-                    disabled={locked}
-                    onChange={(event) =>
-                      changeNode({ ...selected, role: event.target.value })
-                    }
-                  />
-                </label>
-                <label>
-                  Задача агента
-                  <textarea
-                    value={selected.task}
-                    maxLength={100000}
-                    disabled={locked}
-                    onChange={(event) =>
-                      changeNode({ ...selected, task: event.target.value })
-                    }
-                  />
-                </label>
               </>
             ) : (
               <>
@@ -521,6 +541,14 @@ export function CustomGraphEditor({
           </fieldset>
         )}
       </aside>
+      {expandedAgent?.type === "agent" && (
+        <AgentTaskDialog
+          node={expandedAgent}
+          locked={locked}
+          onChange={(task) => changeNode({ ...expandedAgent, task })}
+          onClose={() => setExpandedAgentId(undefined)}
+        />
+      )}
     </>
   );
 }

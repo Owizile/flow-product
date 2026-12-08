@@ -94,3 +94,16 @@
   gap: 8px;
   overflow-wrap: anywhere;
 }
+
+.bmad-skill-assignment p {
+  margin: 0;
+}
+
+.bmad-library-skills {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 18px;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
