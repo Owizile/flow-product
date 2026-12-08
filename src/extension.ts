@@ -675,7 +675,10 @@ class FlowController {
         return;
       case "confirmBmadSkillImport": {
         this.editable();
-        const result = await this.bmadSkillLibrary.confirm(m.requestId);
+        const result = await this.bmadSkillLibrary.confirm(
+          m.requestId,
+          m.replaceId,
+        );
         if (result.changed) {
           await this.panel.webview.postMessage({
             type: "bmadSkillPreview",
@@ -687,7 +690,9 @@ class FlowController {
           return;
         }
         void vscode.window.showInformationMessage(
-          "Flow: навык BMAD добавлен в библиотеку и доступен в инспекторе.",
+          m.replaceId
+            ? "Flow: запись навыка BMAD обновлена."
+            : "Flow: навык BMAD доступен в инспекторе.",
         );
         break;
       }
@@ -696,7 +701,7 @@ class FlowController {
         return;
       case "confirmBmadImport": {
         this.editable();
-        const result = await this.bmadLibrary.confirm(m.requestId);
+        const result = await this.bmadLibrary.confirm(m.requestId, m.replaceId);
         if (result.changed) {
           await this.panel.webview.postMessage({
             type: "bmadPreview",
@@ -708,7 +713,9 @@ class FlowController {
           return;
         }
         void vscode.window.showInformationMessage(
-          "Flow: агент BMAD добавлен в библиотеку.",
+          m.replaceId
+            ? "Flow: запись агента BMAD обновлена."
+            : "Flow: агент BMAD доступен в библиотеке.",
         );
         break;
       }

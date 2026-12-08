@@ -70,6 +70,33 @@ test("BMAD skill import keeps the approved original instructions and rejects mis
   assert.equal((await library.list()).skills[0].instructions, instructions);
 });
 
+test("BMAD skill updates preserve assignments and reject another preview after an update", async (t) => {
+  const { file, header, library, store } = await fixture(t);
+  await library.confirm((await library.preview(file)).requestId);
+  const [{ id }] = (await library.list()).skills;
+  const otherLibrary = new BmadSkillLibrary(store);
+  const otherPackage = path.join(store.root, "other/review-checks");
+  await fs.cp(path.dirname(file), otherPackage, { recursive: true });
+  const otherFile = path.join(otherPackage, "SKILL.md");
+  await fs.writeFile(otherFile, header + "\nДругая редакция.\n");
+  const stale = await otherLibrary.preview(otherFile);
+
+  const newInstructions = "\nПроверить обновлённые критерии.\n";
+  await fs.writeFile(file, header + newInstructions);
+  const approved = await library.preview(file);
+  assert.equal(approved.preview.conflicts?.[0]?.instructions, instructions);
+  await library.confirm(approved.requestId, id);
+  await assert.rejects(
+    () => otherLibrary.confirm(stale.requestId, id),
+    /Библиотека BMAD изменилась/,
+  );
+  assert.equal((await otherLibrary.get(id)).instructions, newInstructions);
+  assert.deepEqual(
+    (await library.list()).skills.map((skill) => skill.id),
+    [id],
+  );
+});
+
 test("Custom sends the original BMAD skill instructions to only the assigned stage", async (t) => {
   const { file, library, store } = await fixture(t);
   await library.confirm((await library.preview(file)).requestId);

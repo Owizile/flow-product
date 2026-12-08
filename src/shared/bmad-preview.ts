@@ -29,10 +29,22 @@ export const BmadLibraryAgentSchema = BmadAgentSchema.extend({
   id: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
+const BmadImportConflictSchema = z
+  .object({
+    id: BmadLibraryAgentSchema.shape.id,
+    instructions: z.string(),
+  })
+  .strict();
+
 export const BmadPreviewSchema = z
   .object({
     agent: BmadAgentSchema.optional(),
+    packageId: z
+      .string()
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+      .optional(),
     diagnostics: z.array(diagnostic),
+    conflicts: z.array(BmadImportConflictSchema).optional(),
   })
   .strict();
 
@@ -54,6 +66,7 @@ export const BmadSkillPreviewSchema = z
   .object({
     skill: BmadSkillSchema.optional(),
     diagnostics: z.array(diagnostic),
+    conflicts: z.array(BmadImportConflictSchema).optional(),
   })
   .strict();
 

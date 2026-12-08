@@ -79,6 +79,7 @@ export const MessageSchema = z.discriminatedUnion("type", [
     .object({
       type: z.literal("confirmBmadImport"),
       requestId: z.string().uuid(),
+      replaceId: BmadLibraryAgentSchema.shape.id.optional(),
     })
     .strict(),
   z
@@ -91,6 +92,7 @@ export const MessageSchema = z.discriminatedUnion("type", [
     .object({
       type: z.literal("confirmBmadSkillImport"),
       requestId: z.string().uuid(),
+      replaceId: BmadLibrarySkillSchema.shape.id.optional(),
     })
     .strict(),
   z
