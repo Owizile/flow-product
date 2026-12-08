@@ -1215,6 +1215,7 @@ function App() {
       </footer>
       {bmadPreview && (
         <BmadPreviewDialog
+          key={bmadPreview.requestId ?? "bmad-preview"}
           {...(bmadPreview.type === "bmadPreview"
             ? { kind: "agent", preview: bmadPreview.preview }
             : { kind: "skill", preview: bmadPreview.preview })}
@@ -1230,12 +1231,12 @@ function App() {
           }}
           onImport={
             bmadPreview.requestId
-              ? () => {
+              ? (replaceId) => {
                   send(
                     bmadPreview.type === "bmadPreview"
                       ? "confirmBmadImport"
                       : "confirmBmadSkillImport",
-                    { requestId: bmadPreview.requestId },
+                    { requestId: bmadPreview.requestId, replaceId },
                   );
                   setBmadPreview(undefined);
                 }

@@ -1,35 +1,67 @@
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
 import {
   BmadLibraryAgentSchema,
   type BmadLibraryAgent,
   type BmadPreviewResult,
 } from "../shared/bmad-preview";
 import { previewBmadAgent } from "./bmad-preview";
+import {
+  bmadConflictPreviews,
+  createBmadRecord,
+  hasSameBmadDefinition,
+  serializeBmadImport,
+} from "./bmad-import";
 import { inside, type WorkspaceStore } from "./storage";
 
 const directory = ".waterfall-flow/bmad-agents";
+const revisedAgentSchema = z
+  .object({
+    agent: BmadLibraryAgentSchema,
+    contentId: BmadLibraryAgentSchema.shape.id,
+    packageId: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  })
+  .strict();
+type AgentRecord = Omit<z.infer<typeof revisedAgentSchema>, "packageId"> & {
+  packageId?: string;
+};
 
 export class BmadAgentLibrary {
-  private pending?: { requestId: string; selectedFile: string; id: string };
+  private pending?: {
+    requestId: string;
+    selectedFile: string;
+    id: string;
+    packageId: string;
+    existing: AgentRecord[];
+  };
 
   constructor(private readonly store: WorkspaceStore) {}
 
   async list(): Promise<{ agents: BmadLibraryAgent[]; issue?: string }> {
+    const { records, issue } = await this.records();
+    return {
+      agents: records.map(({ agent }) => agent),
+      ...(issue && { issue }),
+    };
+  }
+
+  private async records(): Promise<{ records: AgentRecord[]; issue?: string }> {
     let files;
     try {
       const folder = await inside(this.store.root, directory, false);
       files = await fs.readdir(folder, { withFileTypes: true });
     } catch (error) {
       return {
-        agents: [],
+        records: [],
         ...((error as NodeJS.ErrnoException).code !== "ENOENT" && {
           issue: "Не удалось прочитать библиотеку BMAD.",
         }),
       };
     }
-    const records = await Promise.all(
+    const candidates = await Promise.all(
       files
         .filter(({ name }) => /^[a-f0-9]{64}\.json$/.test(name))
         .map((file) =>
@@ -38,34 +70,54 @@ export class BmadAgentLibrary {
             : undefined,
         ),
     );
-    const agents = records
-      .filter((agent) => agent !== undefined)
-      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-    const damaged = records.length - agents.length;
+    const records = candidates
+      .filter((record) => record !== undefined)
+      .sort(
+        ({ agent: a }, { agent: b }) =>
+          a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+      );
+    const damaged = candidates.length - records.length;
     return {
-      agents,
+      records,
       ...(damaged > 0 && {
         issue: "Повреждённых записей BMAD пропущено: " + damaged,
       }),
     };
   }
 
-  private async read(name: string): Promise<BmadLibraryAgent> {
+  private async read(name: string): Promise<AgentRecord> {
     const relative = path.join(directory, name);
     const file = await inside(this.store.root, relative);
     if (!(await fs.lstat(path.join(this.store.root, relative))).isFile())
       throw new Error("Запись библиотеки BMAD должна быть обычным файлом.");
-    const agent = BmadLibraryAgentSchema.parse(
-      JSON.parse(await fs.readFile(file, "utf8")),
-    );
+    const dataOnDisk: unknown = JSON.parse(await fs.readFile(file, "utf8"));
+    const revised = revisedAgentSchema.safeParse(dataOnDisk);
+    const agent = revised.success
+      ? revised.data.agent
+      : BmadLibraryAgentSchema.parse(dataOnDisk);
     const { id, ...data } = agent;
-    if (name !== `${id}.json` || id !== agentId(data))
+    const contentId = revised.success ? revised.data.contentId : id;
+    if (name !== `${id}.json` || contentId !== agentId(data))
       throw new Error("Запись библиотеки BMAD повреждена.");
-    return agent;
+    return revised.success ? revised.data : { agent, contentId };
   }
 
   async get(id: string): Promise<BmadLibraryAgent> {
-    return this.read(`${BmadLibraryAgentSchema.shape.id.parse(id)}.json`);
+    return (
+      await this.read(`${BmadLibraryAgentSchema.shape.id.parse(id)}.json`)
+    ).agent;
+  }
+
+  private async matching(packageId: string, agent: BmadLibraryAgent) {
+    const { records } = await this.records();
+    const identified = records.filter(
+      (record) => record.packageId === packageId,
+    );
+    return identified.length
+      ? identified
+      : records.filter(
+          (record) => !record.packageId && record.agent.name === agent.name,
+        );
   }
 
   async preview(selectedFile: string) {
@@ -73,7 +125,22 @@ export class BmadAgentLibrary {
     const preview = await previewBmadAgent(selectedFile, this.store.root);
     const requestId = randomUUID();
     const agent = libraryAgent(preview);
-    if (agent) this.pending = { selectedFile, requestId, id: agent.id };
+    const { packageId } = preview;
+    if (agent && packageId) {
+      const existing = await this.matching(packageId, agent);
+      this.pending = {
+        selectedFile,
+        requestId,
+        id: agent.id,
+        packageId,
+        existing,
+      };
+      const conflicts = bmadConflictPreviews(
+        existing.map(({ agent }) => agent),
+        agent,
+      );
+      if (conflicts) preview.conflicts = conflicts;
+    }
     return { type: "bmadPreview" as const, preview, requestId };
   }
 
@@ -81,7 +148,7 @@ export class BmadAgentLibrary {
     if (this.pending?.requestId === requestId) this.pending = undefined;
   }
 
-  async confirm(requestId: string) {
+  async confirm(requestId: string, replaceId?: string) {
     const selection = this.pending;
     if (selection?.requestId !== requestId)
       throw new Error("Предпросмотр устарел. Выберите агента BMAD ещё раз.");
@@ -91,28 +158,66 @@ export class BmadAgentLibrary {
       this.store.root,
     );
     const agent = libraryAgent(preview);
-    if (!agent || agent.id !== selection.id)
+    if (
+      !agent ||
+      agent.id !== selection.id ||
+      preview.packageId !== selection.packageId
+    )
       return { changed: true as const, preview };
-    const name = `${agent.id}.json`;
-    const relative = path.join(directory, name);
-    await inside(this.store.root, relative, false);
-    const existing = await fs
-      .lstat(path.join(this.store.root, relative))
-      .catch((error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return undefined;
-        throw error;
-      });
-    if (existing) {
-      try {
-        if (!existing.isFile()) throw new Error("Запись не является файлом.");
-        await this.read(name);
-      } catch {
-        throw new Error(
-          "Запись агента в библиотеке BMAD повреждена. Исходная запись сохранена.",
+    const { packageId } = selection;
+    return serializeBmadImport(
+      path.resolve(this.store.root, directory),
+      async () => {
+        const existing = await this.matching(packageId, agent);
+        const unchanged = existing.find(({ agent: item }) =>
+          hasSameBmadDefinition(item, agent),
         );
-      }
-    } else await this.store.atomic(relative, agent);
-    return { changed: false as const };
+        if (unchanged) {
+          if (replaceId)
+            throw new Error("Эта версия уже есть в библиотеке BMAD.");
+          if (!unchanged.packageId) {
+            await this.store.atomic(
+              path.join(directory, unchanged.agent.id + ".json"),
+              {
+                ...unchanged,
+                packageId,
+              },
+            );
+          }
+          return { changed: false as const };
+        }
+        if (!isDeepStrictEqual(existing, selection.existing))
+          throw new Error(
+            "Библиотека BMAD изменилась. Откройте предпросмотр заново.",
+          );
+        if (existing.length || replaceId) {
+          const target = existing.find(
+            ({ agent: item }) => item.id === replaceId,
+          )?.agent;
+          if (!target)
+            throw new Error("Выберите, какую запись агента BMAD обновить.");
+          await this.store.atomic(path.join(directory, target.id + ".json"), {
+            agent: { ...agent, id: target.id },
+            contentId: agent.id,
+            packageId,
+          });
+        } else {
+          const id = createHash("sha256")
+            .update("agent:" + packageId)
+            .digest("hex");
+          await createBmadRecord(
+            this.store,
+            path.join(directory, id + ".json"),
+            {
+              agent: { ...agent, id },
+              contentId: agent.id,
+              packageId,
+            },
+          );
+        }
+        return { changed: false as const };
+      },
+    );
   }
 }
 

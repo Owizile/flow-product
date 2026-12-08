@@ -1,11 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   BmadLibrarySkillSchema,
   type BmadLibrarySkill,
 } from "../shared/bmad-preview";
 import { previewBmadSkill } from "./bmad-preview";
+import {
+  bmadConflictPreviews,
+  createBmadRecord,
+  hasSameBmadDefinition,
+  serializeBmadImport,
+} from "./bmad-import";
 import { inside, type WorkspaceStore } from "./storage";
 
 const directory = ".waterfall-flow/bmad-skills";
@@ -17,6 +24,7 @@ export class BmadSkillLibrary {
     requestId: string;
     selectedFile: string;
     contents: string;
+    existing?: BmadLibrarySkill;
   };
 
   constructor(private readonly store: WorkspaceStore) {}
@@ -73,12 +81,18 @@ export class BmadSkillLibrary {
     this.pending = undefined;
     const preview = await previewBmadSkill(selectedFile, this.store.root);
     const requestId = randomUUID();
-    if (preview.skill && preview.diagnostics.length === 0)
+    if (preview.skill && preview.diagnostics.length === 0) {
+      const skill = { ...preview.skill, id: skillId(preview.skill.name) };
+      const existing = await this.existing(skill.id);
       this.pending = {
         selectedFile,
         requestId,
         contents: JSON.stringify(preview.skill),
+        existing,
       };
+      const conflicts = bmadConflictPreviews(existing ? [existing] : [], skill);
+      if (conflicts) preview.conflicts = conflicts;
+    }
     return { type: "bmadSkillPreview" as const, preview, requestId };
   }
 
@@ -86,7 +100,7 @@ export class BmadSkillLibrary {
     if (this.pending?.requestId === requestId) this.pending = undefined;
   }
 
-  async confirm(requestId: string) {
+  async confirm(requestId: string, replaceId?: string) {
     const selection = this.pending;
     if (selection?.requestId !== requestId)
       throw new Error("Предпросмотр устарел. Выберите навык BMAD ещё раз.");
@@ -104,26 +118,44 @@ export class BmadSkillLibrary {
 
     const skill = { ...preview.skill, id: skillId(preview.skill.name) };
     const relative = path.join(directory, skill.id + ".json");
-    const file = await inside(this.store.root, relative, false);
-    const temp = path.join(directory, randomUUID() + ".tmp");
-    await this.store.atomic(temp, skill);
-    const tempFile = await inside(this.store.root, temp);
+    return serializeBmadImport(
+      path.resolve(this.store.root, directory),
+      async () => {
+        const existing = await this.existing(skill.id);
+        if (existing && hasSameBmadDefinition(existing, skill)) {
+          if (replaceId)
+            throw new Error("Эта версия уже есть в библиотеке BMAD.");
+          return { changed: false as const };
+        }
+        if (!isDeepStrictEqual(existing, selection.existing))
+          throw new Error(
+            "Библиотека BMAD изменилась. Откройте предпросмотр заново.",
+          );
+        if (existing || replaceId) {
+          if (!existing || replaceId !== existing.id)
+            throw new Error(
+              "Подтвердите обновление существующего навыка BMAD.",
+            );
+          await this.store.atomic(relative, skill);
+        } else {
+          await createBmadRecord(this.store, relative, skill);
+        }
+        return { changed: false as const };
+      },
+    );
+  }
+
+  private async existing(id: string): Promise<BmadLibrarySkill | undefined> {
     try {
-      await fs.link(tempFile, file);
+      return await this.get(id);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const { id, ...existing } = await this.get(skill.id).catch(() => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      if (error instanceof Error)
         throw new Error(
           "Запись навыка BMAD повреждена. Исходная запись сохранена.",
+          { cause: error },
         );
-      });
-      if (JSON.stringify(existing) !== selection.contents)
-        throw new Error(
-          `Навык BMAD «${skill.name}» уже импортирован с другими инструкциями. Исходная запись сохранена.`,
-        );
-    } finally {
-      await fs.unlink(tempFile);
+      throw error;
     }
-    return { changed: false as const };
   }
 }

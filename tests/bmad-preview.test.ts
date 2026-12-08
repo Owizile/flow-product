@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,60 @@ import { WorkspaceStore } from "../src/core/storage";
 import { HostMessageSchema, MessageSchema } from "../src/shared/messages";
 
 const sample = path.resolve("examples/bmad/preview/bmad-agent-demo");
+
+test("BMAD repeat agent import retains the legacy ID after an explicit update", async (t) => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "flow-bmad-agent-update-"),
+  );
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const packageDir = path.join(root, path.basename(sample));
+  await fs.cp(sample, packageDir, { recursive: true });
+  const file = path.join(packageDir, "SKILL.md");
+  const store = new WorkspaceStore(root);
+  const library = new BmadAgentLibrary(store);
+  const original = (await previewBmadAgent(file, root)).agent!;
+  const id = createHash("sha256")
+    .update(JSON.stringify(original))
+    .digest("hex");
+  await store.atomic(`.waterfall-flow/bmad-agents/${id}.json`, {
+    ...original,
+    id,
+  });
+  assert.deepEqual(await library.get(id), { ...original, id });
+
+  const unchanged = await library.preview(file);
+  assert.equal(unchanged.preview.conflicts, undefined);
+  await library.confirm(unchanged.requestId);
+  const personaFile = path.join(packageDir, "customize.toml");
+  const persona = await fs.readFile(personaFile, "utf8");
+  await fs.writeFile(personaFile, persona.replace("Мира", "Ирина"));
+  await fs.appendFile(file, "\nПроверьте сценарий вручную.\n");
+
+  const cancelled = await library.preview(file);
+  assert.ok(HostMessageSchema.safeParse(cancelled).success);
+  assert.equal(cancelled.preview.conflicts?.[0]?.id, id);
+  library.cancel(cancelled.requestId);
+  assert.deepEqual(await library.get(id), { ...original, id });
+
+  const wrongTarget = await library.preview(file);
+  await assert.rejects(
+    () => library.confirm(wrongTarget.requestId),
+    /Выберите/,
+  );
+  const approved = await library.preview(file);
+  await library.confirm(approved.requestId, id);
+  const reopened = new BmadAgentLibrary(new WorkspaceStore(root));
+  assert.equal((await reopened.get(id)).name, "Ирина");
+  assert.match(
+    (await reopened.get(id)).instructions,
+    /Проверьте сценарий вручную/,
+  );
+  await reopened.confirm((await reopened.preview(file)).requestId);
+  assert.deepEqual(
+    (await reopened.list()).agents.map((agent) => agent.id),
+    [id],
+  );
+});
 
 test("BMAD import is bound to the approved preview and persists the agent in the workspace", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "flow-bmad-library-"));

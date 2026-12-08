@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type {
   BmadPreviewResult,
   BmadSkillPreviewResult,
@@ -8,7 +8,7 @@ import "./bmad-preview.css";
 export function BmadPreviewDialog(
   props: {
     onClose: () => void;
-    onImport?: () => void;
+    onImport?: (replaceId?: string) => void;
   } & (
     | { kind: "agent"; preview: BmadPreviewResult }
     | { kind: "skill"; preview: BmadSkillPreviewResult }
@@ -16,10 +16,12 @@ export function BmadPreviewDialog(
 ) {
   const { onClose, onImport } = props;
   const dialog = useRef<HTMLDialogElement>(null);
+  const keepCurrent = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const opener = document.activeElement;
     const element = dialog.current!;
     element.showModal();
+    keepCurrent.current?.focus();
     return () => {
       element.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
@@ -28,7 +30,13 @@ export function BmadPreviewDialog(
   const agent = props.kind === "agent" ? props.preview.agent : undefined;
   const skill = props.kind === "skill" ? props.preview.skill : undefined;
   const item = agent ?? skill;
-  const { diagnostics } = props.preview;
+  const { diagnostics, conflicts } = props.preview;
+  const hasConflict = Boolean(conflicts?.length);
+  const [selectedId, setSelectedId] = useState("");
+  const selected =
+    conflicts?.length === 1
+      ? conflicts[0]
+      : conflicts?.find(({ id }) => id === selectedId);
   return (
     <dialog
       ref={dialog}
@@ -48,14 +56,20 @@ export function BmadPreviewDialog(
         <div className="bmad-preview-actions">
           {onImport && (
             <button
-              disabled={!item || diagnostics.length > 0}
-              onClick={onImport}
+              disabled={
+                !item || diagnostics.length > 0 || (hasConflict && !selected)
+              }
+              onClick={() => onImport(selected?.id)}
             >
-              Добавить в библиотеку
+              {hasConflict ? "Обновить запись" : "Добавить в библиотеку"}
             </button>
           )}
-          <button onClick={onClose} aria-label="Закрыть предпросмотр BMAD">
-            Закрыть
+          <button
+            onClick={onClose}
+            ref={hasConflict ? keepCurrent : undefined}
+            aria-label={hasConflict ? undefined : "Закрыть предпросмотр BMAD"}
+          >
+            {hasConflict ? "Сохранить текущую запись" : "Закрыть"}
           </button>
         </div>
       </header>
@@ -84,6 +98,36 @@ export function BmadPreviewDialog(
             </ul>
           </section>
         )}
+        {conflicts && conflicts.length > 0 && (
+          <section aria-labelledby="bmad-import-conflict">
+            <h3 id="bmad-import-conflict">В библиотеке есть другая версия</h3>
+            <p>
+              При обновлении назначенные этапы будут использовать новую версию.
+            </p>
+            {conflicts.length > 1 && (
+              <label>
+                Запись для обновления
+                <select
+                  value={selectedId}
+                  onChange={(event) => setSelectedId(event.target.value)}
+                >
+                  <option value="">Выберите запись</option>
+                  {conflicts.map(({ id }) => (
+                    <option key={id} value={id}>
+                      {id.slice(0, 12)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {selected && (
+              <details>
+                <summary>Текущие инструкции</summary>
+                <pre tabIndex={0}>{selected.instructions}</pre>
+              </details>
+            )}
+          </section>
+        )}
         {item && (
           <>
             <section aria-labelledby="bmad-preview-resources">
@@ -95,7 +139,9 @@ export function BmadPreviewDialog(
               </ul>
             </section>
             <section aria-labelledby="bmad-preview-instructions">
-              <h3 id="bmad-preview-instructions">Инструкции</h3>
+              <h3 id="bmad-preview-instructions">
+                {hasConflict ? "Новые инструкции" : "Инструкции"}
+              </h3>
               <pre tabIndex={0}>{item.instructions}</pre>
             </section>
           </>

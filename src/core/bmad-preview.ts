@@ -274,7 +274,8 @@ export async function previewBmadAgent(
   try {
     const skill = await fs.realpath(path.dirname(selectedFile));
     const project = await fs.realpath(workspace);
-    const instructions = (await readProfile(skill)).instructions.trim();
+    const profile = await readProfile(skill);
+    const instructions = profile.instructions.trim();
     const { agent } = decode(
       await readCompanion(skill, "customize.toml"),
       "customize.toml",
@@ -319,6 +320,7 @@ export async function previewBmadAgent(
       if (diagnostic) diagnostics.push(diagnostic);
     }
     return {
+      packageId: profile.name,
       agent: {
         name: agent.name,
         title: agent.title,
