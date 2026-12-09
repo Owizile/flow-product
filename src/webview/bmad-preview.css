@@ -32,9 +32,12 @@
 }
 
 .bmad-library {
-  padding: 12px;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.bmad-library + .library-skills {
+  margin-top: 16px;
 }
 
 .bmad-library details + details {

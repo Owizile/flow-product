@@ -7,15 +7,22 @@ export function BmadLibrary({
   issue,
   onAdd,
   disabled,
+  onImport,
+  importDisabled,
 }: {
   agents: BmadLibraryAgent[];
   issue?: string;
   onAdd?: (agent: BmadLibraryAgent) => void;
   disabled: boolean;
+  onImport: () => void;
+  importDisabled: boolean;
 }) {
   return (
-    <section className="bmad-library" aria-label="Агенты BMAD">
+    <section className="library-skills bmad-library" aria-label="Агенты BMAD">
       <h3 className="panel-title">Агенты BMAD</h3>
+      <button type="button" disabled={importDisabled} onClick={onImport}>
+        Импортировать в библиотеку
+      </button>
       {issue && <p role="alert">{issue}</p>}
       {agents.map((agent) => {
         const exceedsGraphLimits =

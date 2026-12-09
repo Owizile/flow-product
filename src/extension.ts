@@ -614,17 +614,11 @@ class FlowController {
         this.editable();
         const files = await vscode.window.showOpenDialog({
           canSelectMany: false,
-          filters: { "Процесс Flow или агент BMAD": ["json", "md"] },
-          title: "Выберите схему Flow или SKILL.md агента BMAD",
+          filters: { "Процесс Flow": ["json"] },
+          title: "Выберите схему Flow",
         });
         if (!files?.[0]) return;
         const file = files[0].fsPath;
-        if (path.extname(file).toLowerCase() === ".md") {
-          await this.panel.webview.postMessage(
-            await this.bmadLibrary.preview(file),
-          );
-          return;
-        }
         const value = JSON.parse(await fs.readFile(file, "utf8"));
         if (value?.schemaVersion === WORKFLOW_GRAPH_VERSION) {
           await this.previewGraph(value);
@@ -643,6 +637,19 @@ class FlowController {
           "Flow: импортировано. Повторно выберите навыки и локальные иконки.",
         );
         break;
+      }
+      case "importBmadAgent": {
+        this.editable();
+        const files = await vscode.window.showOpenDialog({
+          canSelectMany: false,
+          filters: { "Агент BMAD": ["md"] },
+          title: "Выберите SKILL.md агента BMAD",
+        });
+        if (!files?.[0]) return;
+        await this.panel.webview.postMessage(
+          await this.bmadLibrary.preview(files[0].fsPath),
+        );
+        return;
       }
       case "importBmadSkill": {
         this.editable();

@@ -341,7 +341,7 @@ test("editor host: history is metadata only; draft, characters and optional calc
     selectedFile = path.resolve(
       "examples/bmad/preview/bmad-agent-demo/SKILL.md",
     );
-    const bmad = await send(panel, { type: "import" });
+    const bmad = await send(panel, { type: "importBmadAgent" });
     assert.equal(bmad.type, "bmadPreview");
     assert.ok(bmad.preview.agent);
     selectedFile = path.join(root, "character.png");

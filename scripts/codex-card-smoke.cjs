@@ -161,6 +161,20 @@ const { createWorkflow } = require("../dist/runtime.cjs");
 
     await triggers.nth(5).waitFor();
     assert.equal(await triggers.count(), 6);
+    const assertImportCommand = async (container, name, type) => {
+      const lastMessageType = () =>
+        page.evaluate(() => window.__messages.at(-1)?.type);
+      await container.getByRole("button", { name, exact: true }).click();
+      assert.equal(await lastMessageType(), type);
+    };
+    const agentLibrary = page.getByRole("region", { name: "Агенты BMAD" });
+    const libraryImportLabel = "Импортировать в библиотеку";
+    await assertImportCommand(agentLibrary, libraryImportLabel, "importBmadAgent");
+    await assertImportCommand(
+      page.getByRole("group", { name: "Команды процесса" }),
+      "Импорт",
+      "import",
+    );
     assert.equal(
       await page.getByText("Правило Waterfall", { exact: true }).count(),
       0,
@@ -208,6 +222,12 @@ const { createWorkflow } = require("../dist/runtime.cjs");
 
     await page.getByLabel("Режим схемы").selectOption("custom");
     await page.locator(".custom-canvas .agent-card").nth(1).waitFor();
+    await assertImportCommand(agentLibrary, libraryImportLabel, "importBmadAgent");
+    await assertImportCommand(
+      page.getByRole("region", { name: "Навыки BMAD" }),
+      libraryImportLabel,
+      "importBmadSkill",
+    );
     assert.equal(
       await page
         .getByRole("button", { name: "Читать выбранную карточку" })

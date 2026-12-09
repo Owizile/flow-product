@@ -85,6 +85,7 @@ export const MessageSchema = z.discriminatedUnion("type", [
     .strict(),
   plain("open"),
   plain("import"),
+  plain("importBmadAgent"),
   plain("importBmadSkill"),
   z
     .object({

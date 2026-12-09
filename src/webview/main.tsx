@@ -651,7 +651,7 @@ function App() {
             <button
               onClick={() => send("import")}
               disabled={active}
-              title="Открыть схему Flow или SKILL.md агента BMAD"
+              title="Открыть схему Flow"
             >
               Импорт
             </button>
@@ -792,15 +792,12 @@ function App() {
               aria-label="Библиотека"
               hidden={!visiblePanels.library}
             >
-              {state.bmadAgents.length === 0 && !state.bmadLibraryIssue && (
-                <p className="muted">
-                  Агентов BMAD можно добавить через «Импорт».
-                </p>
-              )}
               <BmadLibrary
                 agents={state.bmadAgents}
                 issue={state.bmadLibraryIssue}
                 disabled={active || custom.nodes.length >= 200}
+                onImport={() => send("importBmadAgent")}
+                importDisabled={active}
                 onAdd={(agent) =>
                   setCustomGraph((graph) =>
                     graph && graph.nodes.length < 200
@@ -824,7 +821,7 @@ function App() {
                   )
                 }
               />
-              <div className="library-skills">
+              <section className="library-skills" aria-label="Навыки BMAD">
                 <h3 className="panel-title">Навыки BMAD</h3>
                 <button
                   type="button"
@@ -840,7 +837,7 @@ function App() {
                     ))}
                   </ul>
                 )}
-              </div>
+              </section>
             </aside>
             <CustomGraphEditor
               key={`${custom.id}:${customGraphRevision}`}
@@ -924,13 +921,13 @@ function App() {
                   Добавить навык
                 </button>
               </div>
-              {(state.bmadAgents.length > 0 || state.bmadLibraryIssue) && (
-                <BmadLibrary
-                  agents={state.bmadAgents}
-                  issue={state.bmadLibraryIssue}
-                  disabled
-                />
-              )}
+              <BmadLibrary
+                agents={state.bmadAgents}
+                issue={state.bmadLibraryIssue}
+                disabled
+                onImport={() => send("importBmadAgent")}
+                importDisabled={active}
+              />
               <div className="library-bottom">
                 <span>Локальная рабочая область</span>
                 <small>Codex App Server</small>
