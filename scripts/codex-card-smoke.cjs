@@ -135,6 +135,29 @@ const { createWorkflow } = require("../dist/runtime.cjs");
         await triggers.first().getAttribute("aria-expanded"),
         "true",
       );
+      await model.selectOption("");
+      const inheritedLabelFits = await model.evaluate((select) => {
+        const root = document.documentElement;
+        const oldFont = root.style.fontSize;
+        root.style.fontSize = "24px";
+        try {
+          const style = getComputedStyle(select);
+          const context = document.createElement("canvas").getContext("2d");
+          context.font = `${style.fontSize} ${style.fontFamily}`;
+          const availableWidth =
+            select.clientWidth -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight) -
+            20;
+          return (
+            context.measureText(select.selectedOptions[0].text).width <=
+            availableWidth
+          );
+        } finally {
+          root.style.fontSize = oldFont;
+        }
+      });
+      assert.equal(inheritedLabelFits, true);
       await model.selectOption("test-model");
       const selectStyle = (select) =>
         select.evaluate((element) => {

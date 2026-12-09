@@ -125,12 +125,17 @@ function CodexModelSettings({
           className="toolbar-select"
           aria-label="Модель Codex"
           value={value?.modelId ?? ""}
+          title={
+            value
+              ? (selected?.displayName ?? value.modelId)
+              : "Наследовать настройки Codex"
+          }
           disabled={disabled}
           onChange={({ target }) =>
             onChange(target.value ? { modelId: target.value } : undefined)
           }
         >
-          <option value="">Наследовать настройки Codex</option>
+          <option value="">Наследовать</option>
           {value && !selected && (
             <option value={value.modelId} disabled>
               {value.modelId}
