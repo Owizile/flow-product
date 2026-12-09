@@ -54,6 +54,8 @@
 .card-model-popup select {
   width: 100%;
   min-width: 0;
+  height: max(32px, calc(1.25em + 10px));
+  padding-block: 4px;
   text-overflow: ellipsis;
 }
 .card-model-popup p {

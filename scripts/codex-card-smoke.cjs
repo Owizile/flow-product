@@ -168,6 +168,13 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       const toolbarSelectStyle = await selectStyle(page.getByLabel("Режим схемы"));
       assert.deepEqual(await selectStyle(model), toolbarSelectStyle);
       assert.deepEqual(await selectStyle(effort), toolbarSelectStyle);
+      const controlHeight = (control) =>
+        control.evaluate((element) => element.offsetHeight);
+      const modelHeight = await controlHeight(model);
+      const effortHeight = await controlHeight(effort);
+      const triggerHeight = await controlHeight(triggers.first());
+      assert.equal(modelHeight, effortHeight);
+      assert.ok(modelHeight > triggerHeight && modelHeight - triggerHeight <= 10);
       const badge = cards.first().locator(".card-model-effort");
       assert.equal(await badge.innerText(), "Авто");
       assert.equal(
