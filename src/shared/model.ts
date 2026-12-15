@@ -111,11 +111,20 @@ export interface Attempt {
   error?: string;
   failurePhase?: "preparation" | "execution" | "validation" | "approval";
 }
+const RunExecutionSchema = z
+  .object({
+    tool: z.literal("codex"),
+    requested: CodexModelOverrideSchema.nullable(),
+  })
+  .strict();
+export type RunExecution = z.infer<typeof RunExecutionSchema>;
+
 export interface Run {
   schemaVersion: 1;
   id: string;
   workflowId: string;
   snapshot: Workflow | WorkflowGraph;
+  execution?: RunExecution;
   createdAt: number;
   status: RunStatus;
   attempts: Attempt[];
@@ -177,6 +186,7 @@ export const RunSchema = z
     id,
     workflowId: id,
     snapshot: z.lazy(() => z.union([WorkflowSchema, WorkflowGraphSchema])),
+    execution: RunExecutionSchema.optional(),
     createdAt: z.number(),
     status: z.enum([
       "created",

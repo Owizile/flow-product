@@ -1,4 +1,5 @@
 import type { FlowEvent, StageResult } from "./model";
+import type { CodexModelOption } from "./codex-models";
 
 /** Tool identifiers name executors; provider identifiers name model sources. */
 export interface ModelReference {
@@ -77,6 +78,7 @@ export interface ToolExecutionContext {
 
 export interface ToolAdapter {
   readonly descriptor: ToolDescriptor;
+  listModels?(): Promise<CodexModelOption[]>;
   execute(
     request: ToolExecutionRequest,
     context: ToolExecutionContext,

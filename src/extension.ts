@@ -47,6 +47,7 @@ import {
 } from "./shared/workflow-graph";
 import { BmadAgentLibrary } from "./core/bmad-library";
 import { BmadSkillLibrary } from "./core/bmad-skill-library";
+import { readWorkspaceExecutionProfile } from "./core/workspace-execution-profile";
 
 const runFile = promisify(execFile);
 let controller: FlowController | undefined;
@@ -867,6 +868,9 @@ class FlowController {
       }
       case "playGraph": {
         this.editable();
+        const profile = readWorkspaceExecutionProfile(
+          this.context.workspaceState,
+        );
         const result = validateWorkflowGraphForRun(m.graph);
         if (!result.valid)
           throw new Error(
@@ -875,7 +879,7 @@ class FlowController {
         await this.authorizeSkills(result.graph);
         await this.verifyExecutable();
         this.events = [];
-        void this.orchestrator.startCustom(result.graph).then(
+        void this.orchestrator.startCustom(result.graph, profile).then(
           async (run) => {
             this.run = run;
             await this.sendState();
@@ -891,6 +895,9 @@ class FlowController {
       case "startFrom":
       case "play": {
         this.editable();
+        const profile = readWorkspaceExecutionProfile(
+          this.context.workspaceState,
+        );
         const errors = validateWorkflow(m.workflow);
         if (errors.length) throw new Error(errors.join("\n"));
         this.workflow = WorkflowSchema.parse(m.workflow);
@@ -900,6 +907,10 @@ class FlowController {
             : undefined;
         if (m.type === "startFrom" && m.runId && !previous)
           throw new Error("Исходный запуск не найден.");
+        if (previous && !previous.execution)
+          void vscode.window.showWarningMessage(
+            "Параметры исходного запуска не сохранены. Повтор использует наследование настроек Codex.",
+          );
         await this.preflight(this.workflow);
         await this.store.saveWorkflow(this.workflow);
         this.events = [];
@@ -909,6 +920,7 @@ class FlowController {
             previous,
             m.type === "startFrom" ? m.stageId : undefined,
             m.type === "startFrom",
+            profile,
           )
           .then(
             async (run) => {
