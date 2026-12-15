@@ -33,6 +33,7 @@ import {
   HostMessageSchema,
   UiPreferencesSchema,
   type EditorCharacter,
+  type EditorSession,
   type RuntimeTool,
   type WorkflowPreset,
 } from "../shared/messages";
@@ -59,6 +60,7 @@ import {
   upgradeGridPositions,
 } from "./CustomGraphEditor";
 import {
+  createCustomWorkflow,
   validateWorkflowGraph,
   validateWorkflowGraphForRun,
   WorkflowGraphSchema,
@@ -92,6 +94,14 @@ const cachedEditor = vscode.getState() as
       editorMode?: string;
     }
   | undefined;
+const cachedMode =
+  cachedEditor?.editorMode === "custom" ||
+  cachedEditor?.editorMode === "waterfall"
+    ? cachedEditor.editorMode
+    : undefined;
+const cachedCustomGraph = WorkflowGraphSchema.safeParse(
+  cachedEditor?.customGraph,
+);
 const send = (type: string, data: Record<string, unknown> = {}) =>
   vscode.postMessage({ type, ...data });
 type State = {
@@ -123,7 +133,7 @@ function App() {
       cached.success ? cached.data : UiPreferencesSchema.parse({}),
     );
   });
-  const preferencesLoaded = useRef(false);
+  const stateLoaded = useRef(false);
   const visiblePanels = preferences.panels ?? DEFAULT_PANEL_VISIBILITY;
   const [headerPreview, setHeaderPreview] = useState<boolean>();
   const compactHeader = headerPreview ?? preferences.compactHeader === true;
@@ -132,14 +142,14 @@ function App() {
   const [profileSaveError, setProfileSaveError] = useState<string>();
   const profileSaveRequest = useRef<string>();
   const [customGraph, setCustomGraph] = useState(() => {
-    const cached = WorkflowGraphSchema.safeParse(cachedEditor?.customGraph);
-    if (!cached.success) return undefined;
+    if (!cachedCustomGraph.success)
+      return createCustomWorkflow(() => crypto.randomUUID());
     return cachedEditor?.customCardLayout
-      ? cached.data
-      : upgradeGridPositions(cached.data);
+      ? cachedCustomGraph.data
+      : upgradeGridPositions(cachedCustomGraph.data);
   });
   const [cleanCustomGraph, setCleanCustomGraph] = useState(() =>
-    cachedEditor?.customGraphDirty === false && customGraph
+    !cachedCustomGraph.success || cachedEditor?.customGraphDirty === false
       ? JSON.stringify(customGraph)
       : undefined,
   );
@@ -158,8 +168,8 @@ function App() {
   }>();
   const [creatingPreset, setCreatingPreset] = useState(false);
   const presetCreationPending = useRef(false);
-  const [editorMode, setEditorMode] = useState<"waterfall" | "custom">(
-    cachedEditor?.editorMode === "custom" ? "custom" : "waterfall",
+  const [editorMode, setEditorMode] = useState<EditorSession["mode"]>(
+    cachedMode ?? "custom",
   );
   const [customGraphRevision, setCustomGraphRevision] = useState(0);
   const skillRequest = useRef<{ id: string; nodeId?: string }>();
@@ -213,10 +223,20 @@ function App() {
       }
       const message = parsed.data;
       if (message.type === "state") {
-        if (!preferencesLoaded.current) {
+        if (!stateLoaded.current) {
           if (message.preferences)
             setPreferences(normalizePanelPreferences(message.preferences));
-          preferencesLoaded.current = true;
+          const session = message.editorSession;
+          if (!cachedMode && session) setEditorMode(session.mode);
+          if (!cachedCustomGraph.success && session?.custom) {
+            setCustomGraph(session.custom.graph);
+            setCleanCustomGraph(
+              session.custom.dirty
+                ? undefined
+                : JSON.stringify(session.custom.graph),
+            );
+          }
+          stateLoaded.current = true;
         }
         setState(message);
         setWorkflow(message.workflow);
@@ -414,6 +434,14 @@ function App() {
     editorMode,
     !!state,
   ]);
+  useEffect(() => {
+    if (!state) return;
+    const session: EditorSession = {
+      mode: editorMode,
+      custom: { graph: lastValidCustomGraph.current, dirty: customGraphDirty },
+    };
+    send("editorSession", { session });
+  }, [editorMode, parsedCustomGraph, customGraphDirty, !!state]);
   const changePreferences = (patch: Partial<typeof preferences>) => {
     const next = { ...preferences, ...patch };
     setPreferences(next);
@@ -681,18 +709,16 @@ function App() {
                 value={custom ? "custom" : "waterfall"}
                 disabled={active}
                 onChange={(event) => {
-                  const mode =
-                    event.currentTarget.value === "custom"
-                      ? "custom"
-                      : "waterfall";
                   setError("");
-                  if (mode === "custom" && !customGraph)
-                    send("new", { template: "Custom" });
-                  else setEditorMode(mode);
+                  setEditorMode(
+                    event.currentTarget.value === "waterfall"
+                      ? "waterfall"
+                      : "custom",
+                  );
                 }}
               >
-                <option value="waterfall">Waterfall</option>
                 <option value="custom">Custom</option>
+                <option value="waterfall">Waterfall</option>
               </select>
             </div>
           </div>

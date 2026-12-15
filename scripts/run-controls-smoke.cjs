@@ -23,6 +23,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     workflow.task = "Run controls layout regression";
     const state = {
       type: "state",
+      editorSession: { mode: "waterfall" },
       workflow,
       events: [],
       active: false,
@@ -90,7 +91,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
           return { left, right, top };
         }),
       );
-      assert.equal(actions.length, 6, "All process actions remain available");
+      assert.equal(actions.length, 7, "All process actions remain available");
       assert.ok(
         actions.every(({ left, right }) => left >= 0 && right <= width + 1),
         `Process actions overflow ${width}px viewport: ${JSON.stringify(actions)}`,
@@ -273,9 +274,9 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     assert.equal(await mode.inputValue(), "custom");
     assert.equal(
       await page.evaluate(
-        () => window.__messages.find(({ type }) => type === "new").template,
+        () => window.__messages.some(({ type }) => type === "new"),
       ),
-      "Custom",
+      false,
     );
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 900 });

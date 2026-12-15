@@ -1,7 +1,7 @@
 {
   "name": "flow-waterfall",
-  "displayName": "Flow — Waterfall для Codex",
-  "description": "Визуальные цепочки субагентов Codex по методике Waterfall",
+  "displayName": "Flow — редактор процессов Codex",
+  "description": "Визуальные процессы субагентов Codex в режимах Custom и Waterfall",
   "version": "0.10.0",
   "publisher": "flow-education",
   "license": "MIT",
@@ -19,7 +19,7 @@
     "commands": [
       {
         "command": "flow.open",
-        "title": "Flow: Открыть редактор Waterfall"
+        "title": "Flow: Открыть редактор процессов"
       },
       {
         "command": "flow.installAgents",
