@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,19 +9,18 @@ import {
 } from "../shared/workflow-graph";
 
 const presets = [
-  { id: "linear", description: "Два агента работают последовательно." },
+  { id: "linear", get description() { return localize("Two agents run in sequence."); } },
   {
     id: "branching",
-    description: "Две ветви начинают работу после общей подготовки.",
+    get description() { return localize("Two branches start after a shared preparation stage."); },
   },
   {
     id: "joining",
-    description:
-      "Последний агент собирает результаты двух параллельных этапов.",
+    get description() { return localize("The last agent combines results from two parallel stages."); },
   },
   {
     id: "independent",
-    description: "Два агента стартуют независимо и выполняют отдельные задачи.",
+    get description() { return localize("Two agents start independently and perform separate tasks."); },
   },
 ];
 
@@ -42,9 +42,29 @@ async function readPreset(
       throw new Error(
         result.diagnostics.map(({ message }) => message).join("\n"),
       );
-    return { ...preset, name: result.graph.name, graph: result.graph };
+    const graph = result.graph;
+    const name = localize(graph.name);
+    return {
+      ...preset,
+      name,
+      graph: {
+        ...graph,
+        name,
+        task: localize(graph.task),
+        nodes: graph.nodes.map((node) =>
+          node.type === "agent"
+            ? {
+                ...node,
+                label: localize(node.label),
+                role: localize(node.role),
+                task: localize(node.task),
+              }
+            : { ...node, label: localize(node.label) },
+        ),
+      },
+    };
   } catch (cause) {
-    throw new Error(`Не удалось загрузить встроенный пресет «${preset.id}».`, {
+    throw new Error(localize("Could not load built-in preset “{0}”.", preset.id), {
       cause,
     });
   }
@@ -63,7 +83,7 @@ export async function createWorkflowFromPreset(
   id: string,
 ): Promise<WorkflowGraph> {
   const preset = presets.find((preset) => preset.id === id);
-  if (!preset) throw new Error("Встроенный пресет не найден.");
+  if (!preset) throw new Error(localize("Built-in preset not found."));
   const { graph } = await readPreset(extensionRoot, preset);
   return { ...graph, id: randomUUID() };
 }

@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { FLOW_VERSION } from "../shared/version";
 
@@ -22,7 +23,7 @@ export class RpcClient {
   private closing = false;
   onNotification: (method: string, params: any) => void = () => {};
   onRequest: (method: string, params: any) => Promise<any> = async () => {
-    throw new Error("Неподдерживаемый запрос сервера.");
+    throw new Error(localize("Unsupported server request."));
   };
   onDisconnect: (error: Error) => void = () => {};
   constructor(
@@ -30,7 +31,7 @@ export class RpcClient {
     readonly cwd: string,
   ) {}
   async connect(): Promise<void> {
-    if (this.process) throw new Error("Соединение уже открыто.");
+    if (this.process) throw new Error(localize("The connection is already open."));
     this.process = spawn(this.executable, ["app-server"], {
       cwd: this.cwd,
       windowsHide: true,
@@ -42,7 +43,7 @@ export class RpcClient {
     this.process.stdout.on("data", (data: string) => {
       buffer += data;
       if (buffer.length > 16 * 1024 * 1024) {
-        this.disconnect(new Error("Слишком большое сообщение App Server."));
+        this.disconnect(new Error(localize("The App Server message is too large.")));
         return;
       }
       let index: number;
@@ -53,7 +54,7 @@ export class RpcClient {
         try {
           this.receive(JSON.parse(line));
         } catch {
-          this.disconnect(new Error("Некорректный JSON App Server."));
+          this.disconnect(new Error(localize("Invalid App Server JSON.")));
         }
       }
     });
@@ -62,7 +63,7 @@ export class RpcClient {
     this.process.on("error", (e) => this.disconnect(e));
     this.process.on("exit", (code) => {
       if (!this.closing)
-        this.disconnect(new Error(`App Server завершился (${code}).`));
+        this.disconnect(new Error(localize("App Server exited ({0}).", code)));
     });
     await this.request("initialize", {
       clientInfo: { name: "flow_vscode", title: "Flow", version: FLOW_VERSION },
@@ -103,7 +104,7 @@ export class RpcClient {
   }
   private write(msg: RpcMessage): void {
     if (!this.process?.stdin.writable)
-      throw new Error("App Server не подключён.");
+      throw new Error(localize("App Server is not connected."));
     this.process.stdin.write(JSON.stringify(msg) + "\n");
   }
   request(method: string, params: any, timeout = 45000): Promise<any> {
@@ -112,7 +113,7 @@ export class RpcClient {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(
-          Object.assign(new Error(`Тайм-аут ${method}.`), {
+          Object.assign(new Error(localize("{0} timed out.", method)), {
             code: "ETIMEDOUT",
           }),
         );
@@ -146,7 +147,7 @@ export class RpcClient {
     this.closing = true;
     for (const p of this.pending.values()) {
       clearTimeout(p.timer);
-      p.reject(new Error("Соединение закрыто."));
+      p.reject(new Error(localize("The connection is closed.")));
     }
     this.pending.clear();
     this.process?.kill();

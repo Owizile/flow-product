@@ -146,7 +146,7 @@ test("Waterfall revisions use the original profile or legacy inheritance regardl
     override,
   );
   assert.equal(rejected.status, "failed");
-  assert.match(rejected.error ?? "", /workspace-model.*новый запуск/);
+  assert.match(rejected.error ?? "", /workspace-model.*new run/);
   assert.equal(requests.length, 2);
 
   const { execution: _, ...legacy } = first;

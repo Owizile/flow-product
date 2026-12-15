@@ -310,7 +310,7 @@ test("T04: six sequential accepted stages, valid artifacts, immutable snapshot",
     w.name = "changed after start";
     const run = await promise;
     assert.equal(run.status, "completed");
-    assert.equal(run.snapshot.name, "Новый процесс");
+    assert.equal(run.snapshot.name, "New process");
     assert.deepEqual(
       run.attempts.map((a) => a.stageId),
       STAGES.map((s) => s.id),
@@ -427,7 +427,7 @@ test("T04/T06: mutex and Stop while executing; no next stage", async () => {
     const orch = new RunOrchestrator(f.store, fake);
     const done = orch.start(workflow());
     await ready;
-    await assert.rejects(orch.start(workflow()), /уже выполняется/);
+    await assert.rejects(orch.start(workflow()), /already running/);
     orch.stop();
     const run = await done;
     assert.equal(run.status, "cancelled");
@@ -480,7 +480,7 @@ test("T07: changed snapshot and missing predecessor prevent revision", async () 
     const first = await orch.start(workflow());
     await assert.rejects(
       orch.start({ ...first.snapshot, name: "different" }, first, "quality"),
-      /снимок/,
+      /original snapshot/,
     );
     const a = first.attempts[0];
     await fs.unlink(path.join(f.root, a.result!.artifacts[0].path));
@@ -514,7 +514,7 @@ test("start from stage: fresh run executes only selected stage and successors wi
     assert.equal((await f.store.history())[0].startStage, "quality");
     await assert.rejects(
       orch.start(workflow(), undefined, "unknown", true),
-      /точка/,
+      /restart point/,
     );
   } finally {
     await f.cleanup();
@@ -653,12 +653,12 @@ test("T03: traversal and symbolic-link escape blocked", async () => {
   const f = await fixture();
   const outside = await fixture();
   try {
-    await assert.rejects(inside(f.root, "../escape", false), /пределы/);
+    await assert.rejects(inside(f.root, "../escape", false), /outside the workspace/);
     await fs.symlink(outside.root, path.join(f.root, "escape"), "junction");
-    await assert.rejects(inside(f.root, "escape"), /ссылка/);
+    await assert.rejects(inside(f.root, "escape"), /symbolic link/i);
     await assert.rejects(
       inside(f.root, "escape/new/file.json", false),
-      /ссылка/,
+      /symbolic link/i,
     );
   } finally {
     await fs.unlink(path.join(f.root, "escape")).catch(() => {});
@@ -679,12 +679,12 @@ test("B-R09: skill metadata checked; missing and malformed skills fail", async (
     });
     await assert.rejects(loadSkills(f.root, w));
     await fs.writeFile(path.join(f.root, "SKILL.md"), "No metadata");
-    await assert.rejects(loadSkills(f.root, w), /frontmatter/);
+    await assert.rejects(loadSkills(f.root, w), /front matter/);
     await fs.writeFile(
       path.join(f.root, "SKILL.md"),
       "---\n---\nname: demo\ndescription: Metadata outside the header\n---",
     );
-    await assert.rejects(loadSkills(f.root, w), /frontmatter/);
+    await assert.rejects(loadSkills(f.root, w), /front matter/);
     await fs.writeFile(
       path.join(f.root, "SKILL.md"),
       "---\nname: demo\ndescription: A test skill\n---\nInstructions",

@@ -1,16 +1,16 @@
 {
   "schemaVersion": 2,
   "id": "branching-example",
-  "name": "Ветвление",
-  "task": "Проверяемый пример пользовательского процесса",
+  "name": "Branching",
+  "task": "A runnable example of a Custom process",
   "manualApproval": false,
   "nodes": [
     {
       "id": "start",
       "type": "agent",
-      "label": "Подготовка",
-      "role": "Координатор",
-      "task": "Выполнить задачу своей роли",
+      "label": "Preparation",
+      "role": "Coordinator",
+      "task": "Complete the task for your role",
       "position": {
         "x": 0,
         "y": 0
@@ -20,9 +20,9 @@
     {
       "id": "left",
       "type": "agent",
-      "label": "Проверка интерфейса",
-      "role": "UX специалист",
-      "task": "Выполнить задачу своей роли",
+      "label": "Interface review",
+      "role": "UX specialist",
+      "task": "Complete the task for your role",
       "position": {
         "x": 350,
         "y": -170
@@ -32,9 +32,9 @@
     {
       "id": "right",
       "type": "agent",
-      "label": "Проверка данных",
-      "role": "Аналитик данных",
-      "task": "Выполнить задачу своей роли",
+      "label": "Data review",
+      "role": "Data analyst",
+      "task": "Complete the task for your role",
       "position": {
         "x": 350,
         "y": 170

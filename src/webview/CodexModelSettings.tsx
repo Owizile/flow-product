@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React, { useEffect, useId, useRef, useState } from "react";
 import type {
   CodexModelOption,
@@ -17,13 +18,13 @@ type ModelSettingsProps = {
 };
 
 const effortLabels = new Map([
-  ["none", "Выкл."],
-  ["minimal", "Мин."],
-  ["low", "Низкий"],
-  ["medium", "Средний"],
-  ["high", "Высокий"],
-  ["xhigh", "Очень высокий"],
-  ["max", "Макс."],
+  ["none", localize("Off")],
+  ["minimal", localize("Minimal")],
+  ["low", localize("Low")],
+  ["medium", localize("Medium")],
+  ["high", localize("High")],
+  ["xhigh", localize("Extra high")],
+  ["max", localize("Max")],
 ]);
 
 export function CodexModelPicker({
@@ -43,10 +44,10 @@ export function CodexModelPicker({
       : undefined;
   const modelLabel = model?.displayName ?? value?.modelId;
   const effort = value?.reasoningEffort;
-  const effortLabel = effort ? (effortLabels.get(effort) ?? effort) : "Авто";
+  const effortLabel = effort ? (effortLabels.get(effort) ?? effort) : localize("Auto");
   const summary = modelLabel
-    ? `${modelLabel} · Уровень рассуждений: ${effortLabel}`
-    : "Наследовать настройки Codex";
+    ? localize("{0} · Reasoning effort: {1}", modelLabel, effortLabel)
+    : localize("Inherit Codex settings");
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
@@ -79,7 +80,7 @@ export function CodexModelPicker({
         type="button"
         className="card-model-trigger"
         title={summary}
-        aria-label={`Модель Codex агента ${agent}: ${summary}`}
+        aria-label={localize("Codex model for agent {0}: {1}", agent, summary)}
         aria-expanded={visible}
         aria-controls={visible ? panelId : undefined}
         disabled={disabled}
@@ -88,7 +89,7 @@ export function CodexModelPicker({
           setOpen(!visible);
         }}
       >
-        <span className="card-model-name">{modelLabel ?? "Наследовать"}</span>
+        <span className="card-model-name">{modelLabel ?? localize("Inherit")}</span>
         {modelLabel && <span className="card-model-effort">{effortLabel}</span>}
         <span aria-hidden="true">▾</span>
       </button>
@@ -97,7 +98,7 @@ export function CodexModelPicker({
           id={panelId}
           className="card-model-popup"
           role="group"
-          aria-label="Настройки модели"
+          aria-label={localize("Model settings")}
         >
           <CodexModelSettings {...settings} />
         </div>
@@ -119,27 +120,25 @@ function CodexModelSettings({
   const effort = value?.reasoningEffort;
   return (
     <>
-      <label>
-        Модель Codex
-        <select
+      <label>{localize("Codex model")}<select
           className="toolbar-select"
-          aria-label="Модель Codex"
+          aria-label={localize("Codex model")}
           value={value?.modelId ?? ""}
           title={
             value
               ? (selected?.displayName ?? value.modelId)
-              : "Наследовать настройки Codex"
+              : localize("Inherit Codex settings")
           }
           disabled={disabled}
           onChange={({ target }) =>
             onChange(target.value ? { modelId: target.value } : undefined)
           }
         >
-          <option value="">Наследовать</option>
+          <option value="">{localize("Inherit")}</option>
           {value && !selected && (
             <option value={value.modelId} disabled>
               {value.modelId}
-              {ready ? " (недоступна)" : ""}
+              {ready ? localize(" (unavailable)") : ""}
             </option>
           )}
           {models.map(({ modelId, displayName }) => (
@@ -149,21 +148,19 @@ function CodexModelSettings({
           ))}
         </select>
       </label>
-      {catalog === "loading" && <p role="status">Загрузка моделей Codex…</p>}
+      {catalog === "loading" && <p role="status">{localize("Loading Codex models…")}</p>}
       {catalog && catalog !== "loading" && catalog.error && (
         <p className="error-text" role="status">
           {catalog.error}
         </p>
       )}
       {ready && !models.length && (
-        <p role="status">Codex не вернул доступных моделей.</p>
+        <p role="status">{localize("Codex returned no available models.")}</p>
       )}
       {value && (effort || !!selected?.efforts.length) && (
-        <label>
-          Уровень рассуждений
-          <select
+        <label>{localize("Reasoning effort")}<select
             className="toolbar-select"
-            aria-label="Уровень рассуждений"
+            aria-label={localize("Reasoning effort")}
             value={effort ?? ""}
             disabled={disabled}
             onChange={({ target }) =>
@@ -173,11 +170,11 @@ function CodexModelSettings({
               })
             }
           >
-            <option value="">По умолчанию</option>
+            <option value="">{localize("Default")}</option>
             {effort && !selected?.efforts.includes(effort) && (
               <option value={effort} disabled>
                 {effort}
-                {ready ? " (недоступен)" : ""}
+                {ready ? localize(" (unsupported)") : ""}
               </option>
             )}
             {selected?.efforts.map((item) => (

@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -13,7 +14,7 @@ const CatalogSchema = z
 export type Character = z.infer<typeof CharacterSchema>;
 function extension(data: Buffer): "png" | "webp" {
   if (data.length > 2 * 1024 * 1024)
-    throw new Error("Максимальный размер иконки — 2 МБ.");
+    throw new Error(localize("The maximum icon size is 2 MB."));
   if (
     data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
   )
@@ -23,7 +24,7 @@ function extension(data: Buffer): "png" | "webp" {
     data.toString("ascii", 8, 12) === "WEBP"
   )
     return "webp";
-  throw new Error("Требуется PNG или WebP.");
+  throw new Error(localize("A PNG or WebP file is required."));
 }
 export class CharacterRepository {
   constructor(readonly store: WorkspaceStore) {}

@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 ﻿import React, { useMemo, useState } from "react";
 import { Background, ReactFlow, type Edge } from "@xyflow/react";
 import {
@@ -182,8 +183,8 @@ export function CustomGraphEditor({
     const node: GraphNode = {
       id,
       type: "agent",
-      label: `Агент ${index + 1}`,
-      role: "Пользовательская роль",
+      label: localize("Agent {0}", index + 1),
+      role: localize("Custom role"),
       task: "",
       sprite: "bot",
       position,
@@ -262,7 +263,7 @@ export function CustomGraphEditor({
     <>
       <div
         className="canvas-shell custom-canvas"
-        aria-label="Холст пользовательского графа"
+        aria-label={localize("Custom graph canvas")}
       >
         <ReactFlow
           autoPanOnNodeFocus={false}
@@ -317,37 +318,31 @@ export function CustomGraphEditor({
           />
         </ReactFlow>
         {!nodes.length && (
-          <p className="graph-editor-hint">
-            Добавьте агента, чтобы начать схему.
-          </p>
+          <p className="graph-editor-hint">{localize("Add an agent to start the graph.")}</p>
         )}
       </div>
       <aside
         className="inspector graph-editor-panel"
         id="workspace-inspector"
-        aria-label="Редактирование графа"
+        aria-label={localize("Edit graph")}
         hidden={inspectorHidden}
       >
         <div className="graph-editor-buttons">
           <button
             onClick={addAgent}
             disabled={locked || graph.nodes.length >= 200}
-          >
-            Добавить агента
-          </button>
+          >{localize("Add agent")}</button>
           <button
             onClick={() => onPickSkill()}
             disabled={locked || graph.nodes.length >= 200}
-          >
-            Добавить навык
-          </button>
+          >{localize("Add skill")}</button>
         </div>
         {visibleDiagnostics.length > 0 && (
           <div className="graph-diagnostics" role="alert">
             <p className="error-text">
               {rejectedConnection?.graph === graph
-                ? "Связь не добавлена"
-                : "Схема содержит ошибки"}
+                ? localize("Connection could not be added")
+                : localize("The graph contains errors")}
             </p>
             <ul>
               {visibleDiagnostics.map((diagnostic, index) => {
@@ -359,10 +354,8 @@ export function CustomGraphEditor({
                       <button
                         type="button"
                         onClick={select}
-                        aria-label={`Выбрать элемент — ${diagnostic.message}`}
-                      >
-                        Выбрать
-                      </button>
+                        aria-label={localize("Select item — {0}", diagnostic.message)}
+                      >{localize("Select")}</button>
                     )}
                   </li>
                 );
@@ -372,9 +365,7 @@ export function CustomGraphEditor({
         )}
         {selected && (
           <>
-            <label>
-              Узел
-              <select
+            <label>{localize("Node")}<select
                 value={selected.id}
                 onChange={(event) => selectNode(event.target.value)}
               >
@@ -385,9 +376,7 @@ export function CustomGraphEditor({
                 ))}
               </select>
             </label>
-            <label>
-              Название узла
-              <input
+            <label>{localize("Node name")}<input
                 value={selected.label}
                 maxLength={200}
                 disabled={locked}
@@ -411,9 +400,7 @@ export function CustomGraphEditor({
                   task={selected.task}
                   onOpen={() => setExpandedAgentId(selected.id)}
                 />
-                <label>
-                  Роль
-                  <input
+                <label>{localize("Role")}<input
                     value={selected.role}
                     maxLength={200}
                     disabled={locked}
@@ -423,9 +410,7 @@ export function CustomGraphEditor({
                   />
                 </label>
                 {(bmadAgents.length > 0 || bmadAgentId) && (
-                  <label>
-                    Агент BMAD
-                    <select
+                  <label>{localize("BMAD agent")}<select
                       value={bmadAgentId ?? ""}
                       disabled={locked}
                       onChange={(event) => {
@@ -453,11 +438,9 @@ export function CustomGraphEditor({
                         });
                       }}
                     >
-                      <option value="">Не выбран</option>
+                      <option value="">{localize("None selected")}</option>
                       {missingBmadAgent && (
-                        <option value={bmadAgentId}>
-                          Агент отсутствует в библиотеке
-                        </option>
+                        <option value={bmadAgentId}>{localize("This agent is missing from the library")}</option>
                       )}
                       {bmadAgents.map((agent) => (
                         <option
@@ -487,36 +470,28 @@ export function CustomGraphEditor({
               </>
             ) : (
               <>
-                <label>
-                  Путь к навыку
-                  <input value={selected.skillPath} readOnly />
+                <label>{localize("Skill path")}<input value={selected.skillPath} readOnly />
                 </label>
                 <button
                   onClick={() => onPickSkill(selected.id)}
                   disabled={locked}
-                >
-                  Выбрать другой SKILL.md
-                </button>
+                >{localize("Choose a different SKILL.md")}</button>
               </>
             )}
             <button
               onClick={() => removeElements([selected.id])}
               disabled={locked}
-            >
-              Удалить узел
-            </button>
+            >{localize("Delete node")}</button>
           </>
         )}
         {graph.nodes.length >= 2 && (
           <fieldset>
-            <legend>Связи</legend>
-            <label>
-              От узла
-              <select
+            <legend>{localize("Connections")}</legend>
+            <label>{localize("From node")}<select
                 value={validSource ? sourceId : ""}
                 onChange={(event) => setSourceId(event.target.value)}
               >
-                <option value="">Выберите узел</option>
+                <option value="">{localize("Select a node")}</option>
                 {graph.nodes.map(({ id, label }) => (
                   <option value={id} key={id}>
                     {label}
@@ -524,13 +499,11 @@ export function CustomGraphEditor({
                 ))}
               </select>
             </label>
-            <label>
-              К агенту
-              <select
+            <label>{localize("To agent")}<select
                 value={validTarget ? targetId : ""}
                 onChange={(event) => setTargetId(event.target.value)}
               >
-                <option value="">Выберите агента</option>
+                <option value="">{localize("Select an agent")}</option>
                 {graph.nodes
                   .filter(({ type }) => type === "agent")
                   .map(({ id, label }) => (
@@ -543,18 +516,14 @@ export function CustomGraphEditor({
             <button
               disabled={locked || !validSource || !validTarget}
               onClick={() => connect(sourceId, targetId)}
-            >
-              Добавить связь
-            </button>
+            >{localize("Add connection")}</button>
             {graph.edges.length > 0 && (
               <>
-                <label>
-                  Связь
-                  <select
+                <label>{localize("Edge")}<select
                     value={validEdge ? edgeId : ""}
                     onChange={(event) => setEdgeId(event.target.value)}
                   >
-                    <option value="">Выберите связь</option>
+                    <option value="">{localize("Select a connection")}</option>
                     {graph.edges.map(({ id, source, target }) => (
                       <option value={id} key={id}>
                         {names.get(source) ?? source} →{" "}
@@ -566,9 +535,7 @@ export function CustomGraphEditor({
                 <button
                   disabled={locked || !validEdge}
                   onClick={() => removeElements([], [edgeId])}
-                >
-                  Удалить связь
-                </button>
+                >{localize("Delete connection")}</button>
               </>
             )}
           </fieldset>

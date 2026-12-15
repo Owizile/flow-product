@@ -1,3 +1,5 @@
+import { localization, localize } from "./localization";
+import type { LanguagePreference } from "../shared/localization";
 import React, {
   useCallback,
   useEffect,
@@ -138,6 +140,9 @@ function App() {
   const [headerPreview, setHeaderPreview] = useState<boolean>();
   const compactHeader = headerPreview ?? preferences.compactHeader === true;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [language, setLanguage] = useState(localization.preference);
+  const [languageSaving, setLanguageSaving] = useState(false);
+  const [languageError, setLanguageError] = useState<string>();
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSaveError, setProfileSaveError] = useState<string>();
   const profileSaveRequest = useRef<string>();
@@ -218,7 +223,7 @@ function App() {
     const receive = (e: MessageEvent) => {
       const parsed = HostMessageSchema.safeParse(e.data);
       if (!parsed.success) {
-        setError("Получено некорректное сообщение расширения.");
+        setError(localize("The extension sent an invalid message."));
         return;
       }
       const message = parsed.data;
@@ -254,6 +259,10 @@ function App() {
         }
         displayedRun.current = incomingRun?.id;
         setError("");
+      } else if (message.type === "languagePreference") {
+        setLanguage(message.language);
+        setLanguageError(message.error);
+        setLanguageSaving(false);
       } else if (message.type === "history") {
         setState((current) =>
           current ? { ...current, history: message.history } : current,
@@ -380,6 +389,12 @@ function App() {
     if (profileSaveRequest.current) return;
     setProfileSaveError(undefined);
     setSettingsOpen(false);
+  }
+
+  function changeLanguage(preference: LanguagePreference) {
+    setLanguageError(undefined);
+    setLanguageSaving(true);
+    send("setLanguage", { language: preference });
   }
 
   const active = !!state?.active;
@@ -687,7 +702,7 @@ function App() {
     return (
       <main className="loading">
         <span className="brand-mark">f</span>
-        <p>Открываем Flow…</p>
+        <p>{localize("Opening Flow…")}</p>
       </main>
     );
   return (
@@ -706,7 +721,7 @@ function App() {
             <div className="method-control">
               <select
                 className="toolbar-select"
-                aria-label="Режим схемы"
+                aria-label={localize("Workflow mode")}
                 value={custom ? "custom" : "waterfall"}
                 disabled={active}
                 onChange={(event) => {
@@ -727,17 +742,15 @@ function App() {
             <button
               aria-haspopup="dialog"
               onClick={() => setSettingsOpen(true)}
-            >
-              Настройки
-            </button>
+            >{localize("Settings")}</button>
           </div>
         </header>
         <div className="toolbar">
           <div className="workflow-title">
-            <label htmlFor="workflow-name">Процесс</label>
+            <label htmlFor="workflow-name">{localize("Process")}</label>
             <textarea
               id="workflow-name"
-              aria-label="Название процесса"
+              aria-label={localize("Process name")}
               value={(custom ?? workflow).name}
               title={(custom ?? workflow).name}
               rows={1}
@@ -757,60 +770,47 @@ function App() {
           <div
             className="file-actions"
             role="group"
-            aria-label="Команды процесса"
+            aria-label={localize("Process commands")}
           >
-            <button onClick={() => send("new")} disabled={active}>
-              Новый
-            </button>
-            <button onClick={() => send("open")} disabled={active}>
-              Открыть
-            </button>
+            <button onClick={() => send("new")} disabled={active}>{localize("New")}</button>
+            <button onClick={() => send("open")} disabled={active}>{localize("Open")}</button>
             <button
               onClick={() => (custom ? saveGraph("saveGraph") : act("save"))}
               disabled={custom ? active : locked}
-            >
-              Сохранить
-            </button>
-            {!custom && <button onClick={() => act("duplicate")}>Копия</button>}
+            >{localize("Save")}</button>
+            {!custom && <button onClick={() => act("duplicate")}>{localize("Duplicate")}</button>}
             <button
               onClick={() => send("import")}
               disabled={active}
-              title="Открыть схему Flow"
-            >
-              Импорт
-            </button>
+              title={localize("Open a Flow graph")}
+            >{localize("Import")}</button>
             <button
               onClick={() =>
                 custom ? saveGraph("exportGraph") : act("export")
               }
-            >
-              Экспорт
-            </button>
+            >{localize("Export")}</button>
           </div>
           <div
             className="run-actions"
             role="group"
-            aria-label="Управление запуском"
+            aria-label={localize("Run controls")}
           >
             {!custom && (
               <select
                 className="toolbar-select"
-                aria-label="Начать с этапа"
+                aria-label={localize("Start from stage")}
                 value={startStage}
                 disabled={active}
                 onChange={(e) => setStartStage(e.currentTarget.value)}
               >
                 {method?.stages.map((stage) => (
-                  <option key={stage.id} value={stage.id}>
-                    С этапа: {stage.label}
+                  <option key={stage.id} value={stage.id}>{localize("From stage:") + " "}{stage.label}
                   </option>
                 ))}
               </select>
             )}
             {active ? (
-              <button className="stop" onClick={() => send("stop")}>
-                ■ Остановить
-              </button>
+              <button className="stop" onClick={() => send("stop")}>{localize("■ Stop")}</button>
             ) : (
               <button
                 className="play"
@@ -830,22 +830,20 @@ function App() {
                   else act("play");
                 }}
                 disabled={Boolean(runError)}
-                title={runError || "Запустить настоящих субагентов Codex"}
-              >
-                ▶ Запустить
-              </button>
+                title={runError || localize("Start Codex subagents")}
+              >{localize("▶ Run")}</button>
             )}
           </div>
         </div>
         <div className="brief" hidden={!visiblePanels.brief || compactHeader}>
-          <label htmlFor="project-task">Общая задача</label>
+          <label htmlFor="project-task">{localize("Overall task")}</label>
           <textarea
             id="project-task"
             rows={2}
             maxLength={100000}
             disabled={locked}
             value={(custom ?? workflow).task}
-            placeholder="Например: создать локальный CLI для списка задач с сохранением в JSON…"
+            placeholder={localize("For example, build a local task-list CLI with JSON storage…")}
             onInput={(e) => {
               const task = e.currentTarget.value;
               if (custom) setCustomGraph({ ...custom, task });
@@ -862,9 +860,7 @@ function App() {
                 if (custom) setCustomGraph({ ...custom, manualApproval });
                 else setWorkflow({ ...workflow, manualApproval });
               }}
-            />{" "}
-            Принимать результаты агентов вручную
-          </label>
+            />{" "}{localize("Review agent results manually")}</label>
         </div>
       </div>
       <HeaderDivider
@@ -879,7 +875,7 @@ function App() {
           <span>{error || errors[0]}</span>
           {!custom && errors.length > 1 && (
             <details>
-              <summary>Ещё {errors.length - 1}</summary>
+              <summary>{localize("More") + " "}{errors.length - 1}</summary>
               {errors.slice(1).map((e, i) => (
                 <button
                   key={i}
@@ -896,9 +892,7 @@ function App() {
             </details>
           )}
           {error && (
-            <button className="quiet" onClick={() => setError("")}>
-              Закрыть сообщение
-            </button>
+            <button className="quiet" onClick={() => setError("")}>{localize("Dismiss message")}</button>
           )}
         </div>
       )}
@@ -913,7 +907,7 @@ function App() {
             <aside
               className="library"
               id="workspace-library"
-              aria-label="Библиотека"
+              aria-label={localize("Library")}
               hidden={!visiblePanels.library}
             >
               <BmadLibrary
@@ -945,15 +939,13 @@ function App() {
                   )
                 }
               />
-              <section className="library-skills" aria-label="Навыки BMAD">
-                <h3 className="panel-title">Навыки BMAD</h3>
+              <section className="library-skills" aria-label={localize("BMAD skills")}>
+                <h3 className="panel-title">{localize("BMAD skills")}</h3>
                 <button
                   type="button"
                   disabled={active}
                   onClick={() => send("importBmadSkill")}
-                >
-                  Импортировать в библиотеку
-                </button>
+                >{localize("Import to library")}</button>
                 {state.bmadSkills.length > 0 && (
                   <ul className="bmad-library-skills">
                     {state.bmadSkills.map(({ id, name }) => (
@@ -995,10 +987,10 @@ function App() {
             <aside
               className="library"
               id="workspace-library"
-              aria-label="Библиотека"
+              aria-label={localize("Library")}
               hidden={!visiblePanels.library}
             >
-              <h2 className="panel-title">Команда проекта</h2>
+              <h2 className="panel-title">{localize("Project team")}</h2>
               <div className="catalog">
                 {method?.stages.map((s, i) => (
                   <button
@@ -1028,22 +1020,18 @@ function App() {
                 ))}
               </div>
               <div className="library-skills">
-                <h3 className="panel-title">Навыки</h3>
+                <h3 className="panel-title">{localize("Skills")}</h3>
                 <button
                   className="sample-skill"
                   disabled={locked}
                   onClick={() => act("sampleSkill")}
-                  title="Добавить тестовый навык на холст"
-                >
-                  Тестирование калькулятора
-                </button>
+                  title={localize("Add the sample skill to the canvas")}
+                >{localize("Calculator testing")}</button>
                 <button
                   className="add-skill"
                   disabled={locked}
                   onClick={() => act("skill")}
-                >
-                  Добавить навык
-                </button>
+                >{localize("Add skill")}</button>
               </div>
               <BmadLibrary
                 agents={state.bmadAgents}
@@ -1053,7 +1041,7 @@ function App() {
                 importDisabled={active}
               />
               <div className="library-bottom">
-                <span>Локальная рабочая область</span>
+                <span>{localize("Local workspace")}</span>
                 <small>Codex App Server</small>
               </div>
             </aside>
@@ -1095,10 +1083,10 @@ function App() {
             <aside
               className="inspector"
               id="workspace-inspector"
-              aria-label="Свойства агента"
+              aria-label={localize("Agent properties")}
               hidden={!visiblePanels.inspector}
             >
-              <div className="section-label">Выбранный узел</div>
+              <div className="section-label">{localize("Selected node")}</div>
               {node ? (
                 <>
                   <h2>{node.label}</h2>
@@ -1121,9 +1109,7 @@ function App() {
                       <button
                         className="wide"
                         onClick={() => act("preview", { nodeId: node.id })}
-                      >
-                        Посмотреть промпт
-                      </button>
+                      >{localize("Preview prompt")}</button>
                       <div className="inspector-group">
                         <label>
                           <input
@@ -1135,17 +1121,11 @@ function App() {
                                 allowDelegation: e.currentTarget.checked,
                               })
                             }
-                          />{" "}
-                          Разрешить агенту создавать субагентов
-                        </label>
-                        <p className="muted">
-                          Если выключено, приложение добавляет в промпт агента
-                          запрет на дальнейшее делегирование. Харнес может
-                          запускать несколько агентов текущего этапа.
-                        </p>
+                          />{" "}{localize("Allow the agent to create subagents")}</label>
+                        <p className="muted">{localize("When disabled, Flow tells the agent to avoid further delegation. The harness can still start multiple agents for the current stage.")}</p>
                       </div>
                       <div className="inspector-group">
-                        <h3 className="panel-title">Навыки</h3>
+                        <h3 className="panel-title">{localize("Skills")}</h3>
                         {workflow.edges
                           .filter(
                             (e) =>
@@ -1162,21 +1142,18 @@ function App() {
                         {!workflow.edges.some(
                           (e) =>
                             e.type === "uses-skill" && e.target === node.id,
-                        ) && <p className="muted">Пока не подключены</p>}
+                        ) && <p className="muted">{localize("None attached yet")}</p>}
                       </div>
                       {attempt && (
                         <div className="attempt-summary">
                           <span className={`status-tag ${attempt.status}`}>
                             {labels[attempt.status]}
                           </span>
-                          <p>
-                            Наблюдаемая длительность:{" "}
+                          <p>{localize("Observed duration:")}{" "}
                             {elapsed(attempt.observedMs)} ≈
                           </p>
-                          <small>
-                            Точное активное время не подтверждено.
-                            {attempt.inheritedFrom
-                              ? " Вход из предыдущей ревизии."
+                          <small>{localize("Exact active time is unavailable.")}{attempt.inheritedFrom
+                              ? localize(" Input from an earlier revision.")
                               : ""}
                           </small>
                           {attempt.error && (
@@ -1188,15 +1165,12 @@ function App() {
                   ) : (
                     <div className="inspector-group">
                       <p className="mono path">{node.skillPath}</p>
-                      <p className="muted">
-                        Навык предоставляет инструкции и не запускается как
-                        отдельный процесс.
-                      </p>
+                      <p className="muted">{localize("A skill provides instructions and cannot run as a separate process.")}</p>
                     </div>
                   )}
                 </>
               ) : (
-                <p className="muted">Выберите карточку на холсте.</p>
+                <p className="muted">{localize("Select a card on the canvas.")}</p>
               )}
             </aside>
           </>
@@ -1216,11 +1190,11 @@ function App() {
         <section
           className="execution"
           id="workspace-execution"
-          aria-label="Панель выполнения"
+          aria-label={localize("Execution panel")}
           hidden={!visiblePanels.execution}
         >
           <div className="execution-heading">
-            <div className="tabs" role="group" aria-label="Разделы выполнения">
+            <div className="tabs" role="group" aria-label={localize("Execution sections")}>
               {(["activity", "results", "history"] as const).map((t) => (
                 <button
                   key={t}
@@ -1232,16 +1206,16 @@ function App() {
                   }}
                 >
                   {t === "activity"
-                    ? "Активность"
+                    ? localize("Activity")
                     : t === "results"
-                      ? "Результаты"
-                      : "История"}
+                      ? localize("Results")
+                      : localize("History")}
                 </button>
               ))}
             </div>
             <div className="run-summary">
               <span className={active ? "live-dot" : "rest-dot"} />
-              {run ? labels[run.status] : "Готов к запуску"}
+              {run ? labels[run.status] : localize("Ready to run")}
               <span className="mono">
                 {completed} / {runSize}
               </span>
@@ -1260,7 +1234,7 @@ function App() {
                 <div className="event-list">
                   {executionEvents.slice(-80).map((e) => (
                     <div className="event" key={`${e.attemptId}:${e.eventId}`}>
-                      <time>{new Date(e.at).toLocaleTimeString("ru-RU")}</time>
+                      <time>{new Date(e.at).toLocaleTimeString(localization.locale)}</time>
                       <span className="event-stage">
                         {attemptName(e.nodeId)}
                       </span>
@@ -1273,9 +1247,9 @@ function App() {
                 <div className="empty-state">
                   <div>
                     <strong>
-                      {run?.error || "Здесь появится ход выполнения"}
+                      {run?.error || localize("Run progress will appear here")}
                     </strong>
-                    <p>Запустите процесс, чтобы увидеть события по этапам.</p>
+                    <p>{localize("Run the process to see stage events.")}</p>
                   </div>
                 </div>
               )
@@ -1288,7 +1262,7 @@ function App() {
                       <strong>{attemptName(a.nodeId, a.stageId)}</strong>
                       <small>
                         {labels[a.status]} ·{" "}
-                        {a.result?.summary || a.error || "Результат ожидается"}
+                        {a.result?.summary || a.error || localize("Waiting for result")}
                       </small>
                     </div>
                     <div className="artifact-links">
@@ -1306,14 +1280,12 @@ function App() {
                         onClick={() =>
                           send("retry", { runId: run!.id, stageId: a.stageId })
                         }
-                      >
-                        Повторить отсюда
-                      </button>
+                      >{localize("Retry from here")}</button>
                     )}
                   </div>
                 ))}
                 {!run && (
-                  <p className="muted">Результаты появятся после запуска.</p>
+                  <p className="muted">{localize("Results will appear after a run.")}</p>
                 )}
               </div>
             ) : (
@@ -1330,14 +1302,14 @@ function App() {
                   >
                     <span>{r.snapshot.name}</span>
                     <small>
-                      {new Date(r.createdAt).toLocaleString("ru-RU")} ·{" "}
+                      {new Date(r.createdAt).toLocaleString(localization.locale)} ·{" "}
                       {labels[r.status]}
-                      {r.revisionOf ? " · ревизия" : ""}
+                      {r.revisionOf ? localize(" · revision") : ""}
                     </small>
                   </button>
                 ))}
                 {!state.history.length && (
-                  <p className="muted">Сохранённых запусков пока нет.</p>
+                  <p className="muted">{localize("No saved runs yet.")}</p>
                 )}
                 {currentRun && <RunExecutionDetails run={currentRun} />}
               </div>
@@ -1352,13 +1324,12 @@ function App() {
         </span>
         <span>
           {custom
-            ? "Редактор Custom"
+            ? localize("Custom editor")
             : locked
-              ? "Снимок запуска · для изменений создайте копию"
-              : "Редактор"}{" "}
-          · {(custom ?? workflow).nodes.length} узлов ·{" "}
-          {(custom ?? workflow).edges.length} связей
-        </span>
+              ? localize("Run snapshot · create a copy to edit")
+              : localize("Editor")}{" "}
+          · {(custom ?? workflow).nodes.length}{" " + localize("nodes ·")}{" "}
+          {(custom ?? workflow).edges.length}{" " + localize("connections")}</span>
         <button
           type="button"
           className="workspace-reset"
@@ -1369,9 +1340,7 @@ function App() {
               panels: { ...visiblePanels, inspector: !visiblePanels.inspector },
             })
           }
-        >
-          Инспектор
-        </button>
+        >{localize("Inspector")}</button>
         {(preferences.layout ||
           preferences.compactHeader ||
           Object.values(visiblePanels).some((visible) => !visible)) && (
@@ -1385,9 +1354,7 @@ function App() {
                 panels: { ...DEFAULT_PANEL_VISIBILITY },
               })
             }
-          >
-            Сбросить макет
-          </button>
+          >{localize("Reset layout")}</button>
         )}
         <span>
           v{FLOW_VERSION}
@@ -1428,6 +1395,10 @@ function App() {
       {settingsOpen && (
         <SettingsDialog
           preferences={preferences}
+          language={language}
+          languageSaving={languageSaving}
+          languageError={languageError}
+          onLanguageChange={changeLanguage}
           tool={state?.tool}
           executionProfile={state?.executionProfile}
           profileReady={!!state}

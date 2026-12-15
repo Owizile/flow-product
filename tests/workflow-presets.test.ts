@@ -80,6 +80,6 @@ test("preset creation accepts a catalog identifier and rejects external files", 
   );
   await assert.rejects(
     createWorkflowFromPreset(extensionRoot, "external"),
-    /Встроенный пресет не найден/,
+    /Built-in preset not found/,
   );
 });

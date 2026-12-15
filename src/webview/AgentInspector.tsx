@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React, { useEffect, useRef } from "react";
 import type { AgentNode } from "../shared/model";
 import type { EditorCharacter } from "../shared/messages";
@@ -20,7 +21,7 @@ export function AgentCharacterPicker({
 }) {
   return (
     <div className="inspector-group">
-      <h3 className="panel-title">Персонаж</h3>
+      <h3 className="panel-title">{localize("Character")}</h3>
       <div className="sprite-options">
         {(["bot", "fox", "owl"] as const).map((sprite) => {
           const chosen = node.sprite === sprite && !node.iconPath;
@@ -28,7 +29,7 @@ export function AgentCharacterPicker({
             <button
               key={sprite}
               type="button"
-              aria-label={`Персонаж ${sprite}`}
+              aria-label={localize("Character {0}", sprite)}
               aria-pressed={chosen}
               className={chosen ? "chosen" : ""}
               disabled={locked}
@@ -45,7 +46,7 @@ export function AgentCharacterPicker({
               key={character.path}
               type="button"
               title={character.name}
-              aria-label={`Персонаж ${character.name}`}
+              aria-label={localize("Character {0}", character.name)}
               aria-pressed={chosen}
               className={chosen ? "chosen" : ""}
               disabled={locked}
@@ -59,8 +60,8 @@ export function AgentCharacterPicker({
           type="button"
           disabled={locked}
           onClick={onImport}
-          title="Выбрать PNG или WebP"
-          aria-label="Добавить персонажа"
+          title={localize("Choose PNG or WebP")}
+          aria-label={localize("Add character")}
         >
           ＋
         </button>
@@ -78,11 +79,9 @@ export function AgentTaskPanel({
 }) {
   return (
     <div className="inspector-group">
-      <h3 className="panel-title">Задача</h3>
+      <h3 className="panel-title">{localize("Task")}</h3>
       <p className="task-preview">{task}</p>
-      <button type="button" className="text-button" onClick={onOpen}>
-        Открыть редактор
-      </button>
+      <button type="button" className="text-button" onClick={onOpen}>{localize("Open editor")}</button>
     </div>
   );
 }
@@ -121,12 +120,10 @@ export function AgentTaskDialog({
       <div className="task-modal-content">
         <header className="settings-heading">
           <h2 id="task-modal-title">{node.label}</h2>
-          <button type="button" onClick={onClose}>
-            Закрыть
-          </button>
+          <button type="button" onClick={onClose}>{localize("Close")}</button>
         </header>
         <textarea
-          aria-label="Задача агенту"
+          aria-label={localize("Agent task")}
           autoFocus={!locked}
           value={node.task}
           readOnly={locked}

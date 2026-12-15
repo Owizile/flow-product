@@ -1,10 +1,11 @@
+import { localize } from "./localization";
 import type { UiFontFamily } from "../shared/typography";
 
 export const UI_FONT_FAMILIES: Record<
   UiFontFamily,
   { label: string; css: string }
 > = {
-  sans: { label: "Arial · без засечек", css: "Arial, sans-serif" },
-  serif: { label: "Georgia · с засечками", css: "Georgia, serif" },
-  mono: { label: "Consolas · моноширинный", css: "Consolas, monospace" },
+  sans: { label: localize("Arial · sans serif"), css: "Arial, sans-serif" },
+  serif: { label: localize("Georgia · serif"), css: "Georgia, serif" },
+  mono: { label: localize("Consolas · monospace"), css: "Consolas, monospace" },
 };

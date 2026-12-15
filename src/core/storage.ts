@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -47,7 +48,7 @@ export async function inside(
     relative === ".." ||
     path.isAbsolute(relative)
   )
-    throw new Error("Путь выходит за пределы workspace.");
+    throw new Error(localize("The path is outside the workspace."));
   let real: string;
   try {
     real = await fs.realpath(absolute);
@@ -73,7 +74,7 @@ export async function inside(
     realRelative === ".." ||
     path.isAbsolute(realRelative)
   )
-    throw new Error("Символическая ссылка ведёт за пределы workspace.");
+    throw new Error(localize("The symbolic link points outside the workspace."));
   return real;
 }
 
@@ -154,7 +155,7 @@ export class WorkspaceStore {
     const graph = requireGraph(JSON.parse(await fs.readFile(file, "utf8")));
     if (graph.id !== id)
       throw new Error(
-        `Идентификатор схемы ${graph.id} не совпадает с именем файла ${id}.json.`,
+        localize("Graph ID {0} does not match the filename {1}.json.", graph.id, id),
       );
     return graph;
   }
@@ -214,7 +215,7 @@ export class WorkspaceStore {
       const run = RunSchema.parse(JSON.parse(await fs.readFile(file, "utf8")));
       if (recover && ["created", "running", "waiting"].includes(run.status)) {
         run.status = "interrupted";
-        run.error = "VS Code завершился до подтверждённого результата.";
+        run.error = localize("VS Code closed before the result could be confirmed.");
         for (const a of run.attempts)
           if (
             ![
@@ -236,7 +237,7 @@ export class WorkspaceStore {
   }
   async events(runId: string): Promise<FlowEvent[]> {
     if (!/^[A-Za-z0-9_-]+$/.test(runId))
-      throw new Error("Неверный ID запуска.");
+      throw new Error(localize("Invalid run ID."));
     const data = await fs
       .readFile(
         await inside(this.root, `.waterfall-flow/runs/${runId}/events.jsonl`),
@@ -274,7 +275,7 @@ export class WorkspaceStore {
       stageId: stage.id,
     }))
       if ((result as any)[key] !== expected)
-        throw new Error(`Результат не соответствует текущему ${key}.`);
+        throw new Error(localize("The result does not match the current {0}.", key));
     if (result.outcome !== "completed") {
       await this.atomic(this.attemptDir(run, a) + "/result.json", result);
       return result;
@@ -285,25 +286,25 @@ export class WorkspaceStore {
       result.checks.some((c) => c.result !== "passed" || !c.evidence?.trim())
     )
       throw new Error(
-        "Gate: есть блокеры или непроверенные критерии/evidence.",
+        localize("Gate: there are blockers or acceptance criteria without verified evidence."),
       );
     const expectedDir = await inside(this.root, dir);
     const found = new Set<string>();
     for (const artifact of result.artifacts) {
       if (path.isAbsolute(artifact.path))
         throw new Error(
-          "Gate: пути артефактов должны быть относительными к workspace.",
+          localize("Gate: artifact paths must be relative to the workspace."),
         );
       const real = await inside(this.root, artifact.path);
       const stat = await fs.stat(real);
       if (!stat.isFile() || stat.size === 0)
-        throw new Error(`Артефакт пуст или не файл: ${artifact.path}`);
+        throw new Error(localize("The artifact is empty or is not a file: {0}", artifact.path));
       if (path.dirname(real) === expectedDir) found.add(path.basename(real));
     }
     for (const file of stage.artifacts)
       if (!found.has(file))
         throw new Error(
-          `Gate: нет обязательного артефакта ${file} в каталоге попытки.`,
+          localize("Gate: required artifact {0} is missing from the attempt directory.", file),
         );
     await this.atomic(this.attemptDir(run, a) + "/result.json", result);
     return result;

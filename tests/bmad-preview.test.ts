@@ -48,7 +48,7 @@ test("BMAD repeat agent import retains the legacy ID after an explicit update", 
   const wrongTarget = await library.preview(file);
   await assert.rejects(
     () => library.confirm(wrongTarget.requestId),
-    /Выберите/,
+    /Choose which BMAD agent entry/,
   );
   const approved = await library.preview(file);
   await library.confirm(approved.requestId, id);
@@ -74,7 +74,7 @@ test("BMAD import is bound to the approved preview and persists the agent in the
   const cancelled = await library.preview(file);
   assert.ok(HostMessageSchema.safeParse(cancelled).success);
   library.cancel(cancelled.requestId);
-  await assert.rejects(() => library.confirm(cancelled.requestId), /устарел/);
+  await assert.rejects(() => library.confirm(cancelled.requestId), /out of date/);
   await assert.rejects(
     fs.access(path.join(root, ".waterfall-flow/bmad-agents")),
     { code: "ENOENT" },
@@ -97,7 +97,7 @@ test("BMAD import is bound to the approved preview and persists the agent in the
   assert.equal(issue, undefined);
   assert.match(id, /^[a-f0-9]{64}$/);
   assert.deepEqual(agent, approved.preview.agent);
-  await assert.rejects(() => library.confirm(approved.requestId), /устарел/);
+  await assert.rejects(() => library.confirm(approved.requestId), /out of date/);
 });
 
 test("BMAD import rechecks resources and persona before writing", async (t) => {
@@ -122,7 +122,7 @@ test("BMAD import rechecks resources and persona before writing", async (t) => {
     ),
   );
   const invalid = await library.preview(file);
-  await assert.rejects(() => library.confirm(invalid.requestId), /устарел/);
+  await assert.rejects(() => library.confirm(invalid.requestId), /out of date/);
   assert.deepEqual(await library.list(), { agents: [] });
 });
 
@@ -158,7 +158,7 @@ test("BMAD imports installed persona conventions and still requires real resourc
     required.preview.diagnostics[0]?.message ?? "",
     /references\/guide\.md/,
   );
-  await assert.rejects(() => library.confirm(required.requestId), /устарел/);
+  await assert.rejects(() => library.confirm(required.requestId), /out of date/);
 });
 
 test("BMAD library keeps valid agents readable and preserves a damaged record on reimport", async (t) => {
@@ -180,7 +180,7 @@ test("BMAD library keeps valid agents readable and preserves a damaged record on
   );
   assert.deepEqual(await library.list(), {
     agents: [valid],
-    issue: "Повреждённых записей BMAD пропущено: 2",
+    issue: "Damaged BMAD entries skipped: 2",
   });
 
   const damaged = path.join(folder, `${valid.id}.json`);
@@ -188,7 +188,7 @@ test("BMAD library keeps valid agents readable and preserves a damaged record on
   const confirmation = await library.preview(file);
   await assert.rejects(
     () => library.confirm(confirmation.requestId),
-    /повреждена/,
+    /damaged/,
   );
   assert.equal(await fs.readFile(damaged, "utf8"), "original corrupted record");
   assert.equal((await library.list()).agents.length, 0);

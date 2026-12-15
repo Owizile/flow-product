@@ -88,7 +88,7 @@ test("BMAD skill updates preserve assignments and reject another preview after a
   await library.confirm(approved.requestId, id);
   await assert.rejects(
     () => otherLibrary.confirm(stale.requestId, id),
-    /Библиотека BMAD изменилась/,
+    /BMAD library has changed/,
   );
   assert.equal((await otherLibrary.get(id)).instructions, newInstructions);
   assert.deepEqual(
@@ -166,6 +166,6 @@ test("Custom sends the original BMAD skill instructions to only the assigned sta
   prompts.clear();
   const missing = await orchestrator.startCustom(graph);
   assert.equal(missing.status, "failed");
-  assert.match(missing.error ?? "", /назначенный навык BMAD недоступен/);
+  assert.match(missing.error ?? "", /an assigned BMAD skill is unavailable/);
   assert.equal(prompts.size, 0);
 });

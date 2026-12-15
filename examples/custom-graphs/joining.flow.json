@@ -1,16 +1,16 @@
 {
   "schemaVersion": 2,
   "id": "joining-example",
-  "name": "Объединение",
-  "task": "Проверяемый пример пользовательского процесса",
+  "name": "Join",
+  "task": "A runnable example of a Custom process",
   "manualApproval": false,
   "nodes": [
     {
       "id": "left",
       "type": "agent",
-      "label": "Исследование",
-      "role": "Исследователь",
-      "task": "Выполнить задачу своей роли",
+      "label": "Research",
+      "role": "Researcher",
+      "task": "Complete the task for your role",
       "position": {
         "x": 0,
         "y": -170
@@ -20,9 +20,9 @@
     {
       "id": "right",
       "type": "agent",
-      "label": "Прототип",
-      "role": "Разработчик прототипа",
-      "task": "Выполнить задачу своей роли",
+      "label": "Prototype",
+      "role": "Prototype developer",
+      "task": "Complete the task for your role",
       "position": {
         "x": 0,
         "y": 170
@@ -32,9 +32,9 @@
     {
       "id": "merge",
       "type": "agent",
-      "label": "Общий результат",
-      "role": "Редактор решения",
-      "task": "Выполнить задачу своей роли",
+      "label": "Combined result",
+      "role": "Solution editor",
+      "task": "Complete the task for your role",
       "position": {
         "x": 350,
         "y": 0

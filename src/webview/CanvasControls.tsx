@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React from "react";
 import { Controls, MiniMap, useReactFlow } from "@xyflow/react";
 import type { CardNode } from "./CanvasCards";
@@ -20,8 +21,8 @@ export function CanvasControls({
         <button
           type="button"
           className="react-flow__controls-button"
-          title="Читать выбранную карточку"
-          aria-label="Читать выбранную карточку"
+          title={localize("Zoom to the selected card")}
+          aria-label={localize("Zoom to the selected card")}
           disabled={!selectedId}
           onClick={() => {
             if (selectedId)
@@ -32,13 +33,11 @@ export function CanvasControls({
                 duration: reduceMotion ? 0 : 200,
               });
           }}
-        >
-          Аа
-        </button>
+        >{localize("Aa")}</button>
       </Controls>
       <MiniMap
         style={{ width: 160, height: 100, overflow: "hidden" }}
-        ariaLabel="Мини-карта проекта"
+        ariaLabel={localize("Project minimap")}
         pannable
         zoomable
         nodeColor={(node) => (node.type === "skill" ? "#9b8abd" : "#69cdb8")}

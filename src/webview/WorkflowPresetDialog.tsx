@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React, { useEffect, useRef, useState } from "react";
 import type { WorkflowPreset } from "../shared/messages";
 import "./workflow-preset-dialog.css";
@@ -66,27 +67,21 @@ export function WorkflowPresetDialog({
       }}
     >
       <header className="settings-heading">
-        <h2 id="workflow-preset-heading">Пресеты Custom</h2>
-        <button type="button" disabled={creating} onClick={onClose}>
-          Закрыть
-        </button>
+        <h2 id="workflow-preset-heading">{localize("Custom presets")}</h2>
+        <button type="button" disabled={creating} onClick={onClose}>{localize("Close")}</button>
       </header>
       {!catalog ? (
-        <p className="preset-message muted" role="status">
-          Загрузка пресетов…
-        </p>
+        <p className="preset-message muted" role="status">{localize("Loading presets…")}</p>
       ) : catalog.error || !selected ? (
         <div className="preset-message">
           <p role={catalog.error ? "alert" : "status"}>
-            {catalog.error ?? "Встроенные пресеты недоступны."}
+            {catalog.error ?? localize("Built-in presets are unavailable.")}
           </p>
-          <button type="button" onClick={onRetry}>
-            Повторить
-          </button>
+          <button type="button" onClick={onRetry}>{localize("Retry")}</button>
         </div>
       ) : (
         <div className="preset-layout">
-          <ul className="preset-list" aria-label="Доступные пресеты">
+          <ul className="preset-list" aria-label={localize("Available presets")}>
             {catalog.presets.map((preset) => (
               <li key={preset.id}>
                 <button
@@ -102,44 +97,39 @@ export function WorkflowPresetDialog({
               </li>
             ))}
           </ul>
-          <section className="preset-preview" aria-label="Предпросмотр пресета">
-            <h3>Предпросмотр</h3>
-            <h4>Этапы</h4>
+          <section className="preset-preview" aria-label={localize("Preset preview")}>
+            <h3>{localize("Preview")}</h3>
+            <h4>{localize("Stages")}</h4>
             <ul>
               {selected.graph.nodes.map((node) => (
                 <li key={node.id}>
-                  {node.label} · {node.type === "agent" ? node.role : "Навык"}
+                  {node.label} · {node.type === "agent" ? node.role : localize("Skill")}
                 </li>
               ))}
             </ul>
-            <h4>Связи</h4>
+            <h4>{localize("Connections")}</h4>
             {selected.graph.edges.length ? (
               <ul>
                 {selected.graph.edges.map((edge) => (
                   <li key={edge.id}>
                     {labels.get(edge.source)}{" "}
-                    {edge.type === "depends-on" ? "→" : "· навык для ·"}{" "}
+                    {edge.type === "depends-on" ? "→" : localize("· skill for ·")}{" "}
                     {labels.get(edge.target)}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="muted">Связей нет.</p>
+              <p className="muted">{localize("No connections.")}</p>
             )}
             {confirmReplacement ? (
               <div className="preset-confirmation">
-                <p role="alert">
-                  В схеме Custom есть несохранённые изменения. Заменить черновик
-                  копией пресета?
-                </p>
+                <p role="alert">{localize("The Custom graph has unsaved changes. Replace the draft with a preset copy?")}</p>
                 <div className="preset-actions">
                   <button
                     type="button"
                     ref={cancelReplacement}
                     onClick={keepDraft}
-                  >
-                    Отмена
-                  </button>
+                  >{localize("Cancel")}</button>
                   <button
                     type="button"
                     disabled={disabled}
@@ -147,9 +137,7 @@ export function WorkflowPresetDialog({
                       setConfirmReplacement(false);
                       onCreate(selected.id);
                     }}
-                  >
-                    Заменить черновик
-                  </button>
+                  >{localize("Replace draft")}</button>
                 </div>
               </div>
             ) : (
@@ -163,7 +151,7 @@ export function WorkflowPresetDialog({
                     : onCreate(selected.id)
                 }
               >
-                {creating ? "Создание копии…" : "Создать копию"}
+                {creating ? localize("Creating copy…") : localize("Create copy")}
               </button>
             )}
           </section>

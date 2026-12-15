@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React, { useEffect, useRef, useState } from "react";
 import {
   WORKSPACE_LAYOUT_DIMENSIONS,
@@ -7,19 +8,19 @@ import {
 const dividers = {
   libraryWidth: {
     id: "workspace-library",
-    label: "Ширина библиотеки",
+    label: localize("Library width"),
     orientation: "vertical",
     direction: 1,
   },
   inspectorWidth: {
     id: "workspace-inspector",
-    label: "Ширина инспектора",
+    label: localize("Inspector width"),
     orientation: "vertical",
     direction: -1,
   },
   executionHeight: {
     id: "workspace-execution",
-    label: "Высота панели выполнения",
+    label: localize("Execution panel height"),
     orientation: "horizontal",
     direction: -1,
   },
@@ -108,14 +109,14 @@ export function HeaderDivider({
       className="workspace-divider header-divider"
       role="separator"
       aria-controls="editor-header"
-      aria-label="Высота шапки"
+      aria-label={localize("Header height")}
       aria-orientation="horizontal"
       aria-valuemin={0}
       aria-valuemax={1}
       aria-valuenow={compact ? 0 : 1}
-      aria-valuetext={compact ? "Компактная" : "Полная"}
+      aria-valuetext={compact ? localize("Compact header") : localize("Full header")}
       tabIndex={0}
-      title="Перетащите вверх или вниз, чтобы изменить высоту шапки"
+      title={localize("Drag up or down to resize the header")}
       onPointerEnter={highlight.onPointerEnter}
       onPointerLeave={highlight.onPointerLeave}
       onPointerDown={(event) => {

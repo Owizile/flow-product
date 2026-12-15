@@ -1,7 +1,7 @@
 {
   "name": "flow-waterfall",
-  "displayName": "Flow — редактор процессов Codex",
-  "description": "Визуальные процессы субагентов Codex в режимах Custom и Waterfall",
+  "displayName": "%extension.displayName%",
+  "description": "%extension.description%",
   "version": "0.11.1",
   "publisher": "flow-education",
   "license": "MIT",
@@ -12,6 +12,7 @@
     "Other"
   ],
   "main": "./dist/extension.cjs",
+  "l10n": "./l10n",
   "activationEvents": [
     "onCommand:flow.open"
   ],
@@ -19,25 +20,33 @@
     "commands": [
       {
         "command": "flow.open",
-        "title": "Flow: Открыть редактор процессов"
+        "title": "%command.open%"
       },
       {
         "command": "flow.installAgents",
-        "title": "Flow: Подготовить роли Codex в проекте"
+        "title": "%command.installAgents%"
       }
     ],
     "configuration": {
       "title": "Flow",
       "properties": {
+        "flow.language": {
+          "type": "string",
+          "enum": ["en", "ru", "auto"],
+          "enumDescriptions": ["%language.en%", "%language.ru%", "%language.auto%"],
+          "default": "en",
+          "scope": "application",
+          "description": "%configuration.language%"
+        },
         "flow.codexPath": {
           "type": "string",
           "default": "codex",
-          "description": "Путь к исполняемому файлу Codex CLI (не shell-команда)."
+          "description": "%configuration.codexPath%"
         },
         "flow.reduceMotion": {
           "type": "boolean",
           "default": false,
-          "description": "Уменьшить анимацию персонажей."
+          "description": "%configuration.reduceMotion%"
         },
         "flow.sandboxMode": {
           "type": "string",
@@ -46,14 +55,14 @@
             "read-only"
           ],
           "default": "workspace-write",
-          "description": "Режим новых сессий Flow. Play разрешает локальные изменения в workspace; дополнительные действия требуют подтверждения. read-only запрещает изменения."
+          "description": "%configuration.sandboxMode%"
         },
         "flow.stageTimeoutMinutes": {
           "type": "number",
           "default": 30,
           "minimum": 1,
           "maximum": 240,
-          "description": "Предельное время одного этапа до безопасного прерывания."
+          "description": "%configuration.stageTimeoutMinutes%"
         }
       }
     }

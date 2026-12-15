@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { parse as parseToml } from "@iarna/toml";
@@ -47,11 +48,11 @@ async function readCompanion(root: string, file: string): Promise<string> {
     if (path.relative(root, resolved) !== file)
       invalid(
         file,
-        "Файл должен находиться в выбранном пакете без переадресации.",
+        localize("The file must be inside the selected package without redirection."),
       );
     const stat = await fs.stat(resolved);
     if (!stat.isFile() || stat.size > maxBytes)
-      invalid(file, "Требуется обычный текстовый файл размером до 256 КиБ.");
+      invalid(file, localize("A regular text file of up to 256 KiB is required."));
     const handle = await fs.open(resolved, "r");
     try {
       const buffer = Buffer.alloc(maxBytes + 1);
@@ -66,7 +67,7 @@ async function readCompanion(root: string, file: string): Promise<string> {
         if (!bytesRead) break;
         size += bytesRead;
       }
-      if (size > maxBytes) invalid(file, "Размер файла превышает 256 КиБ.");
+      if (size > maxBytes) invalid(file, localize("The file exceeds 256 KiB."));
       return new TextDecoder("utf-8", { fatal: true }).decode(
         buffer.subarray(0, size),
       );
@@ -75,7 +76,7 @@ async function readCompanion(root: string, file: string): Promise<string> {
     }
   } catch (error) {
     if (error instanceof PreviewError) throw error;
-    return invalid(file, "Не удалось прочитать файл из выбранного пакета.");
+    return invalid(file, localize("Could not read the file from the selected package."));
   }
 }
 
@@ -93,8 +94,8 @@ function decode<Schema extends z.ZodTypeAny>(
     return invalid(
       file,
       field
-        ? "Некорректное поле «" + field + "»."
-        : "Некорректный синтаксис файла.",
+        ? localize("Invalid field “{0}”.", field)
+        : localize("Invalid file syntax."),
     );
   }
 }
@@ -107,7 +108,7 @@ async function readProfile(skill: string) {
   if (!header)
     return invalid(
       "SKILL.md",
-      "Требуется заголовок YAML между строками «---».",
+      localize("YAML front matter between the “---” lines is required."),
     );
   const metadata = decode(
     header[1],
@@ -118,13 +119,13 @@ async function readProfile(skill: string) {
   if (metadata.name !== path.basename(skill))
     return invalid(
       "SKILL.md",
-      "Поле name должно совпадать с именем каталога пакета.",
+      localize("The name field must match the package directory name."),
     );
   const instructions = source.slice(header[0].length);
   if (!instructions.trim())
     return invalid(
       "SKILL.md",
-      "Добавьте текст инструкций после заголовка YAML.",
+      localize("Add instructions after the YAML front matter."),
     );
   return { ...metadata, instructions };
 }
@@ -208,7 +209,7 @@ async function checkResource(
   if (/[{}*?]/.test(reference))
     return result(
       "BMAD_UNRESOLVED_CONTEXT",
-      "Требуется контекст для разрешения «" + reference + "».",
+      localize("Context is required to resolve “{0}”.", reference),
     );
   const normalized = reference.replaceAll("\\", "/");
   if (
@@ -218,15 +219,13 @@ async function checkResource(
   )
     return result(
       "BMAD_RESOURCE_OUTSIDE_ROOT",
-      "Ссылка выходит за пределы разрешённого каталога.",
+      localize("The reference is outside the allowed directory."),
     );
   const relative = normalized.replace(/^\.\//, "");
   if (!allowedReference(relative, resource.root))
     return result(
       "BMAD_RESOURCE_NOT_ALLOWED",
-      "Тип или расположение ресурса «" +
-        relative +
-        "» не поддерживается для предпросмотра.",
+      localize("The type or location of the resource “{0}” is not supported in the preview.", relative),
     );
   const root = roots[resource.root];
   try {
@@ -239,19 +238,19 @@ async function checkResource(
     )
       return result(
         "BMAD_RESOURCE_NOT_ALLOWED",
-        "Ссылка ведёт к ресурсу вне разрешённого списка.",
+        localize("The reference points to a resource outside the allowed list."),
       );
     if ((await fs.stat(resolved)).isFile()) return;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT")
       return result(
         "BMAD_RESOURCE_OUTSIDE_ROOT",
-        "Не удалось подтвердить, что ресурс находится в разрешённом каталоге.",
+        localize("Could not verify that the resource is in the allowed directory."),
       );
   }
   return result(
     "BMAD_MISSING_RESOURCE",
-    "Не найден ресурс «" + relative + "».",
+    localize("Could not find the resource “{0}”.", relative),
   );
 }
 
@@ -267,7 +266,7 @@ export async function previewBmadAgent(
           code: "BMAD_UNSUPPORTED_REVISION",
           source: "SKILL.md",
           message:
-            "Выберите SKILL.md агента BMAD с соседними файлами customize.toml и bmod.toml.",
+            localize("Select a BMAD agent's SKILL.md with customize.toml and bmod.toml alongside it."),
         },
       ],
     };
@@ -308,12 +307,12 @@ export async function previewBmadAgent(
       resources.push({ root: "project", reference, source: "customize.toml" });
     }
     if (resources.length > 256)
-      return invalid("SKILL.md", "Поддерживается до 256 ссылок на ресурсы.");
+      return invalid("SKILL.md", localize("Up to 256 resource references are supported."));
 
     const diagnostics: BmadDiagnostic[] = [];
-    const resourceNames = new Set<string>(["Модуль: " + metadata.bmod]);
+    const resourceNames = new Set<string>([localize("Module: ") + metadata.bmod]);
     for (const id of metadata.recommended_skills)
-      resourceNames.add("Рекомендуемый навык: " + id);
+      resourceNames.add(localize("Suggested skill: ") + id);
     for (const resource of resources) {
       resourceNames.add(resource.reference);
       const diagnostic = await checkResource(resource, { skill, project });
@@ -338,7 +337,7 @@ export async function previewBmadAgent(
           : {
               code: "BMAD_INVALID_FORMAT",
               source: "SKILL.md",
-              message: "Не удалось открыть выбранный пакет BMAD.",
+              message: localize("Could not open the selected BMAD package."),
             },
       ],
     };
@@ -355,7 +354,7 @@ export async function previewBmadSkill(
         {
           code: "BMAD_UNSUPPORTED_REVISION",
           source: "SKILL.md",
-          message: "Выберите SKILL.md навыка BMAD с соседним файлом bmod.toml.",
+          message: localize("Select a BMAD skill's SKILL.md with bmod.toml alongside it."),
         },
       ],
     };
@@ -371,7 +370,7 @@ export async function previewBmadSkill(
     );
     const resources = instructionsResources(metadata.instructions);
     if (resources.length > 256)
-      return invalid("SKILL.md", "Поддерживается до 256 ссылок на ресурсы.");
+      return invalid("SKILL.md", localize("Up to 256 resource references are supported."));
     const diagnostics: BmadDiagnostic[] = [];
     let sourceDirectory: string | undefined;
     if (resources.some(({ root }) => root === "skill")) {
@@ -384,7 +383,7 @@ export async function previewBmadSkill(
           code: "BMAD_RESOURCE_OUTSIDE_ROOT",
           source: "SKILL.md",
           message:
-            "Поместите пакет навыка в workspace, чтобы Flow мог передать путь к его ресурсам.",
+            localize("Place the skill package in the workspace so Flow can pass the path to its resources."),
         });
       }
     }
@@ -396,7 +395,7 @@ export async function previewBmadSkill(
       skill: {
         ...metadata,
         resources: [
-          "Модуль: " + module.bmod,
+          localize("Module: ") + module.bmod,
           ...new Set(resources.map(({ reference }) => reference)),
         ],
         ...(sourceDirectory && { sourceDirectory }),
@@ -411,7 +410,7 @@ export async function previewBmadSkill(
           : {
               code: "BMAD_INVALID_FORMAT",
               source: "SKILL.md",
-              message: "Не удалось открыть выбранный навык BMAD.",
+              message: localize("Could not open the selected BMAD skill."),
             },
       ],
     };

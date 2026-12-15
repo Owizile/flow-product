@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React from "react";
 import type { Run } from "../shared/model";
 import "./run-execution-details.css";
@@ -12,40 +13,37 @@ export function RunExecutionDetails({ run }: { run: Run }) {
   );
 
   return (
-    <section className="run-execution-details" aria-label="Параметры запуска">
-      <h3>Параметры запуска</h3>
+    <section className="run-execution-details" aria-label={localize("Run parameters")}>
+      <h3>{localize("Run parameters")}</h3>
       {execution ? (
         <>
           <dl>
-            <dt>Инструмент</dt>
+            <dt>{localize("Tool")}</dt>
             <dd>Codex</dd>
-            <dt>Запрошенная модель</dt>
-            <dd>{requested?.modelId ?? "Наследовать"}</dd>
-            <dt>Запрошенный уровень рассуждений</dt>
-            <dd>{requested?.reasoningEffort ?? "Наследовать"}</dd>
-            <dt>Фактические модель и уровень рассуждений</dt>
-            <dd>Фактическое значение не сообщено</dd>
+            <dt>{localize("Requested model")}</dt>
+            <dd>{requested?.modelId ?? localize("Inherit")}</dd>
+            <dt>{localize("Requested reasoning effort")}</dt>
+            <dd>{requested?.reasoningEffort ?? localize("Inherit")}</dd>
+            <dt>{localize("Actual model and reasoning effort")}</dt>
+            <dd>{localize("Actual value was not reported")}</dd>
           </dl>
           {!requested?.reasoningEffort && (
-            <p className="muted">
-              Настройки Codex могли измениться. При повторе запуск наследует
-              актуальные значения этих параметров.
-            </p>
+            <p className="muted">{localize("The Codex settings may have changed. A retry inherits the current values of these parameters.")}</p>
           )}
         </>
       ) : (
-        <p className="muted">Параметры не сохранены.</p>
+        <p className="muted">{localize("Run parameters were not saved.")}</p>
       )}
       {overrides.length > 0 && (
         <>
-          <h4>Переопределения на карточках агентов</h4>
+          <h4>{localize("Agent card overrides")}</h4>
           <dl>
             {overrides.map((override) => (
               <React.Fragment key={override.id}>
                 <dt>{override.label}</dt>
                 <dd>
-                  {override.modelId} · уровень рассуждений{" "}
-                  {override.reasoningEffort ?? "наследуется"}
+                  {override.modelId}{" " + localize("· reasoning effort")}{" "}
+                  {override.reasoningEffort ?? localize("inherited")}
                 </dd>
               </React.Fragment>
             ))}

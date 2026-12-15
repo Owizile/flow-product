@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LanguagePreferenceSchema } from "./localization";
 import { WorkflowSchema, RunSchema, FlowEventSchema } from "./model";
 import { UiFontFamilySchema, UiFontSizeSchema } from "./typography";
 import {
@@ -98,6 +99,9 @@ export const MessageSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   plain("ready"),
+  z
+    .object({ type: z.literal("setLanguage"), language: LanguagePreferenceSchema })
+    .strict(),
   z
     .object({ type: z.literal("editorSession"), session: EditorSessionSchema })
     .strict(),
@@ -251,6 +255,13 @@ export const HostStateSchema = z
   .strict();
 export const HostMessageSchema = z.discriminatedUnion("type", [
   HostStateSchema,
+  z
+    .object({
+      type: z.literal("languagePreference"),
+      language: LanguagePreferenceSchema,
+      error: z.string().optional(),
+    })
+    .strict(),
   z
     .object({
       type: z.literal("codexModels"),

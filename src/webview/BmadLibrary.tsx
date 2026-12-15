@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React from "react";
 import type { BmadLibraryAgent } from "../shared/bmad-preview";
 import "./bmad-preview.css";
@@ -18,11 +19,9 @@ export function BmadLibrary({
   importDisabled: boolean;
 }) {
   return (
-    <section className="library-skills bmad-library" aria-label="Агенты BMAD">
-      <h3 className="panel-title">Агенты BMAD</h3>
-      <button type="button" disabled={importDisabled} onClick={onImport}>
-        Импортировать в библиотеку
-      </button>
+    <section className="library-skills bmad-library" aria-label={localize("BMAD agents")}>
+      <h3 className="panel-title">{localize("BMAD agents")}</h3>
+      <button type="button" disabled={importDisabled} onClick={onImport}>{localize("Import to library")}</button>
       {issue && <p role="alert">{issue}</p>}
       {agents.map((agent) => {
         const exceedsGraphLimits =
@@ -44,14 +43,10 @@ export function BmadLibrary({
               <button
                 onClick={() => onAdd(agent)}
                 disabled={disabled || exceedsGraphLimits}
-              >
-                Добавить на холст
-              </button>
+              >{localize("Add to canvas")}</button>
             )}
             {onAdd && exceedsGraphLimits && (
-              <small>
-                Данные агента превышают ограничения карточки Custom.
-              </small>
+              <small>{localize("The agent details exceed the Custom card limits.")}</small>
             )}
           </details>
         );

@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -57,7 +58,7 @@ export class BmadAgentLibrary {
       return {
         records: [],
         ...((error as NodeJS.ErrnoException).code !== "ENOENT" && {
-          issue: "Не удалось прочитать библиотеку BMAD.",
+          issue: localize("Could not read the BMAD library."),
         }),
       };
     }
@@ -80,7 +81,7 @@ export class BmadAgentLibrary {
     return {
       records,
       ...(damaged > 0 && {
-        issue: "Повреждённых записей BMAD пропущено: " + damaged,
+        issue: localize("Damaged BMAD entries skipped: ") + damaged,
       }),
     };
   }
@@ -89,7 +90,7 @@ export class BmadAgentLibrary {
     const relative = path.join(directory, name);
     const file = await inside(this.store.root, relative);
     if (!(await fs.lstat(path.join(this.store.root, relative))).isFile())
-      throw new Error("Запись библиотеки BMAD должна быть обычным файлом.");
+      throw new Error(localize("The BMAD library entry must be a regular file."));
     const dataOnDisk: unknown = JSON.parse(await fs.readFile(file, "utf8"));
     const revised = revisedAgentSchema.safeParse(dataOnDisk);
     const agent = revised.success
@@ -98,7 +99,7 @@ export class BmadAgentLibrary {
     const { id, ...data } = agent;
     const contentId = revised.success ? revised.data.contentId : id;
     if (name !== `${id}.json` || contentId !== agentId(data))
-      throw new Error("Запись библиотеки BMAD повреждена.");
+      throw new Error(localize("The BMAD library entry is damaged."));
     return revised.success ? revised.data : { agent, contentId };
   }
 
@@ -151,7 +152,7 @@ export class BmadAgentLibrary {
   async confirm(requestId: string, replaceId?: string) {
     const selection = this.pending;
     if (selection?.requestId !== requestId)
-      throw new Error("Предпросмотр устарел. Выберите агента BMAD ещё раз.");
+      throw new Error(localize("The preview is out of date. Select the BMAD agent again."));
     this.pending = undefined;
     const preview = await previewBmadAgent(
       selection.selectedFile,
@@ -174,7 +175,7 @@ export class BmadAgentLibrary {
         );
         if (unchanged) {
           if (replaceId)
-            throw new Error("Эта версия уже есть в библиотеке BMAD.");
+            throw new Error(localize("This version is already in the BMAD library."));
           if (!unchanged.packageId) {
             await this.store.atomic(
               path.join(directory, unchanged.agent.id + ".json"),
@@ -188,14 +189,14 @@ export class BmadAgentLibrary {
         }
         if (!isDeepStrictEqual(existing, selection.existing))
           throw new Error(
-            "Библиотека BMAD изменилась. Откройте предпросмотр заново.",
+            localize("The BMAD library has changed. Open the preview again."),
           );
         if (existing.length || replaceId) {
           const target = existing.find(
             ({ agent: item }) => item.id === replaceId,
           )?.agent;
           if (!target)
-            throw new Error("Выберите, какую запись агента BMAD обновить.");
+            throw new Error(localize("Choose which BMAD agent entry to update."));
           await this.store.atomic(path.join(directory, target.id + ".json"), {
             agent: { ...agent, id: target.id },
             contentId: agent.id,
