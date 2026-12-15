@@ -281,6 +281,7 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
       type: z.literal("workflowPresets"),
       presets: z.array(WorkflowPresetSchema),
       error: z.string().optional(),
+      open: z.literal(true).optional(),
     })
     .strict(),
   z

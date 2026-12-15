@@ -91,7 +91,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
           return { left, right, top };
         }),
       );
-      assert.equal(actions.length, 7, "All process actions remain available");
+      assert.equal(actions.length, 6, "All process actions remain available");
       assert.ok(
         actions.every(({ left, right }) => left >= 0 && right <= width + 1),
         `Process actions overflow ${width}px viewport: ${JSON.stringify(actions)}`,

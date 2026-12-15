@@ -475,6 +475,19 @@ class FlowController {
           },
     );
   }
+  private async sendWorkflowPresets(open?: true): Promise<void> {
+    const catalog = await readWorkflowPresets(
+      this.context.extensionUri.fsPath,
+    ).then(
+      (presets) => ({ presets }),
+      (error: Error) => ({ presets: [], error: error.message }),
+    );
+    await this.panel.webview.postMessage({
+      type: "workflowPresets",
+      ...catalog,
+      ...(open && { open }),
+    });
+  }
   private async message(m: WebviewMessage): Promise<void> {
     let waterfallOpened: true | undefined;
     switch (m.type) {
@@ -494,19 +507,9 @@ class FlowController {
       case "listCodexModels":
         void this.sendCodexModels();
         return;
-      case "listWorkflowPresets": {
-        const catalog = await readWorkflowPresets(
-          this.context.extensionUri.fsPath,
-        ).then(
-          (presets) => ({ presets }),
-          (error: Error) => ({ presets: [], error: error.message }),
-        );
-        await this.panel.webview.postMessage({
-          type: "workflowPresets",
-          ...catalog,
-        });
+      case "listWorkflowPresets":
+        await this.sendWorkflowPresets();
         return;
-      }
       case "createFromWorkflowPreset":
         this.editable();
         await this.previewGraph(
@@ -583,18 +586,29 @@ class FlowController {
             await vscode.window.showQuickPick(
               [
                 {
+                  value: "Custom",
                   label: "Custom",
                   description: "Агенты и связи в произвольном порядке",
                 },
                 {
+                  value: "Waterfall",
                   label: "Waterfall",
                   description: "Шесть последовательных этапов",
+                },
+                {
+                  value: "preset",
+                  label: "Из пресета…",
+                  description: "Каталог готовых схем Custom",
                 },
               ],
               { title: "Шаблон процесса Flow" },
             )
-          )?.label;
+          )?.value;
         if (!template) return;
+        if (template === "preset") {
+          await this.sendWorkflowPresets(true);
+          return;
+        }
         if (template === "Custom") {
           await this.previewGraph(createCustomWorkflow(randomUUID));
           return;
