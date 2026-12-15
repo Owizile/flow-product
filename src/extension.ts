@@ -47,7 +47,6 @@ import {
 } from "./shared/workflow-graph";
 import { BmadAgentLibrary } from "./core/bmad-library";
 import { BmadSkillLibrary } from "./core/bmad-skill-library";
-import { readWorkspaceExecutionProfile } from "./core/workspace-execution-profile";
 
 const runFile = promisify(execFile);
 let controller: FlowController | undefined;
