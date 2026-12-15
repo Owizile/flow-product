@@ -2,7 +2,7 @@
   "name": "flow-waterfall",
   "displayName": "Flow — редактор процессов Codex",
   "description": "Визуальные процессы субагентов Codex в режимах Custom и Waterfall",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "publisher": "flow-education",
   "license": "MIT",
   "engines": {
