@@ -1,4 +1,4 @@
-import { localization, localize } from "./localization";
+import { interfaceLanguage, localize } from "./localization";
 import type { LanguagePreference } from "../shared/localization";
 import React, {
   useCallback,
@@ -36,7 +36,6 @@ import {
   UiPreferencesSchema,
   type EditorCharacter,
   type EditorSession,
-  type RuntimeTool,
   type WorkflowPreset,
 } from "../shared/messages";
 import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
@@ -119,7 +118,6 @@ type State = {
   bmadSkills: BmadLibrarySkill[];
   bmadSkillLibraryIssue?: string;
   reduceMotion: boolean;
-  tool?: RuntimeTool;
   executionProfile?: CodexModelOverride;
 };
 function elapsed(ms: number): string {
@@ -140,7 +138,7 @@ function App() {
   const [headerPreview, setHeaderPreview] = useState<boolean>();
   const compactHeader = headerPreview ?? preferences.compactHeader === true;
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [language, setLanguage] = useState(localization.preference);
+  const [language, setLanguage] = useState(interfaceLanguage);
   const [languageSaving, setLanguageSaving] = useState(false);
   const [languageError, setLanguageError] = useState<string>();
   const [profileSaving, setProfileSaving] = useState(false);
@@ -1234,7 +1232,7 @@ function App() {
                 <div className="event-list">
                   {executionEvents.slice(-80).map((e) => (
                     <div className="event" key={`${e.attemptId}:${e.eventId}`}>
-                      <time>{new Date(e.at).toLocaleTimeString(localization.locale)}</time>
+                      <time>{new Date(e.at).toLocaleTimeString(interfaceLanguage)}</time>
                       <span className="event-stage">
                         {attemptName(e.nodeId)}
                       </span>
@@ -1302,7 +1300,7 @@ function App() {
                   >
                     <span>{r.snapshot.name}</span>
                     <small>
-                      {new Date(r.createdAt).toLocaleString(localization.locale)} ·{" "}
+                      {new Date(r.createdAt).toLocaleString(interfaceLanguage)} ·{" "}
                       {labels[r.status]}
                       {r.revisionOf ? localize(" · revision") : ""}
                     </small>
@@ -1399,7 +1397,6 @@ function App() {
           languageSaving={languageSaving}
           languageError={languageError}
           onLanguageChange={changeLanguage}
-          tool={state?.tool}
           executionProfile={state?.executionProfile}
           profileReady={!!state}
           profileSaving={profileSaving}
@@ -1422,7 +1419,10 @@ function App() {
           disabled={active}
           onCreate={createFromPreset}
           onRetry={loadPresets}
-          onClose={() => setPresetsOpen(false)}
+          onClose={() => {
+            setPresetsOpen(false);
+            if (!active) send("new");
+          }}
         />
       )}
       {expanded && node?.type === "agent" && (

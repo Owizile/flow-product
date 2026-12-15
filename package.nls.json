@@ -6,7 +6,6 @@
   "configuration.language": "Flow interface language. Reopen Flow to apply a change.",
   "language.en": "English (default).",
   "language.ru": "Russian.",
-  "language.auto": "Use the VS Code display language and its Flow translation when available.",
   "configuration.codexPath": "Path to the Codex CLI executable.",
   "configuration.reduceMotion": "Reduce character animations.",
   "configuration.sandboxMode": "Sandbox for new Flow sessions. Workspace write permits changes inside the workspace. Additional actions require approval. Read-only mode blocks writes.",

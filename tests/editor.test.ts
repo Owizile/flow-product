@@ -15,6 +15,8 @@ test("editor host: history is metadata only; draft, characters and optional calc
     errors: string[] = [];
   let selectedFile: string | undefined;
   let quickPickIndex = 0;
+  const quickPickQueue: number[] = [];
+  const quickPickMenus: string[][] = [];
   let language: string | undefined;
   const exportFile = path.join(root, "exported.flow.json");
   const uri = (file: string) => ({
@@ -57,7 +59,10 @@ test("editor host: history is metadata only; draft, characters and optional calc
       },
       showOpenDialog: async () =>
         selectedFile ? [uri(selectedFile)] : undefined,
-      showQuickPick: async (items: unknown[]) => items[quickPickIndex],
+      showQuickPick: async (items: Array<{ label: string }>) => {
+        quickPickMenus.push(items.map(({ label }) => label));
+        return items[quickPickQueue.shift() ?? quickPickIndex];
+      },
       showSaveDialog: async () => uri(exportFile),
       createWebviewPanel: () => {
         const panel: any = {
@@ -181,13 +186,8 @@ test("editor host: history is metadata only; draft, characters and optional calc
     assert.deepEqual(state.workflow.nodes[0].position, { x: 725, y: 385 });
     assert.equal(state.workflow.nodes[0].label, draft.nodes[0].label);
     assert.deepEqual(state.editorSession, { mode: "waterfall" });
-    assert.equal((await send(panel, { type: "setLanguage", language: "auto" })).language, "auto");
     panel.dispose();
-    await commands.get("flow.open")!();
-    panel = panels.at(-1);
-    assert.match(panel.webview.html, /<html lang="ru">/);
-    assert.equal((await send(panel, { type: "setLanguage", language: "en" })).language, "en");
-    panel.dispose();
+    language = "auto";
     await commands.get("flow.open")!();
     panel = panels.at(-1);
     assert.match(panel.webview.html, /<html lang="en">/);
@@ -250,6 +250,10 @@ test("editor host: history is metadata only; draft, characters and optional calc
     const firstTemplate = await send(panel, { type: "new" });
     assert.equal(firstTemplate.type, "graphPreview");
     assert.deepEqual(firstTemplate.graph.nodes, []);
+    assert.deepEqual(quickPickMenus.slice(-2), [
+      ["Custom", "Waterfall"],
+      ["Without a preset", "From a preset…"],
+    ]);
     quickPickIndex = 1;
     state = await send(panel, { type: "new" });
     assert.equal(state.waterfallOpened, true);
@@ -327,15 +331,22 @@ test("editor host: history is metadata only; draft, characters and optional calc
       mode: "waterfall",
       custom: customDraft,
     });
-    quickPickIndex = 3;
+    quickPickQueue.push(0, -1, -1);
     const beforeCancel = panel.messages.length;
+    const menusBeforeCancel = quickPickMenus.length;
     panel.receive({ type: "new" });
+    await wait(() => quickPickMenus.length === menusBeforeCancel + 3);
     await send(panel, { type: "history" });
+    assert.deepEqual(quickPickMenus.slice(menusBeforeCancel), [
+      ["Custom", "Waterfall"],
+      ["Without a preset", "From a preset…"],
+      ["Custom", "Waterfall"],
+    ]);
     assert.deepEqual(
       panel.messages.slice(beforeCancel).map((m: any) => m.type),
       ["history"],
     );
-    quickPickIndex = 2;
+    quickPickQueue.push(0, 1);
     const catalog = await send(panel, { type: "new" });
     assert.equal(catalog.type, "workflowPresets");
     assert.equal(catalog.open, true);

@@ -1,10 +1,9 @@
-import { localization, localize } from "./localization";
+import { interfaceLanguage, localize } from "./localization";
 import type { LanguagePreference } from "../shared/localization";
 import React, { useEffect, useRef, useState } from "react";
-import type { RuntimeTool, UiPreferences } from "../shared/messages";
+import type { UiPreferences } from "../shared/messages";
 import { DEFAULT_PANEL_VISIBILITY } from "../shared/messages";
 import { FontSettings } from "./FontSettings";
-import { ToolCapabilitiesPanel } from "./ToolCapabilitiesPanel";
 import type { CodexModelOverride } from "../shared/codex-models";
 import type { CodexModelCatalog } from "./CodexModelSettings";
 import { ExecutionProfileSettings } from "./ExecutionProfileSettings";
@@ -29,7 +28,6 @@ export function SettingsDialog({
   languageSaving,
   languageError,
   onLanguageChange,
-  tool,
   executionProfile,
   profileReady,
   profileSaving,
@@ -45,7 +43,6 @@ export function SettingsDialog({
   languageSaving: boolean;
   languageError?: string;
   onLanguageChange: (language: LanguagePreference) => void;
-  tool?: RuntimeTool;
   executionProfile?: CodexModelOverride;
   profileReady: boolean;
   profileSaving: boolean;
@@ -76,7 +73,6 @@ export function SettingsDialog({
       ref={dialog}
       className="settings-dialog"
       aria-labelledby="settings-title"
-      aria-describedby="settings-description"
       onKeyDown={(event) => {
         if (event.key !== "Tab") return;
         const targets = Array.from(
@@ -168,22 +164,29 @@ export function SettingsDialog({
           </select>
           <p className="muted">{localize("Scale and default text size.")}</p>
           <FontSettings preferences={preferences} onChange={onChange} />
-          <label htmlFor="interface-language">{localize("Interface language")}</label>
-          <select
-            id="interface-language"
-            value={language}
-            disabled={languageSaving}
-            onChange={(event) => onLanguageChange(event.currentTarget.value as LanguagePreference)}
-          >
-            <option value="en">English</option>
-            <option value="ru">Русский</option>
-            <option value="auto">{localize("Follow VS Code")}</option>
-          </select>
-          {languageError ? (
-            <p className="error-text" role="alert">{languageError}</p>
-          ) : language !== localization.preference && (
-            <p className="muted" role="status">{localize("Reopen Flow to apply the language change.")}</p>
-          )}
+          <div className="interface-language-setting">
+            <label htmlFor="interface-language">
+              {localize("Interface language")}
+            </label>
+            <select
+              id="interface-language"
+              value={language}
+              disabled={languageSaving}
+              onChange={(event) =>
+                onLanguageChange(event.currentTarget.value as LanguagePreference)
+              }
+            >
+              <option value="en">English</option>
+              <option value="ru">Русский</option>
+            </select>
+            {languageError ? (
+              <p className="error-text" role="alert">{languageError}</p>
+            ) : language !== interfaceLanguage && (
+              <p className="muted" role="status">
+                {localize("Reopen Flow to apply the language change.")}
+              </p>
+            )}
+          </div>
         </section>
         <section
           id="settings-panel-workspace"
@@ -229,7 +232,7 @@ export function SettingsDialog({
           hidden={section !== "execution"}
           tabIndex={0}
         >
-          <ToolCapabilitiesPanel tool={tool} />
+          <h3>Codex</h3>
           {profileReady && (
             <ExecutionProfileSettings
               profile={executionProfile}
@@ -243,7 +246,6 @@ export function SettingsDialog({
           )}
         </section>
       </div>
-      <footer id="settings-description">{localize("Appearance and panel settings are saved for the current workspace.")}</footer>
     </dialog>
   );
 }

@@ -34,13 +34,11 @@
           "type": "string",
           "enum": [
             "en",
-            "ru",
-            "auto"
+            "ru"
           ],
           "enumDescriptions": [
             "%language.en%",
-            "%language.ru%",
-            "%language.auto%"
+            "%language.ru%"
           ],
           "default": "en",
           "scope": "application",

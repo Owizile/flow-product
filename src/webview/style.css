@@ -1088,16 +1088,8 @@ label {
 .settings-body [hidden] {
   display: none;
 }
-.tool-capabilities {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.tool-capabilities dt {
-  font-weight: 600;
-}
-.tool-capabilities dd {
-  margin: 2px 0 12px;
-  color: var(--secondary);
+.interface-language-setting {
+  margin-block-start: 1.5rem;
 }
 .settings-body h3 {
   margin: 0 0 20px;
@@ -1144,13 +1136,6 @@ label {
 .execution[hidden] {
   display: none;
 }
-.settings-dialog footer {
-  padding: 14px 20px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.91667rem;
-  line-height: 1.5;
-}
 @media (max-width: 600px) {
   .settings-body {
     grid-template-columns: minmax(0, 1fr);
@@ -1164,8 +1149,7 @@ label {
   }
   .settings-heading,
   .settings-body nav,
-  .settings-body [role="tabpanel"],
-  .settings-dialog footer {
+  .settings-body [role="tabpanel"] {
     padding: 12px;
   }
 }
