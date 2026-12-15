@@ -260,6 +260,21 @@ test("editor host: history is metadata only; draft, characters and optional calc
     assert.deepEqual(custom.graph.nodes, []);
     assert.deepEqual(custom.graph.edges, []);
     assert.deepEqual(saved.get("flow.editorDraft"), waterfall);
+    const catalog = await send(panel, { type: "listWorkflowPresets" });
+    assert.equal(catalog.type, "workflowPresets");
+    assert.equal(catalog.presets.length, 4);
+    const preset = catalog.presets[0];
+    const presetCopy = await send(panel, {
+      type: "createFromWorkflowPreset",
+      presetId: preset.id,
+    });
+    assert.equal(presetCopy.type, "graphPreview");
+    assert.equal(presetCopy.saved, undefined);
+    assert.notEqual(presetCopy.graph.id, preset.graph.id);
+    assert.deepEqual(
+      { ...presetCopy.graph, id: preset.graph.id },
+      preset.graph,
+    );
     quickPickIndex = 0;
     selectedFile = path.resolve("examples/custom-graphs/branching.flow.json");
     const example = await send(panel, { type: "import" });
@@ -285,8 +300,13 @@ test("editor host: history is metadata only; draft, characters and optional calc
       ".waterfall-flow/graphs",
       `${savedGraph.id}.json`,
     );
-    panel.receive({ type: "saveGraph", graph: savedGraph });
-    await wait(() => require("node:fs").existsSync(graphPath));
+    assert.deepEqual(
+      await send(panel, { type: "saveGraph", graph: savedGraph }),
+      {
+        type: "graphSaved",
+        graph: savedGraph,
+      },
+    );
     assert.deepEqual(
       JSON.parse(await fs.readFile(graphPath, "utf8")),
       savedGraph,
@@ -302,6 +322,7 @@ test("editor host: history is metadata only; draft, characters and optional calc
     assert.deepEqual(await send(panel, { type: "open" }), {
       type: "graphPreview",
       graph: savedGraph,
+      saved: true,
     });
     quickPickIndex = 0;
 

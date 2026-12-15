@@ -17,6 +17,10 @@ import {
 import { MessageSchema, type WebviewMessage } from "./shared/messages";
 import { WorkspaceStore, inside } from "./core/storage";
 import {
+  createWorkflowFromPreset,
+  readWorkflowPresets,
+} from "./core/workflow-presets";
+import {
   readWorkspacePreferences,
   writeWorkspacePreferences,
 } from "./core/workspace-preferences";
@@ -433,11 +437,15 @@ class FlowController {
         .get("reduceMotion", false),
     });
   }
-  private async previewGraph(value: unknown): Promise<void> {
+  private async previewGraph(value: unknown, saved?: true): Promise<void> {
     const result = createWorkflowGraphModel(value);
     await this.panel.webview.postMessage(
       result.valid
-        ? { type: "graphPreview", graph: result.model.graph }
+        ? {
+            type: "graphPreview",
+            graph: result.model.graph,
+            ...(saved && { saved }),
+          }
         : {
             type: "graphPreviewError",
             diagnostics: result.diagnostics.map(({ message }) => message),
@@ -458,6 +466,28 @@ class FlowController {
         return;
       case "listCodexModels":
         void this.sendCodexModels();
+        return;
+      case "listWorkflowPresets": {
+        const catalog = await readWorkflowPresets(
+          this.context.extensionUri.fsPath,
+        ).then(
+          (presets) => ({ presets }),
+          (error: Error) => ({ presets: [], error: error.message }),
+        );
+        await this.panel.webview.postMessage({
+          type: "workflowPresets",
+          ...catalog,
+        });
+        return;
+      }
+      case "createFromWorkflowPreset":
+        this.editable();
+        await this.previewGraph(
+          await createWorkflowFromPreset(
+            this.context.extensionUri.fsPath,
+            m.presetId,
+          ),
+        );
         return;
       case "saveExecutionProfile":
         await this.saveExecutionProfile(m);
@@ -562,13 +592,15 @@ class FlowController {
         this.workflow = await this.store.saveWorkflow(m.workflow);
         void vscode.window.showInformationMessage("Flow: процесс сохранён.");
         break;
-      case "saveGraph":
+      case "saveGraph": {
         this.editable();
-        await this.store.saveGraph(m.graph);
+        const graph = await this.store.saveGraph(m.graph);
+        await this.panel.webview.postMessage({ type: "graphSaved", graph });
         void vscode.window.showInformationMessage(
           "Flow: процесс Custom сохранён.",
         );
         return;
+      }
       case "duplicate": {
         const copy = WorkflowSchema.parse({
           ...m.workflow,
@@ -612,7 +644,7 @@ class FlowController {
         );
         if (!choice) return;
         if (choice.format === "custom") {
-          await this.previewGraph(await this.store.readGraph(choice.id));
+          await this.previewGraph(await this.store.readGraph(choice.id), true);
           return;
         }
         this.workflow = choice.workflow;
