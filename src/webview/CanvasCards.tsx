@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React from "react";
 import {
   Handle,
@@ -68,7 +69,7 @@ function Card({ data: d }: NodeProps<CardNode>) {
       >
         <Handle type="source" position={Position.Top} id="skill-out" />
         <div>
-          <small>Навык</small>
+          <small>{localize("Skill")}</small>
           <strong>{n.label}</strong>
           <p>{n.skillPath}</p>
         </div>
@@ -98,7 +99,7 @@ function Card({ data: d }: NodeProps<CardNode>) {
           aria-label={d.status ? labels[d.status] : n.role}
         >
           {d.icon ? (
-            <img src={d.icon} alt="Иконка агента" />
+            <img src={d.icon} alt={localize("Agent icon")} />
           ) : (
             <SpriteGlyph sprite={n.sprite} />
           )}
@@ -107,7 +108,7 @@ function Card({ data: d }: NodeProps<CardNode>) {
           <small>{n.role}</small>
           <input
             className="nodrag agent-name"
-            aria-label="Имя агента"
+            aria-label={localize("Agent name")}
             value={n.label}
             maxLength={d.limits?.label}
             disabled={d.locked}
@@ -115,9 +116,7 @@ function Card({ data: d }: NodeProps<CardNode>) {
           />
         </div>
       </div>
-      <label className="task-label" htmlFor={`task-${n.id}`}>
-        Задача агенту
-      </label>
+      <label className="task-label" htmlFor={`task-${n.id}`}>{localize("Agent task")}</label>
       <textarea
         id={`task-${n.id}`}
         className="nodrag nowheel node-task"
@@ -125,12 +124,12 @@ function Card({ data: d }: NodeProps<CardNode>) {
         maxLength={d.limits?.task}
         disabled={d.locked}
         onInput={(e) => d.update(n.id, { task: e.currentTarget.value })}
-        placeholder="Что должен сделать агент?"
+        placeholder={localize("What should the agent do?")}
       />
       <footer>
         {d.stageLabel && <span>↳ {d.stageLabel}</span>}
         {d.duration && (
-          <span title="Длительность по наблюдаемым событиям, точное активное время не подтверждено">
+          <span title={localize("Duration based on observed events. Exact active time is unavailable.")}>
             ◷ {d.duration}
           </span>
         )}
@@ -164,7 +163,7 @@ export function canvasEdge(
       strokeDasharray: skill ? "5 5" : undefined,
     },
     markerEnd: { type: MarkerType.ArrowClosed, color },
-    label: skill ? "навык" : undefined,
+    label: skill ? localize("skill") : undefined,
     labelStyle: { fill: color },
     labelBgStyle: { fill: "#172321" },
   };

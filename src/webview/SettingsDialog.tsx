@@ -1,3 +1,5 @@
+import { localization, localize } from "./localization";
+import type { LanguagePreference } from "../shared/localization";
 import React, { useEffect, useRef, useState } from "react";
 import type { RuntimeTool, UiPreferences } from "../shared/messages";
 import { DEFAULT_PANEL_VISIBILITY } from "../shared/messages";
@@ -8,21 +10,25 @@ import type { CodexModelCatalog } from "./CodexModelSettings";
 import { ExecutionProfileSettings } from "./ExecutionProfileSettings";
 
 const panels = [
-  { id: "library", label: "Библиотека" },
-  { id: "inspector", label: "Свойства агента" },
-  { id: "brief", label: "Общая задача" },
-  { id: "execution", label: "Панель выполнения" },
+  { id: "library", label: localize("Library") },
+  { id: "inspector", label: localize("Agent properties") },
+  { id: "brief", label: localize("Overall task") },
+  { id: "execution", label: localize("Execution panel") },
 ] as const;
 
 const sections = [
-  { id: "appearance", label: "Внешний вид" },
-  { id: "workspace", label: "Рабочая область" },
-  { id: "execution", label: "Выполнение" },
+  { id: "appearance", label: localize("Appearance") },
+  { id: "workspace", label: localize("Workspace") },
+  { id: "execution", label: localize("Execution") },
 ] as const;
 type Section = (typeof sections)[number]["id"];
 
 export function SettingsDialog({
   preferences,
+  language,
+  languageSaving,
+  languageError,
+  onLanguageChange,
   tool,
   executionProfile,
   profileReady,
@@ -35,6 +41,10 @@ export function SettingsDialog({
   onRetryCatalog,
 }: {
   preferences: UiPreferences;
+  language: LanguagePreference;
+  languageSaving: boolean;
+  languageError?: string;
+  onLanguageChange: (language: LanguagePreference) => void;
   tool?: RuntimeTool;
   executionProfile?: CodexModelOverride;
   profileReady: boolean;
@@ -95,17 +105,15 @@ export function SettingsDialog({
       }}
     >
       <header className="settings-heading">
-        <h2 id="settings-title">Настройки</h2>
+        <h2 id="settings-title">{localize("Settings")}</h2>
         <button
           onClick={onClose}
-          aria-label="Закрыть настройки"
+          aria-label={localize("Close settings")}
           disabled={profileSaving}
-        >
-          Закрыть
-        </button>
+        >{localize("Close")}</button>
       </header>
       <div className="settings-body">
-        <nav role="tablist" aria-label="Разделы настроек">
+        <nav role="tablist" aria-label={localize("Settings sections")}>
           {sections.map((item, index) => (
             <button
               key={item.id}
@@ -143,8 +151,8 @@ export function SettingsDialog({
           hidden={section !== "appearance"}
           tabIndex={0}
         >
-          <h3>Размер интерфейса</h3>
-          <label htmlFor="interface-size">Интерфейс</label>
+          <h3>{localize("Interface size")}</h3>
+          <label htmlFor="interface-size">{localize("Interface")}</label>
           <select
             id="interface-size"
             value={preferences.size}
@@ -154,14 +162,28 @@ export function SettingsDialog({
               })
             }
           >
-            <option value="compact">Компактный</option>
-            <option value="comfortable">Обычный</option>
-            <option value="large">Крупный</option>
+            <option value="compact">{localize("Compact")}</option>
+            <option value="comfortable">{localize("Comfortable")}</option>
+            <option value="large">{localize("Large")}</option>
           </select>
-          <p className="muted">
-            Масштаб элементов и размер текста по умолчанию.
-          </p>
+          <p className="muted">{localize("Scale and default text size.")}</p>
           <FontSettings preferences={preferences} onChange={onChange} />
+          <label htmlFor="interface-language">{localize("Interface language")}</label>
+          <select
+            id="interface-language"
+            value={language}
+            disabled={languageSaving}
+            onChange={(event) => onLanguageChange(event.currentTarget.value as LanguagePreference)}
+          >
+            <option value="en">English</option>
+            <option value="ru">Русский</option>
+            <option value="auto">{localize("Follow VS Code")}</option>
+          </select>
+          {languageError ? (
+            <p className="error-text" role="alert">{languageError}</p>
+          ) : language !== localization.preference && (
+            <p className="muted" role="status">{localize("Reopen Flow to apply the language change.")}</p>
+          )}
         </section>
         <section
           id="settings-panel-workspace"
@@ -170,9 +192,9 @@ export function SettingsDialog({
           hidden={section !== "workspace"}
           tabIndex={0}
         >
-          <h3>Панели</h3>
+          <h3>{localize("Panels")}</h3>
           <fieldset className="panel-visibility">
-            <legend>Показывать панели</legend>
+            <legend>{localize("Show panels")}</legend>
             {panels.map((panel) => (
               <label className="settings-option" key={panel.id}>
                 <input
@@ -197,9 +219,7 @@ export function SettingsDialog({
                   panels: { ...DEFAULT_PANEL_VISIBILITY },
                 })
               }
-            >
-              Показать все панели
-            </button>
+            >{localize("Show all panels")}</button>
           </fieldset>
         </section>
         <section
@@ -223,9 +243,7 @@ export function SettingsDialog({
           )}
         </section>
       </div>
-      <footer id="settings-description">
-        Настройки сохраняются для текущего рабочего пространства.
-      </footer>
+      <footer id="settings-description">{localize("Appearance and panel settings are saved for the current workspace.")}</footer>
     </dialog>
   );
 }

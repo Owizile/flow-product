@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -46,7 +47,7 @@ class StageExecutionError extends Error {
 
 export async function loadRole(root: string, role: string): Promise<string> {
   if (!/^[a-z][a-z0-9_-]{0,99}$/.test(role))
-    throw new Error("Недопустимая роль.");
+    throw new Error(localize("Invalid role."));
   const text = await fs.readFile(
     await inside(root, `.codex/agents/${role}.toml`),
     "utf8",
@@ -57,7 +58,7 @@ export async function loadRole(root: string, role: string): Promise<string> {
     typeof conf.description !== "string" ||
     typeof conf.developer_instructions !== "string"
   )
-    throw new Error(`Неверная конфигурация ${role}.`);
+    throw new Error(localize("Invalid configuration in {0}.", role));
   return conf.developer_instructions;
 }
 export async function readSkill(
@@ -66,14 +67,14 @@ export async function readSkill(
 ) {
   const file = path.resolve(root, skill.skillPath);
   if (path.basename(file) !== "SKILL.md")
-    throw new Error(`${skill.label}: выберите SKILL.md.`);
+    throw new Error(localize("{0}: select SKILL.md.", skill.label));
   const content = await fs.readFile(file, "utf8");
   const frontmatter = /^---\r?\n([\s\S]*?)^---[ \t]*\r?$/m.exec(content);
   const header = frontmatter?.index === 0 ? frontmatter[1] : "";
   const name = /^name:[ \t]*["']?([^\r\n"']+)/m.exec(header)?.[1]?.trim();
   if (!name || !/^description:[ \t]*\S/m.test(header))
     throw new Error(
-      `${skill.label}: SKILL.md должен иметь frontmatter name и description.`,
+      localize("{0}: SKILL.md must contain name and description in its front matter.", skill.label),
     );
   return { name, path: file };
 }
@@ -240,7 +241,7 @@ export class RunOrchestrator {
       try {
         await this.queue.catch((error: unknown) => {
           run.status = "failed";
-          run.error = `Ошибка записи журнала: ${errorMessage(error)}`;
+          run.error = localize("Could not write the log: {0}", errorMessage(error));
         });
         await this.store.saveRun(run);
         this.onChange(structuredClone(run));
@@ -261,8 +262,8 @@ export class RunOrchestrator {
         ? [
             {
               model: codexModel,
-              context: `Агент «${label}»`,
-              source: "Выберите доступную настройку на карточке агента.",
+              context: localize("Agent “{0}”", label),
+              source: localize("Choose an available option on the agent card."),
             },
           ]
         : [],
@@ -270,17 +271,17 @@ export class RunOrchestrator {
     if (run.execution?.requested)
       selections.unshift({
         model: run.execution.requested,
-        context: "Профиль выполнения",
+        context: localize("Execution profile"),
         source: run.revisionOf
-          ? "Создайте новый запуск с актуальным профилем в разделе «Настройки → Выполнение»."
-          : "Откройте «Настройки → Выполнение» и выберите доступную настройку.",
+          ? localize("Create a new run with an updated profile in Settings → Execution.")
+          : localize("Open Settings → Execution and choose an available option."),
       });
     if (!selections.length) return;
 
     const catalog = await this.adapter.listModels().catch((error: unknown) => {
       if (signal.aborted) return [];
       throw new Error(
-        `${codexCatalogError(error)} Откройте «Настройки → Выполнение» и повторите загрузку моделей.`,
+        localize("{0} Open Settings → Execution and try loading the models again.", codexCatalogError(error)),
       );
     });
     if (signal.aborted) return;
@@ -356,7 +357,7 @@ export class RunOrchestrator {
       if (signal.aborted)
         throw new StageExecutionError(
           "transport_interrupted",
-          "Остановка запрошена, но runtime не подтвердил итог.",
+          localize("Stop was requested, but the runtime did not confirm the result."),
         );
       if (outcome.status === "failed")
         throw new StageExecutionError(
@@ -364,7 +365,7 @@ export class RunOrchestrator {
           outcome.error.message,
         );
       if (!outcome.sawSubagent && outcome.result.outcome === "completed")
-        throw new Error("Нет подтверждённого события настоящего субагента.");
+        throw new Error(localize("No confirmed event from an actual subagent."));
 
       phase = "validation";
       attempt.status = "validating";
@@ -388,7 +389,7 @@ export class RunOrchestrator {
         this.updateActiveStatus(run);
         await this.update(run);
         const accepted = await this.approve(
-          `Принять этап «${stage.label}»?\n${result.summary}`,
+          localize("Approve stage “{0}”?\n{1}", stage.label, result.summary),
           signal,
         );
         if (signal.aborted || !accepted) {
@@ -421,7 +422,7 @@ export class RunOrchestrator {
     startFromStage = false,
     profile?: CodexModelOverride,
   ): Promise<Run> {
-    if (this.active) throw new Error("В workspace уже выполняется цепочка.");
+    if (this.active) throw new Error(localize("A workflow is already running in this workspace."));
     const errors = validateWorkflow(value);
     if (errors.length) throw new Error(errors.join("\n"));
     const workflow = WorkflowSchema.parse(structuredClone(value));
@@ -430,13 +431,13 @@ export class RunOrchestrator {
       ? method.stages.findIndex((s) => s.id === restartStage)
       : 0;
     if (restartIndex < 0 || (restartStage && !previous && !startFromStage))
-      throw new Error("Некорректная точка повторного запуска.");
+      throw new Error(localize("Invalid restart point."));
     if (
       previous &&
       JSON.stringify(workflow) !== JSON.stringify(previous.snapshot)
     )
       throw new Error(
-        "Повтор использует исходный снимок. Для изменений создайте новый запуск.",
+        localize("A retry uses the original snapshot. Create a new run to apply changes."),
       );
 
     const execution = previous
@@ -490,7 +491,7 @@ export class RunOrchestrator {
           );
           if (!old?.result && startFromStage) continue;
           if (!old?.result)
-            throw new Error(`Нет принятого входа этапа ${stage.label}.`);
+            throw new Error(localize("No accepted input for stage {0}.", stage.label));
           const origin = { ...previous, id: old.result.runId };
           try {
             await this.store.acceptResult(
@@ -547,7 +548,7 @@ export class RunOrchestrator {
     value: unknown,
     profile?: CodexModelOverride,
   ): Promise<Run> {
-    if (this.active) throw new Error("В workspace уже выполняется цепочка.");
+    if (this.active) throw new Error(localize("A workflow is already running in this workspace."));
     const parsed = validateWorkflowGraphForRun(value);
     if (!parsed.valid)
       throw new Error(
@@ -586,7 +587,7 @@ export class RunOrchestrator {
           bmadInstructions.set(bmadAgentId, agent.instructions);
         } catch {
           throw new Error(
-            `Узел «${label}»: агент BMAD недоступен. Импортируйте его в библиотеку и выберите в инспекторе.`,
+            localize("Node “{0}”: the BMAD agent is unavailable. Import it into the library and select it in the inspector.", label),
           );
         }
       }
@@ -602,7 +603,7 @@ export class RunOrchestrator {
             bmadSkills.set(id, skill);
           } catch {
             throw new Error(
-              `Узел «${label}»: назначенный навык BMAD недоступен. Проверьте библиотеку и назначение в инспекторе.`,
+              localize("Node “{0}”: an assigned BMAD skill is unavailable. Check the library and the assignment in the inspector.", label),
             );
           }
         }
@@ -634,7 +635,7 @@ export class RunOrchestrator {
               nodeId: node.id,
               stageId: node.id,
               status: "blocked",
-              error: `Не приняты зависимости: ${blockedBy.map(({ nodeId }) => nodesById.get(nodeId)!.label).join(", ")}.`,
+              error: localize("Dependencies have not been accepted: {0}.", blockedBy.map(({ nodeId }) => nodesById.get(nodeId)!.label).join(", ")),
               startedAt: endedAt,
               endedAt,
               observedMs: 0,

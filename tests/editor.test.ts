@@ -15,6 +15,7 @@ test("editor host: history is metadata only; draft, characters and optional calc
     errors: string[] = [];
   let selectedFile: string | undefined;
   let quickPickIndex = 0;
+  let language: string | undefined;
   const exportFile = path.join(root, "exported.flow.json");
   const uri = (file: string) => ({
     fsPath: file,
@@ -28,11 +29,19 @@ test("editor host: history is metadata only; draft, characters and optional calc
         uri(path.join(base.fsPath, ...parts)),
     },
     ViewColumn: { One: 1, Beside: 2 },
+    ConfigurationTarget: { Global: 1 },
+    env: { language: "ru" },
     workspace: {
       isTrusted: true,
       workspaceFolders: [{ uri: uri(root) }],
       getConfiguration: () => ({
-        get: (_key: string, fallback: any) => fallback,
+        get: (key: string, fallback: any) =>
+          key === "language" ? (language ?? fallback) : fallback,
+        update: async (key: string, value: string, target: number) => {
+          assert.equal(key, "language");
+          assert.equal(target, api.ConfigurationTarget.Global);
+          language = value;
+        },
       }),
     },
     commands: {
@@ -113,6 +122,7 @@ test("editor host: history is metadata only; draft, characters and optional calc
     extension.activate(context);
     await commands.get("flow.open")!();
     let panel = panels.at(-1);
+    assert.match(panel.webview.html, /<html lang="en">/);
     let state = latest(panel);
     assert.deepEqual(state.editorSession, { mode: "custom" });
     assert.equal(
@@ -159,12 +169,29 @@ test("editor host: history is metadata only; draft, characters and optional calc
       panel.messages.filter((m: any) => m.type === "state").length,
       statesBefore,
     );
+    assert.deepEqual(await send(panel, { type: "setLanguage", language: "ru" }), {
+      type: "languagePreference",
+      language: "ru",
+    });
     panel.dispose();
     await commands.get("flow.open")!();
     panel = panels.at(-1);
+    assert.match(panel.webview.html, /<html lang="ru">/);
     state = latest(panel);
     assert.deepEqual(state.workflow.nodes[0].position, { x: 725, y: 385 });
+    assert.equal(state.workflow.nodes[0].label, draft.nodes[0].label);
     assert.deepEqual(state.editorSession, { mode: "waterfall" });
+    assert.equal((await send(panel, { type: "setLanguage", language: "auto" })).language, "auto");
+    panel.dispose();
+    await commands.get("flow.open")!();
+    panel = panels.at(-1);
+    assert.match(panel.webview.html, /<html lang="ru">/);
+    assert.equal((await send(panel, { type: "setLanguage", language: "en" })).language, "en");
+    panel.dispose();
+    await commands.get("flow.open")!();
+    panel = panels.at(-1);
+    assert.match(panel.webview.html, /<html lang="en">/);
+    state = latest(panel);
     const migratedPreferences = {
       ...preferences,
       panelCollapsed: false,
@@ -236,7 +263,7 @@ test("editor host: history is metadata only; draft, characters and optional calc
       workflow: state.workflow,
     });
     assert.equal(state.workflow.nodes.length, 7);
-    assert.equal(state.workflow.nodes[6].label, "Тестирование калькулятора");
+    assert.equal(state.workflow.nodes[6].label, "Calculator testing");
     assert.ok(
       (
         await fs.readFile(

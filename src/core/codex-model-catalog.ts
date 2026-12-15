@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { z } from "zod";
 import {
   CodexEffortSchema,
@@ -46,7 +47,7 @@ export async function readCodexModels(
     }
     cursor = page.nextCursor;
     if (cursor && seen.has(cursor))
-      throw new Error("Повтор курсора списка моделей Codex.");
+      throw new Error(localize("Codex returned a repeated model list cursor."));
     if (cursor) seen.add(cursor);
   } while (cursor);
   return [...entries.values()];

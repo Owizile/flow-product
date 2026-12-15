@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
@@ -37,12 +38,12 @@ export async function resolveCodexExecutable(
 export function codexCatalogError(error: unknown): string {
   const code = (error as { code?: string | number } | undefined)?.code;
   if (code === "ENOENT")
-    return "Codex не найден. Укажите путь к исполняемому файлу в настройке flow.codexPath.";
+    return localize("Codex was not found. Set the executable path in flow.codexPath.");
   if (code === "EACCES" || code === "EPERM" || code === "EINVAL")
-    return "Не удалось запустить Codex. Проверьте права на запуск и путь flow.codexPath. В Windows укажите codex.exe.";
+    return localize("Could not start Codex. Check execution permissions and flow.codexPath. On Windows, specify codex.exe.");
   if (code === "ETIMEDOUT")
-    return "Codex не ответил вовремя. Проверьте подключение и вход в Codex, затем откройте Flow заново.";
+    return localize("Codex did not respond in time. Check the connection and sign-in, then reopen Flow.");
   if (code === -32601)
-    return "Эта версия Codex не поддерживает получение списка моделей. Обновите Codex.";
-  return "Codex не вернул список моделей. Проверьте, что в Codex выполнен вход и приложение обновлено.";
+    return localize("This version of Codex does not support listing models. Update Codex.");
+  return localize("Codex returned no model list. Check that you are signed in and using the latest version.");
 }

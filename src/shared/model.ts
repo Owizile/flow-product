@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import { z } from "zod";
 import { CodexModelOverrideSchema } from "./codex-models";
 import { WorkflowGraphSchema, type WorkflowGraph } from "./workflow-graph";
@@ -243,14 +244,14 @@ export interface MethodologyDefinition {
 export const STAGES: readonly StageDefinition[] = [
   {
     id: "requirements",
-    label: "Требования",
+    get label() { return localize("Requirements"); },
     role: "wf_requirements",
     artifacts: ["requirements.md", "acceptance-criteria.md", "assumptions.md"],
-    task: "Зафиксируй требования, границы, допущения и проверяемые критерии приёмки.",
+    get task() { return localize("Record the requirements, scope, assumptions and verifiable acceptance criteria."); },
   },
   {
     id: "architecture",
-    label: "Архитектура",
+    get label() { return localize("Architecture"); },
     role: "wf_architecture",
     artifacts: [
       "architecture.md",
@@ -258,25 +259,25 @@ export const STAGES: readonly StageDefinition[] = [
       "implementation-plan.md",
       "test-plan.md",
     ],
-    task: "Спроектируй компоненты, данные, контракты и план реализации и проверки.",
+    get task() { return localize("Design the components, data, contracts, implementation plan and verification plan."); },
   },
   {
     id: "implementation",
-    label: "Программирование",
+    get label() { return localize("Implementation"); },
     role: "wf_implementation",
     artifacts: ["implementation-report.md"],
-    task: "Реализуй исходный код по принятым требованиям и архитектуре. Выполни сборку.",
+    get task() { return localize("Implement the source code according to the accepted requirements and architecture. Build the project."); },
   },
   {
     id: "quality",
-    label: "Контроль качества",
+    get label() { return localize("Quality assurance"); },
     role: "wf_quality",
     artifacts: ["test-report.md", "defects.md", "traceability.md"],
-    task: "Проверь критерии приёмки, создай и запусти содержательные тесты, составь отчёты.",
+    get task() { return localize("Verify the acceptance criteria, write and run meaningful tests, and prepare reports."); },
   },
   {
     id: "deployment",
-    label: "Внедрение",
+    get label() { return localize("Deployment"); },
     role: "wf_deployment",
     artifacts: [
       "deployment-guide.md",
@@ -284,11 +285,11 @@ export const STAGES: readonly StageDefinition[] = [
       "rollback-plan.md",
       "deployment-report.md",
     ],
-    task: "Подготовь поставку, выполни локальное внедрение и smoke-проверку; запиши реальные результаты.",
+    get task() { return localize("Prepare the deliverable, deploy it locally, run a smoke check, and record the actual results."); },
   },
   {
     id: "maintenance",
-    label: "Сопровождение",
+    get label() { return localize("Maintenance"); },
     role: "wf_maintenance",
     artifacts: [
       "maintenance-guide.md",
@@ -296,31 +297,30 @@ export const STAGES: readonly StageDefinition[] = [
       "known-issues.md",
       "maintenance-report.md",
     ],
-    task: "Подготовь конечный комплект сопровождения: диагностику, обновление, восстановление и известные проблемы.",
+    get task() { return localize("Prepare the final maintenance package with diagnostics, updates, recovery steps and known issues."); },
   },
 ];
 
 export const WaterfallMethodology: MethodologyDefinition = {
   id: "waterfall",
   label: "Waterfall",
-  transitionHint:
-    "Следующий этап начинается после проверки результата предыдущего.",
+  get transitionHint() { return localize("The next stage starts after the previous result has been verified."); },
   stages: STAGES,
   validate(w) {
     const errors: string[] = [];
     const agents = w.nodes.filter((n): n is AgentNode => n.type === "agent");
     if (agents.length !== STAGES.length)
-      errors.push("Нужно ровно шесть агентов Waterfall.");
+      errors.push(localize("Waterfall requires exactly six agents."));
     for (const stage of STAGES) {
       const matching = agents.filter((n) => n.stageId === stage.id);
       if (matching.length !== 1 || matching[0]?.role !== stage.role)
         errors.push(
-          `Этап «${stage.label}»: требуется одна роль ${stage.role}.`,
+          localize("Stage “{0}”: exactly one {1} role is required.", stage.label, stage.role),
         );
     }
     const next = w.edges.filter((e) => e.type === "next");
     if (next.length !== STAGES.length - 1)
-      errors.push("Требуются ровно пять связей порядка.");
+      errors.push(localize("Exactly five sequencing connections are required."));
     for (let i = 0; i < STAGES.length - 1; i++) {
       const source = agents.find((n) => n.stageId === STAGES[i].id)?.id;
       const target = agents.find((n) => n.stageId === STAGES[i + 1].id)?.id;
@@ -329,7 +329,7 @@ export const WaterfallMethodology: MethodologyDefinition = {
           .length !== 1
       )
         errors.push(
-          `Неверный переход ${STAGES[i].label} → ${STAGES[i + 1].label}.`,
+          localize("Invalid transition {0} → {1}.", STAGES[i].label, STAGES[i + 1].label),
         );
     }
     return errors;
@@ -345,33 +345,33 @@ export function validateWorkflow(value: unknown, ready = true): string[] {
   const w = parsed.data;
   const errors: string[] = [];
   const method = methodologies[w.methodologyId];
-  if (!method) return ["Методика не поддерживается."];
+  if (!method) return [localize("The methodology is unsupported.")];
   errors.push(...method.validate(w));
   if (new Set(w.nodes.map((n) => n.id)).size !== w.nodes.length)
-    errors.push("ID узлов повторяются.");
+    errors.push(localize("Node IDs must be unique."));
   if (new Set(w.edges.map((n) => n.id)).size !== w.edges.length)
-    errors.push("ID связей повторяются.");
+    errors.push(localize("Edge IDs must be unique."));
   const pairs = new Set<string>();
   for (const edge of w.edges) {
     const s = w.nodes.find((n) => n.id === edge.source),
       t = w.nodes.find((n) => n.id === edge.target);
     const key = `${edge.type}:${edge.source}:${edge.target}`;
-    if (pairs.has(key)) errors.push("Связь повторяется.");
+    if (pairs.has(key)) errors.push(localize("Duplicate connection."));
     pairs.add(key);
-    if (!s || !t || s === t) errors.push(`Неверная связь ${edge.id}.`);
+    if (!s || !t || s === t) errors.push(localize("Invalid connection {0}.", edge.id));
     else if (edge.type === "next" && (s.type !== "agent" || t.type !== "agent"))
-      errors.push("Связь порядка соединяет только агентов.");
+      errors.push(localize("Sequencing connections can only connect agents."));
     else if (
       edge.type === "uses-skill" &&
       (s.type !== "skill" || t.type !== "agent")
     )
-      errors.push("Навык соединяется с агентом: навык → агент.");
+      errors.push(localize("Connect a skill to an agent: skill → agent."));
   }
   if (ready) {
-    if (!w.task.trim()) errors.push("Укажите общую задачу.");
+    if (!w.task.trim()) errors.push(localize("Enter the overall task."));
     for (const n of w.nodes)
       if (n.type === "agent" && !n.task.trim())
-        errors.push(`${n.label}: укажите задачу.`);
+        errors.push(localize("{0}: enter a task.", n.label));
   }
   return [...new Set(errors)];
 }
@@ -379,7 +379,7 @@ export function createWorkflow(newId: () => string): Workflow {
   return {
     schemaVersion: 1,
     id: newId(),
-    name: "Новый процесс",
+    name: localize("New process"),
     methodologyId: "waterfall",
     task: "",
     manualApproval: false,
@@ -402,19 +402,19 @@ export function createWorkflow(newId: () => string): Workflow {
   };
 }
 export const labels: Record<string, string> = {
-  idle: "Ожидает",
-  queued: "В очереди",
-  running: "Работает",
-  waiting_input: "Нужен ответ",
-  waiting_approval: "Нужно подтверждение",
-  validating: "Проверка результата",
-  completed: "Принят",
-  blocked: "Заблокирован",
-  failed: "Ошибка",
-  cancelled: "Остановлен",
-  interrupted: "Прерван",
-  created: "Создан",
-  waiting: "Ожидание",
+  get idle() { return localize("Idle"); },
+  get queued() { return localize("Queued"); },
+  get running() { return localize("Running"); },
+  get waiting_input() { return localize("Input required"); },
+  get waiting_approval() { return localize("Approval required"); },
+  get validating() { return localize("Validating"); },
+  get completed() { return localize("Accepted"); },
+  get blocked() { return localize("Blocked"); },
+  get failed() { return localize("Error"); },
+  get cancelled() { return localize("Stopped"); },
+  get interrupted() { return localize("Interrupted"); },
+  get created() { return localize("Created"); },
+  get waiting() { return localize("Waiting"); },
 };
 
 export const ResultJsonSchema = {

@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -62,7 +63,7 @@ export async function createBmadRecord(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EEXIST")
       throw new Error(
-        "Запись BMAD уже существует или повреждена. Исходная запись сохранена.",
+        localize("The BMAD entry already exists or is damaged. The original entry was preserved."),
       );
     throw error;
   } finally {

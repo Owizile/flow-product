@@ -1,3 +1,10 @@
+import {
+  applyLocalization,
+  localize,
+  resolveLocalization,
+  type LanguagePreference,
+  type Localization,
+} from "./shared/localization";
 import * as vscode from "vscode";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -63,27 +70,38 @@ const editorSessionKey = "flow.editorSession";
 type StateOptions = { waterfallOpened?: true; restoreEditor?: true };
 let controller: FlowController | undefined;
 const workspaceRuns = new Map<string, RunOrchestrator>();
+function currentLocalization(): Localization {
+  return resolveLocalization(
+    vscode.workspace.getConfiguration("flow").get("language", "en"),
+    vscode.env?.language,
+    vscode.l10n?.bundle,
+  );
+}
+
 export function activate(context: vscode.ExtensionContext): void {
+  applyLocalization(currentLocalization());
   context.subscriptions.push(
     vscode.commands.registerCommand("flow.open", async () => {
       if (controller) {
         controller.panel.reveal();
         return;
       }
+      const localization = currentLocalization();
+      applyLocalization(localization);
       const root = vscode.workspace.workspaceFolders?.[0]?.uri;
       if (!root || root.scheme !== "file") {
         void vscode.window.showErrorMessage(
-          "Flow: откройте локальную папку проекта.",
+          localize("Flow: open a local project folder."),
         );
         return;
       }
       if (!vscode.workspace.isTrusted) {
         void vscode.window.showErrorMessage(
-          "Flow требует доверенный workspace для запуска Codex.",
+          localize("Flow requires a trusted workspace to start Codex."),
         );
         return;
       }
-      controller = new FlowController(context, root.fsPath);
+      controller = new FlowController(context, root.fsPath, localization);
       await controller.initialize();
     }),
   );
@@ -92,7 +110,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const root = vscode.workspace.workspaceFolders?.[0]?.uri;
       if (!root || root.scheme !== "file" || !vscode.workspace.isTrusted) {
         void vscode.window.showErrorMessage(
-          "Откройте доверенный локальный проект.",
+          localize("Open a trusted local project."),
         );
         return;
       }
@@ -141,7 +159,7 @@ async function installAgents(
   }
   if (notify)
     void vscode.window.showInformationMessage(
-      `Flow: установлено ${installed} ролей; сохранено существующих ${existing}.`,
+      localize("Flow: installed {0} roles and kept {1} existing roles.", installed, existing),
     );
 }
 
@@ -155,10 +173,10 @@ async function consent(message: string, signal: AbortSignal): Promise<boolean> {
   });
   try {
     const choice = await Promise.race([
-      vscode.window.showWarningMessage(message, { modal: true }, "Разрешить"),
+      vscode.window.showWarningMessage(message, { modal: true }, localize("Allow")),
       cancelled,
     ]);
-    return !signal.aborted && choice === "Разрешить";
+    return !signal.aborted && choice === localize("Allow");
   } finally {
     signal.removeEventListener("abort", abort);
   }
@@ -169,11 +187,11 @@ const handleRequest: RequestHandler = async (method, p, signal) => {
     method === "item/fileChange/requestApproval"
   ) {
     const details = method.includes("commandExecution")
-      ? `Команда: ${p.command || "(не указана)"}\nКаталог: ${p.cwd || ""}`
-      : `Изменения файлов: ${p.grantRoot || p.itemId || ""}`;
+      ? localize("Command: {0}\nDirectory: {1}", p.command || localize("(unspecified)"), p.cwd || "")
+      : localize("File changes: {0}", p.grantRoot || p.itemId || "");
     return {
       decision: (await consent(
-        `Codex запрашивает действие.\n${details}\n${p.reason || ""}`,
+        localize("Codex requested an action.\n{0}\n{1}", details, p.reason || ""),
         signal,
       ))
         ? "accept"
@@ -182,7 +200,7 @@ const handleRequest: RequestHandler = async (method, p, signal) => {
   }
   if (method === "item/permissions/requestApproval") {
     const accepted = await consent(
-      `Codex запрашивает дополнительные разрешения на текущий turn.\n${p.reason || ""}\n${JSON.stringify(p.permissions, null, 2)}`,
+      localize("Codex requested additional permissions for the current turn.\n{0}\n{1}", p.reason || "", JSON.stringify(p.permissions, null, 2)),
       signal,
     );
     return {
@@ -203,7 +221,7 @@ const handleRequest: RequestHandler = async (method, p, signal) => {
       }
       let answer: string | undefined;
       if (q.options?.length) {
-        const custom = "Ввести свой ответ";
+        const custom = localize("Enter a custom answer");
         const options: vscode.QuickPickItem[] = [
           ...q.options.map((o: any) => ({
             label: String(o.label),
@@ -236,7 +254,7 @@ const handleRequest: RequestHandler = async (method, p, signal) => {
     return { answers };
   }
   throw new Error(
-    `Flow не поддерживает запрос ${method}. Действие не разрешено автоматически.`,
+    localize("Flow does not support request {0}. The action was not approved automatically.", method),
   );
 };
 
@@ -258,6 +276,7 @@ class FlowController {
   constructor(
     readonly context: vscode.ExtensionContext,
     readonly root: string,
+    localization: Localization,
   ) {
     this.store = new WorkspaceStore(root);
     this.bmadLibrary = new BmadAgentLibrary(this.store);
@@ -310,7 +329,8 @@ class FlowController {
       vscode.Uri.joinPath(context.extensionUri, "dist", "webview.css"),
     );
     const nonce = randomUUID().replaceAll("-", "");
-    webview.html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; font-src ${webview.cspSource};"><link rel="stylesheet" href="${css}"></head><body><div id="root"></div><script nonce="${nonce}" src="${js}"></script></body></html>`;
+    const bootstrap = JSON.stringify(localization).replaceAll("<", "\\u003c");
+    webview.html = `<!doctype html><html lang="${localization.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; font-src ${webview.cspSource};"><link rel="stylesheet" href="${css}"></head><body><div id="root"></div><script nonce="${nonce}" id="flow-localization" type="application/json">${bootstrap}</script><script nonce="${nonce}" src="${js}"></script></body></html>`;
     this.orchestrator.onChange = (run, e) => {
       this.run = run;
       if (e) this.events.push(e);
@@ -361,7 +381,7 @@ class FlowController {
       await this.sendState({ restoreEditor: true });
     } catch (error: any) {
       void vscode.window.showErrorMessage(
-        `Flow: ошибка восстановления: ${error.message}`,
+        localize("Flow could not restore the editor: {0}", error.message),
       );
     }
   }
@@ -372,7 +392,7 @@ class FlowController {
   private editable(): void {
     if (this.orchestrator.active)
       throw new Error(
-        "Запуск активен. Для изменения процесса дождитесь завершения или нажмите Stop.",
+        localize("A run is active. Wait for it to finish or select Stop before editing the process."),
       );
   }
   private async authorizeSkills(w: Workflow | WorkflowGraph): Promise<void> {
@@ -393,7 +413,7 @@ class FlowController {
         } catch {
           if (!permitted.has(absolute))
             throw new Error(
-              `Навык «${n.label}» находится вне проекта: выберите SKILL.md заново через «Навык».`,
+              localize("Skill “{0}” is outside the project. Select its SKILL.md again under Skill.", n.label),
             );
         }
       }
@@ -488,6 +508,23 @@ class FlowController {
       ...(open && { open }),
     });
   }
+  private async setLanguage(language: LanguagePreference): Promise<void> {
+    try {
+      await vscode.workspace.getConfiguration("flow").update(
+        "language",
+        language,
+        vscode.ConfigurationTarget.Global,
+      );
+    } catch {
+      await this.panel.webview.postMessage({
+        type: "languagePreference",
+        language: currentLocalization().preference,
+        error: localize("Could not save the interface language. Try again."),
+      });
+      return;
+    }
+    await this.panel.webview.postMessage({ type: "languagePreference", language });
+  }
   private async message(m: WebviewMessage): Promise<void> {
     let waterfallOpened: true | undefined;
     switch (m.type) {
@@ -496,6 +533,9 @@ class FlowController {
           this.context.workspaceState,
           m.preferences,
         );
+        return;
+      case "setLanguage":
+        await this.setLanguage(m.language);
         return;
       case "ready":
         await this.sendState({ restoreEditor: true });
@@ -570,7 +610,7 @@ class FlowController {
           w.nodes.push({
             id: randomUUID(),
             type: "skill",
-            label: "Тестирование калькулятора",
+            label: localize("Calculator testing"),
             skillPath: relative,
             position: { x: 40, y: 480 },
           });
@@ -588,20 +628,20 @@ class FlowController {
                 {
                   value: "Custom",
                   label: "Custom",
-                  description: "Агенты и связи в произвольном порядке",
+                  description: localize("Agents and connections in any order"),
                 },
                 {
                   value: "Waterfall",
                   label: "Waterfall",
-                  description: "Шесть последовательных этапов",
+                  description: localize("Six sequential stages"),
                 },
                 {
                   value: "preset",
-                  label: "Из пресета…",
-                  description: "Каталог готовых схем Custom",
+                  label: localize("From a preset…"),
+                  description: localize("Catalog of ready-made Custom graphs"),
                 },
               ],
-              { title: "Шаблон процесса Flow" },
+              { title: localize("Flow process template") },
             )
           )?.value;
         if (!template) return;
@@ -623,14 +663,14 @@ class FlowController {
       case "save":
         this.editable();
         this.workflow = await this.store.saveWorkflow(m.workflow);
-        void vscode.window.showInformationMessage("Flow: процесс сохранён.");
+        void vscode.window.showInformationMessage(localize("Flow: process saved."));
         break;
       case "saveGraph": {
         this.editable();
         const graph = await this.store.saveGraph(m.graph);
         await this.panel.webview.postMessage({ type: "graphSaved", graph });
         void vscode.window.showInformationMessage(
-          "Flow: процесс Custom сохранён.",
+          localize("Flow: Custom process saved."),
         );
         return;
       }
@@ -638,12 +678,12 @@ class FlowController {
         const copy = WorkflowSchema.parse({
           ...m.workflow,
           id: randomUUID(),
-          name: `${m.workflow.name} — копия`,
+          name: localize("{0} — copy", m.workflow.name),
         });
         await this.store.saveWorkflow(copy);
         if (this.orchestrator.active) {
           void vscode.window.showInformationMessage(
-            "Копия сохранена. Её можно открыть для следующего запуска после завершения текущего.",
+            localize("The copy was saved. You can open it for the next run when the current run finishes."),
           );
           return;
         }
@@ -673,7 +713,7 @@ class FlowController {
               id,
             })),
           ],
-          { title: "Открыть процесс Flow" },
+          { title: localize("Open a Flow process") },
         );
         if (!choice) return;
         if (choice.format === "custom") {
@@ -690,8 +730,8 @@ class FlowController {
         this.editable();
         const files = await vscode.window.showOpenDialog({
           canSelectMany: false,
-          filters: { "Процесс Flow": ["json"] },
-          title: "Выберите схему Flow",
+          filters: { [localize("Flow process")]: ["json"] },
+          title: localize("Select a Flow graph"),
         });
         if (!files?.[0]) return;
         const file = files[0].fsPath;
@@ -710,7 +750,7 @@ class FlowController {
         this.run = undefined;
         this.events = [];
         void vscode.window.showInformationMessage(
-          "Flow: импортировано. Повторно выберите навыки и локальные иконки.",
+          localize("Flow: import complete. Select local skills and icons again."),
         );
         break;
       }
@@ -718,8 +758,8 @@ class FlowController {
         this.editable();
         const files = await vscode.window.showOpenDialog({
           canSelectMany: false,
-          filters: { "Агент BMAD": ["md"] },
-          title: "Выберите SKILL.md агента BMAD",
+          filters: { [localize("BMAD agent")]: ["md"] },
+          title: localize("Select the BMAD agent SKILL.md"),
         });
         if (!files?.[0]) return;
         await this.panel.webview.postMessage(
@@ -731,8 +771,8 @@ class FlowController {
         this.editable();
         const files = await vscode.window.showOpenDialog({
           canSelectMany: false,
-          filters: { "Навык BMAD": ["md"] },
-          title: "Выберите SKILL.md навыка BMAD",
+          filters: { [localize("BMAD skill")]: ["md"] },
+          title: localize("Select the BMAD skill SKILL.md"),
         });
         if (!files?.[0]) return;
         await this.panel.webview.postMessage(
@@ -755,14 +795,14 @@ class FlowController {
             preview: result.preview,
           });
           void vscode.window.showWarningMessage(
-            "Навык BMAD изменился после предпросмотра. Выберите его заново.",
+            localize("The BMAD skill changed after preview. Select it again."),
           );
           return;
         }
         void vscode.window.showInformationMessage(
           m.replaceId
-            ? "Flow: запись навыка BMAD обновлена."
-            : "Flow: навык BMAD доступен в инспекторе.",
+            ? localize("Flow: BMAD skill entry updated.")
+            : localize("Flow: the BMAD skill is available in the inspector."),
         );
         break;
       }
@@ -778,14 +818,14 @@ class FlowController {
             preview: result.preview,
           });
           void vscode.window.showWarningMessage(
-            "Пакет BMAD изменился после предпросмотра. Выберите его заново.",
+            localize("The BMAD package changed after preview. Select it again."),
           );
           return;
         }
         void vscode.window.showInformationMessage(
           m.replaceId
-            ? "Flow: запись агента BMAD обновлена."
-            : "Flow: агент BMAD доступен в библиотеке.",
+            ? localize("Flow: BMAD agent entry updated.")
+            : localize("Flow: the BMAD agent is available in the library."),
         );
         break;
       }
@@ -818,13 +858,13 @@ class FlowController {
         this.editable();
         const files = await vscode.window.showOpenDialog({
           canSelectMany: false,
-          filters: { Навык: ["md"] },
-          title: "Выберите SKILL.md",
+          filters: { [localize("Skill")]: ["md"] },
+          title: localize("Select SKILL.md"),
         });
         if (!files?.[0]) return;
         const selected = files[0].fsPath;
         if (path.basename(selected) !== "SKILL.md")
-          throw new Error("Выберите файл с именем SKILL.md.");
+          throw new Error(localize("Select a file named SKILL.md."));
         const relative = path.relative(this.root, selected);
         const skillPath = relative.startsWith("..") ? selected : relative;
         const label = path.basename(path.dirname(selected));
@@ -875,7 +915,7 @@ class FlowController {
         this.editable();
         const files = await vscode.window.showOpenDialog({
           canSelectMany: false,
-          filters: { Иконки: ["png", "webp"] },
+          filters: { [localize("Icons")]: ["png", "webp"] },
         });
         if (!files?.[0]) return;
         const character = await new CharacterRepository(this.store).import(
@@ -902,11 +942,11 @@ class FlowController {
         const node = w.nodes.find(
           (n): n is AgentNode => n.id === m.nodeId && n.type === "agent",
         );
-        if (!node) throw new Error("Выберите агента.");
+        if (!node) throw new Error(localize("Select an agent."));
         const stage = methodologies[w.methodologyId]?.stages.find(
           (s) => s.id === node.stageId,
         );
-        if (!stage) throw new Error("Неизвестный этап.");
+        if (!stage) throw new Error(localize("Unknown stage."));
         await installAgents(this.context, this.root, false);
         const prompt = compilePrompt(
           w,
@@ -924,8 +964,8 @@ class FlowController {
         });
         await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
         const choice = await vscode.window.showInformationMessage(
-          "Предпросмотр: ID и входы будут заполнены при запуске.",
-          "Копировать",
+          localize("Preview: IDs and inputs are filled in when the run starts."),
+          localize("Copy"),
         );
         if (choice) await vscode.env.clipboard.writeText(prompt);
         return;
@@ -970,10 +1010,10 @@ class FlowController {
             ? (await this.store.history()).find((r) => r.id === m.runId)
             : undefined;
         if (m.type === "startFrom" && m.runId && !previous)
-          throw new Error("Исходный запуск не найден.");
+          throw new Error(localize("The original run was not found."));
         if (previous && !previous.execution)
           void vscode.window.showWarningMessage(
-            "Параметры исходного запуска не сохранены. Повтор использует наследование настроек Codex.",
+            localize("The original run parameters were not saved. This retry inherits the Codex settings."),
           );
         await this.preflight(this.workflow);
         await this.store.saveWorkflow(this.workflow);
@@ -1004,16 +1044,16 @@ class FlowController {
         const previous = (await this.store.history()).find(
           (r) => r.id === m.runId,
         );
-        if (!previous) throw new Error("Запуск не найден.");
+        if (!previous) throw new Error(localize("Run not found."));
         if (previous.snapshot.schemaVersion !== 1)
-          throw new Error("Для Custom запустите граф целиком.");
+          throw new Error(localize("For Custom, run the whole graph."));
         const details = previous.execution
           ? undefined
-          : "Параметры исходного запуска не сохранены. Профиль выполнения наследует настройки Codex.";
+          : localize("The original run parameters were not saved. The execution profile inherits the Codex settings.");
         const choice = await vscode.window.showWarningMessage(
-          "Повтор создаст ревизию. Последующие результаты станут неактуальными. Уже внесённые изменения сохранятся.",
+          localize("Retrying creates a revision. Later results become stale. Existing changes are kept."),
           { modal: true, detail: details },
-          "Создать ревизию",
+          localize("Create revision"),
         );
         if (!choice) return;
         this.workflow = previous.snapshot;
@@ -1055,7 +1095,7 @@ class FlowController {
         return;
       }
       default:
-        throw new Error("Неизвестная команда.");
+        throw new Error(localize("Unknown command."));
     }
     await this.context.workspaceState.update("flow.editorDraft", this.workflow);
     await this.sendState({ waterfallOpened });
@@ -1100,7 +1140,7 @@ class FlowController {
       const catalog = await this.sendCodexModels();
       const issue = catalog
         ? (catalog.error ?? executionProfileIssue(profile, catalog.models))
-        : "Каталог моделей Codex недоступен.";
+        : localize("The Codex model catalog is unavailable.");
       if (issue) return fail(issue);
     }
     try {
@@ -1110,7 +1150,7 @@ class FlowController {
       );
     } catch {
       return fail(
-        "Не удалось сохранить профиль выполнения. Повторите попытку.",
+        localize("Could not save the execution profile. Try again."),
       );
     }
     await this.panel.webview.postMessage({

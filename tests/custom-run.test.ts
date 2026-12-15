@@ -176,7 +176,7 @@ test("Custom reports a missing BMAD agent before starting any nodes", async (t) 
   });
   const run = await new RunOrchestrator(store, runtime).startCustom(workflow);
   assert.equal(run.status, "failed");
-  assert.match(run.error ?? "", /агент BMAD недоступен/);
+  assert.match(run.error ?? "", /BMAD agent is unavailable/);
   assert.equal(started, 0);
 });
 
@@ -223,7 +223,7 @@ test(
       await Promise.all(
         ["root", "independent"].map((id) => gates.get(id)!.started.promise),
       );
-      await assert.rejects(orchestrator.startCustom(input), /уже выполняется/);
+      await assert.rejects(orchestrator.startCustom(input), /already running/);
       assert.equal(calls.size, 2);
 
       gates.get("root")!.finished.release();
@@ -334,7 +334,7 @@ test(
           ],
         ),
       ),
-      /Цикл/,
+      /Cycle/,
     );
     assert.deepEqual(await store.history(), []);
     const pending = orchestrator.startCustom(

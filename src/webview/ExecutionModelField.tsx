@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React, { useId, useRef } from "react";
 import type { CodexModelCatalog } from "./CodexModelSettings";
 
@@ -27,18 +28,18 @@ export function ExecutionModelField({
   const unavailable = missing && models !== undefined;
   let status: string | undefined;
   if (catalog === "loading") {
-    status = "Загрузка моделей Codex…";
+    status = localize("Loading Codex models…");
   } else if (error) {
     status = error;
   } else if (unavailable) {
-    status = "Модель недоступна. Выберите доступную модель или наследование.";
+    status = localize("This model is unavailable. Choose an available model or inherit the defaults.");
   } else if (!models?.length) {
-    status = "Codex не вернул доступных моделей.";
+    status = localize("Codex returned no available models.");
   }
 
   return (
     <>
-      <label htmlFor={fieldId}>Модель</label>
+      <label htmlFor={fieldId}>{localize("Model")}</label>
       <select
         ref={select}
         id={fieldId}
@@ -48,11 +49,11 @@ export function ExecutionModelField({
         disabled={disabled}
         onChange={(event) => onChange(event.currentTarget.value || undefined)}
       >
-        <option value="">Наследовать</option>
+        <option value="">{localize("Inherit")}</option>
         {missing && (
           <option value={modelId} disabled>
             {modelId}
-            {unavailable && " (недоступна)"}
+            {unavailable && localize(" (unavailable)")}
           </option>
         )}
         {models?.map((model) => (
@@ -63,8 +64,7 @@ export function ExecutionModelField({
       </select>
       <div id={helpId}>
         {modelId && (
-          <p className="muted">
-            ID модели <code>{modelId}</code>
+          <p className="muted">{localize("Model ID") + " "}<code>{modelId}</code>
           </p>
         )}
         <div role="status">
@@ -83,9 +83,7 @@ export function ExecutionModelField({
             select.current?.focus();
             onRetry();
           }}
-        >
-          Повторить
-        </button>
+        >{localize("Retry")}</button>
       )}
     </>
   );

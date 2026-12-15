@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import { z } from "zod";
 import { WorkflowSchema, validateWorkflow } from "./model";
 import { CodexModelOverrideSchema } from "./codex-models";
@@ -17,7 +18,7 @@ const label = z
   .max(200)
   .refine(
     (value) => value.trim().length > 0,
-    "Значение не должно быть пустым.",
+    () => ({ message: localize("The value must not be empty.") }),
   );
 const position = z
   .object({ x: z.number().finite(), y: z.number().finite() })
@@ -41,7 +42,7 @@ export const GraphAgentNodeSchema = z
       .max(MAX_ASSIGNED_BMAD_SKILLS)
       .refine(
         (ids) => new Set(ids).size === ids.length,
-        "Навыки BMAD должны быть уникальными.",
+        () => ({ message: localize("BMAD skills must be unique.") }),
       )
       .optional(),
     // Retained as an optional migration hint, never an execution order or role rule.
@@ -96,7 +97,7 @@ export function createCustomWorkflow(newId: () => string): WorkflowGraph {
   return {
     schemaVersion: WORKFLOW_GRAPH_VERSION,
     id: newId(),
-    name: "Пользовательский процесс",
+    name: localize("Custom process"),
     task: "",
     manualApproval: false,
     nodes: [],
@@ -152,7 +153,7 @@ export function validateWorkflowGraph(value: unknown): GraphValidation {
     if (nodes.has(node.id)) {
       diagnostics.push({
         code: "duplicate-node-id",
-        message: `Узел №${index + 1} («${node.label}»): ID «${node.id}» уже используется другим узлом.`,
+        message: localize("Node #{0} (“{1}”): ID “{2}” is already used by another node.", index + 1, node.label, node.id),
         nodeIds: [node.id],
         edgeIds: [],
         path: ["nodes", index, "id"],
@@ -164,7 +165,7 @@ export function validateWorkflowGraph(value: unknown): GraphValidation {
     if (edgeIds.has(edge.id)) {
       diagnostics.push({
         code: "duplicate-edge-id",
-        message: `Связь №${index + 1}: ID «${edge.id}» уже используется другой связью.`,
+        message: localize("Edge #{0}: ID “{1}” is already used by another edge.", index + 1, edge.id),
         nodeIds: [edge.source, edge.target],
         edgeIds: [edge.id],
         path: ["edges", index, "id"],
@@ -177,7 +178,7 @@ export function validateWorkflowGraph(value: unknown): GraphValidation {
     if (previous !== undefined) {
       diagnostics.push({
         code: "duplicate-edge",
-        message: `Связи «${previous}» и «${edge.id}» повторяют ${edge.source} → ${edge.target}.`,
+        message: localize("Edges “{0}” and “{1}” duplicate {2} → {3}.", previous, edge.id, edge.source, edge.target),
         nodeIds: [edge.source, edge.target],
         edgeIds: [previous, edge.id],
       });
@@ -189,7 +190,7 @@ export function validateWorkflowGraph(value: unknown): GraphValidation {
     if (missing.length) {
       diagnostics.push({
         code: "missing-node",
-        message: `Связь «${edge.id}» ссылается на отсутствующие узлы: ${[...new Set(missing)].join(", ")}.`,
+        message: localize("Edge “{0}” references missing nodes: {1}.", edge.id, [...new Set(missing)].join(", ")),
         nodeIds: [...new Set(missing)],
         edgeIds: [edge.id],
       });
@@ -197,7 +198,7 @@ export function validateWorkflowGraph(value: unknown): GraphValidation {
     if (edge.source === edge.target) {
       diagnostics.push({
         code: "self-edge",
-        message: `Связь «${edge.id}» соединяет узел «${edge.source}» с самим собой.`,
+        message: localize("Edge “{0}” connects node “{1}” to itself.", edge.id, edge.source),
         nodeIds: [edge.source],
         edgeIds: [edge.id],
       });
@@ -211,7 +212,7 @@ export function validateWorkflowGraph(value: unknown): GraphValidation {
     if (!validTypes) {
       diagnostics.push({
         code: "invalid-edge-type",
-        message: `Связь «${edge.id}»: ${edge.type === "depends-on" ? "зависимость соединяет только агентов" : "навык присоединяется в направлении навык → агент"}.`,
+        message: localize("Edge “{0}”: {1}.", edge.id, edge.type === "depends-on" ? localize("a dependency can only connect agents") : localize("attach a skill in the skill → agent direction")),
         nodeIds: [source.id, target.id],
         edgeIds: [edge.id],
       });
@@ -236,7 +237,7 @@ export function validateWorkflowGraphForRun(value: unknown): GraphValidation {
   if (!agents.length)
     diagnostics.push({
       code: "empty-agent-list",
-      message: "Добавьте хотя бы одного агента для запуска.",
+      message: localize("Add at least one agent to run the process."),
       nodeIds: [],
       edgeIds: [],
       path: ["nodes"],
@@ -244,7 +245,7 @@ export function validateWorkflowGraphForRun(value: unknown): GraphValidation {
   if (!result.graph.task.trim())
     diagnostics.push({
       code: "missing-project-task",
-      message: "Укажите общую задачу.",
+      message: localize("Enter the overall task."),
       nodeIds: [],
       edgeIds: [],
       path: ["task"],
@@ -253,7 +254,7 @@ export function validateWorkflowGraphForRun(value: unknown): GraphValidation {
     if (!agent.task.trim())
       diagnostics.push({
         code: "missing-agent-task",
-        message: `Агент «${agent.label}» (${agent.id}): укажите задачу.`,
+        message: localize("Agent “{0}” ({1}): enter a task.", agent.label, agent.id),
         nodeIds: [agent.id],
         edgeIds: [],
       });
@@ -281,17 +282,18 @@ function schemaDiagnostic(value: unknown, issue: z.ZodIssue): GraphDiagnostic {
   );
   const id = entityId.success ? entityId.data : undefined;
   const location = isEntity
-    ? `${collection === "nodes" ? "Узел" : "Связь"} №${index + 1}${id ? ` («${id}»)` : ""}`
-    : "Схема Custom";
+    ? localize("{0} #{1}", collection === "nodes" ? localize("Node") : localize("Edge"), index + 1) +
+      (id ? localize(" (“{0}”)", id) : "")
+    : localize("Custom graph");
   const field = (isEntity ? issue.path.slice(2) : issue.path).join(".");
   const detail =
     field === "schemaVersion"
-      ? `ожидается версия ${WORKFLOW_GRAPH_VERSION}.`
+      ? localize("expected version {0}.", WORKFLOW_GRAPH_VERSION)
       : issue.message;
 
   return {
     code: "schema-invalid",
-    message: `${location}${field ? `, поле «${field}»` : ""}: ${detail}`,
+    message: `${location}${field ? localize(", field “{0}”", field) : ""}: ${detail}`,
     nodeIds: id && collection === "nodes" ? [id] : [],
     edgeIds: id && collection === "edges" ? [id] : [],
     path: issue.path,
@@ -345,7 +347,7 @@ function findCycles(
     );
     diagnostics.push({
       code: "cycle",
-      message: `Цикл между узлами ${component.join(", ")}. Проверьте связи ${cycleEdges.map((edge) => edge.id).join(", ")}.`,
+      message: localize("Cycle between nodes {0}. Check edges {1}.", component.join(", "), cycleEdges.map((edge) => edge.id).join(", ")),
       nodeIds: component,
       edgeIds: cycleEdges.map((edge) => edge.id),
     });
@@ -361,7 +363,7 @@ function findCycles(
 export function graphFromWaterfall(value: unknown): WorkflowGraph {
   const workflow = WorkflowSchema.parse(value);
   if (workflow.methodologyId !== "waterfall") {
-    throw new Error("Ожидается процесс Waterfall версии 1.");
+    throw new Error(localize("A version 1 Waterfall process is expected."));
   }
   const errors = validateWorkflow(workflow, false);
   if (errors.length) throw new Error(errors.join("\n"));

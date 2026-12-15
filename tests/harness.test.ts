@@ -69,10 +69,10 @@ test(
         configured,
       );
       assert.match(codexCatalogError({ code: "ENOENT" }), /flow\.codexPath/);
-      assert.match(codexCatalogError({ code: -32601 }), /Обновите Codex/);
+      assert.match(codexCatalogError({ code: -32601 }), /Update Codex/);
       assert.match(
         codexCatalogError({ code: "ETIMEDOUT" }),
-        /не ответил вовремя/,
+        /did not respond in time/,
       );
     } finally {
       await fs.rm(tmp, { recursive: true, force: true });
@@ -301,7 +301,7 @@ test("T10 adapter: incomplete telemetry recovers in same attempt and returns res
   const output = await execute(rpc, (e) => events.push(e));
   assertCompleted(output);
   assert.equal(rpc.turns, 3);
-  assert.ok(events.some((e) => e.message.includes("проверку артефактов")));
+  assert.ok(events.some((e) => e.message.includes("checked against the artifacts")));
   assert.equal(
     rpc.requests.some((r) => r.method === "turn/interrupt"),
     false,
@@ -460,7 +460,7 @@ test("Codex gives a stage error for an unavailable model or effort before openin
     );
     assert.equal(outcome.status, "failed");
     assert.equal(outcome.error.feature, feature);
-    assert.match(outcome.error.message, /недоступ/);
+    assert.match(outcome.error.message, /unavailable/);
     assert.deepEqual(
       rpc.requests.map(({ method }) => method),
       ["model/list"],

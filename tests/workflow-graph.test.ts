@@ -79,7 +79,7 @@ test("Custom can run arbitrary roles even with the legacy methodology label", ()
   legacy.nodes.pop();
   assert.ok(
     validateWorkflow(legacy, false).includes(
-      "Нужно ровно шесть агентов Waterfall.",
+      "Waterfall requires exactly six agents.",
     ),
   );
 });
@@ -159,7 +159,7 @@ test("missing endpoints and self references include stable node and edge identif
   assert.deepEqual(diagnostics(graph, "missing-node")[0], {
     code: "missing-node",
     message:
-      "Связь «research-deliver» ссылается на отсутствующие узлы: missing-source, missing-target.",
+      "Edge “research-deliver” references missing nodes: missing-source, missing-target.",
     nodeIds: ["missing-source", "missing-target"],
     edgeIds: ["research-deliver"],
   });
@@ -248,12 +248,12 @@ test("unknown versions, corrupt fields and unsafe size limits fail structural pa
   const [issue] = diagnostics(damaged, "schema-invalid");
   assert.deepEqual(issue.path, ["nodes", 0, "role"]);
   assert.deepEqual(issue.nodeIds, ["research"]);
-  assert.match(issue.message, /Узел №1.*research.*role/);
+  assert.match(issue.message, /Node #1.*research.*role/);
   const [invalidVersion] = diagnostics(
     { ...graph, schemaVersion: 3 },
     "schema-invalid",
   );
-  assert.match(invalidVersion.message, /ожидается версия 2/);
+  assert.match(invalidVersion.message, /expected version 2/);
   assert.equal(
     WorkflowGraphSchema.safeParse({
       ...graph,
@@ -347,7 +347,7 @@ test("workflow data model exposes custom nodes and directed dependencies", () =>
   assert.equal(model.getNode("start"), model.graph.nodes[0]);
   const left = model.getNode("left");
   assert.equal(left?.type, "agent");
-  assert.equal(left.role, "UX специалист");
+  assert.equal(left.role, "UX specialist");
   assert.equal(model.getNode("unknown"), undefined);
   assert.deepEqual(
     model.getDependencies("left").map((edge) => edge.id),

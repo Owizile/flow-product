@@ -1,16 +1,16 @@
 {
   "schemaVersion": 2,
   "id": "independent-example",
-  "name": "Независимые агенты",
-  "task": "Проверяемый пример пользовательского процесса",
+  "name": "Independent agents",
+  "task": "A runnable example of a Custom process",
   "manualApproval": false,
   "nodes": [
     {
       "id": "research",
       "type": "agent",
-      "label": "Исследование",
-      "role": "Исследователь продукта",
-      "task": "Выполнить задачу своей роли",
+      "label": "Research",
+      "role": "Product researcher",
+      "task": "Complete the task for your role",
       "position": {
         "x": 0,
         "y": 0
@@ -20,9 +20,9 @@
     {
       "id": "review",
       "type": "agent",
-      "label": "Проверка",
-      "role": "Независимый эксперт",
-      "task": "Выполнить задачу своей роли",
+      "label": "Review",
+      "role": "Independent reviewer",
+      "task": "Complete the task for your role",
       "position": {
         "x": 350,
         "y": 0

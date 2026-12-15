@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React from "react";
 import {
   MAX_ASSIGNED_BMAD_SKILLS,
@@ -22,8 +23,8 @@ export function BmadSkillAssignment({
   const available = skills.filter(({ id }) => !assigned.includes(id));
   return (
     <fieldset className="bmad-skill-assignment">
-      <legend>Навыки BMAD</legend>
-      {assigned.length === 0 && <p className="muted">Навыки не назначены</p>}
+      <legend>{localize("BMAD skills")}</legend>
+      {assigned.length === 0 && <p className="muted">{localize("No skills assigned")}</p>}
       {issue && <p role="status">{issue}</p>}
       {assigned.length > 0 && (
         <ul>
@@ -31,7 +32,7 @@ export function BmadSkillAssignment({
             const name = skills.find((skill) => skill.id === id)?.name;
             return (
               <li key={id}>
-                <span>{name ?? "Навык отсутствует в библиотеке"}</span>
+                <span>{name ?? localize("This skill is missing from the library")}</span>
                 <button
                   type="button"
                   className="quiet"
@@ -40,20 +41,16 @@ export function BmadSkillAssignment({
                     onChange(assigned.filter((item) => item !== id))
                   }
                   aria-label={
-                    name ? "Снять навык " + name : "Снять отсутствующий навык"
+                    name ? localize("Unassign skill ") + name : localize("Unassign missing skill")
                   }
-                >
-                  Снять
-                </button>
+                >{localize("Unassign")}</button>
               </li>
             );
           })}
         </ul>
       )}
       {available.length > 0 && assigned.length < MAX_ASSIGNED_BMAD_SKILLS && (
-        <label>
-          Назначить навык
-          <select
+        <label>{localize("Assign skill")}<select
             value=""
             disabled={locked}
             onChange={(event) => {
@@ -61,7 +58,7 @@ export function BmadSkillAssignment({
                 onChange([...assigned, event.target.value]);
             }}
           >
-            <option value="">Не выбран</option>
+            <option value="">{localize("None selected")}</option>
             {available.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
@@ -75,9 +72,7 @@ export function BmadSkillAssignment({
         className="quiet"
         disabled={locked}
         onClick={onImport}
-      >
-        Импортировать навык BMAD
-      </button>
+      >{localize("Import BMAD skill")}</button>
     </fieldset>
   );
 }

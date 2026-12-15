@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { randomUUID } from "node:crypto";
 import { RpcClient } from "./rpc";
 import { CODEX_DEFAULT_PROVIDER } from "../shared/codex-models";
@@ -94,12 +95,12 @@ export class CodexAdapter implements ToolAdapter {
     if (model && model.providerId !== CODEX_DEFAULT_PROVIDER)
       return unsupported(
         "modelSelection",
-        "Flow использует провайдер из настроек Codex.",
+        localize("Flow uses the provider from the Codex settings."),
       );
     if (input.allowDelegation === false)
       return unsupported(
         "delegation",
-        "Codex не позволяет отключить делегирование для отдельного запуска Flow.",
+        localize("Codex cannot disable delegation for an individual Flow run."),
       );
 
     let rpc: RpcClient;
@@ -110,7 +111,7 @@ export class CodexAdapter implements ToolAdapter {
         status: "failed",
         error: {
           code: "execution_failed",
-          message: "Не удалось создать сессию Codex.",
+          message: localize("Could not create a Codex session."),
         },
         sawSubagent: false,
       };
@@ -156,7 +157,7 @@ export class CodexAdapter implements ToolAdapter {
       } catch {
         fail(
           "transport_interrupted",
-          "Не удалось подтвердить прерывание Codex.",
+          localize("Could not confirm Codex interruption."),
         );
       }
     };
@@ -221,7 +222,7 @@ export class CodexAdapter implements ToolAdapter {
         else
           fail(
             "transport_interrupted",
-            "Остановка всех дочерних агентов не подтверждена.",
+            localize("Stopping every child agent could not be confirmed."),
           );
         return;
       }
@@ -230,7 +231,7 @@ export class CodexAdapter implements ToolAdapter {
         recoveryTurns++;
         send(
           "running",
-          "Продолжаем текущий этап: собираем готовые артефакты и результаты субагентов.",
+          localize("Continuing the current stage to collect available artifacts and subagent results."),
         );
         await startTurn(
           `Continue the SAME Flow stage and attempt, preserving all identifiers and the artifact directory from the original task. Recovery ${recoveryTurns}/2. The previous turn ended ${result ? "without complete child lifecycle telemetry" : "without a valid final JSON result"}. Known agents requiring reconciliation: ${JSON.stringify(pending)}. Check their actual status, wait for any active agents and collect their results. Reuse files and reports already generated; do not redo finished work, launch later stages, or spawn replacement agents just to recreate artifacts. If work is unfinished, ask the existing agents to finish it. Inspect the mandatory reports in the original attempt directory and return one complete StageResult JSON with actual checks and evidence. Do not claim checks passed solely because reports exist. If agents are already idle or closed, do not wait for missing historical notifications: return the collected result.`,
@@ -241,45 +242,45 @@ export class CodexAdapter implements ToolAdapter {
       if ([...activeChildren].some((c) => !terminalChildren.has(c))) {
         fail(
           "transport_interrupted",
-          "Субагенты ещё работают после продолжения этапа. Готовые файлы сохранены; этап можно продолжить повторным запуском.",
+          localize("Subagents are still running after the stage resumed. Existing files are saved, and the stage can be resumed by retrying."),
         );
         return;
       }
       if (!result) {
         fail(
           "invalid_result",
-          "Codex не вернул корректный StageResult JSON после продолжения этапа.",
+          localize("Codex did not return valid StageResult JSON after resuming the stage."),
         );
         return;
       }
       if (pending.length)
         send(
           "message",
-          "События завершения части субагентов недоступны. Полученный StageResult передан на проверку артефактов и критериев этапа.",
+          localize("Completion events are unavailable for some subagents. The StageResult will be checked against the artifacts and stage criteria."),
         );
       settle({ status: "completed", result, sawSubagent });
     };
     rpc.onDisconnect = (error) => {
-      const message = `Соединение с Codex потеряно. ${error.message}`;
+      const message = localize("Lost the connection to Codex. {0}", error.message);
       send("disconnected", message);
       fail("transport_interrupted", message);
     };
     rpc.onRequest = async (method, p) => {
-      if (!relevant(p)) throw new Error("Запрос другой сессии.");
+      if (!relevant(p)) throw new Error(localize("The request belongs to a different session."));
       const isInput =
         method === "item/tool/requestUserInput" ||
         method === "mcpServer/elicitation/request";
       send(
         isInput ? "waiting_input" : "waiting_approval",
         isInput
-          ? "Codex ожидает ответ пользователя."
-          : "Codex ожидает разрешение.",
+          ? localize("Codex is waiting for your input.")
+          : localize("Codex is waiting for approval."),
       );
       try {
         return await this.handleRequest(method, p, signal);
       } finally {
         if (!signal.aborted)
-          send("running", "Ожидание пользователя завершено.");
+          send("running", localize("The wait for user input ended."));
       }
     };
     rpc.onNotification = (method, p) => {
@@ -304,9 +305,9 @@ export class CodexAdapter implements ToolAdapter {
       if (method === "thread/status/changed" && p.threadId === threadId) {
         const flags: string[] = p.status?.activeFlags || [];
         if (flags.includes("waitingOnApproval"))
-          send("waiting_approval", "Ожидание разрешения среды.");
+          send("waiting_approval", localize("Waiting for environment approval."));
         else if (flags.includes("waitingOnUserInput"))
-          send("waiting_input", "Ожидание пользовательского ввода.");
+          send("waiting_input", localize("Waiting for user input."));
       }
       const item = p.item;
       if ((method === "item/started" || method === "item/completed") && item) {
@@ -319,11 +320,11 @@ export class CodexAdapter implements ToolAdapter {
             terminalChildren.add(item.agentThreadId);
           send(
             "subagent",
-            `Субагент: ${item.kind}`,
+            localize("Subagent: {0}", item.kind),
             `${p.threadId}:${item.id}:${method}`,
           );
           if (item.kind === "started" || item.kind === "interacted")
-            send("running", "Наблюдается работа субагента.");
+            send("running", localize("Subagent activity detected."));
         }
         if (item.type === "collabAgentToolCall") {
           if (item.tool === "spawnAgent")
@@ -335,7 +336,7 @@ export class CodexAdapter implements ToolAdapter {
             item.tool === "spawnAgent" &&
             (item.receiverThreadIds || []).length
           )
-            send("running", "Субагент создан; наблюдается выполнение.");
+            send("running", localize("A subagent has started working."));
           for (const [child, state] of Object.entries(
             item.agentsStates || {},
           ) as Array<[string, any]>)
@@ -349,7 +350,7 @@ export class CodexAdapter implements ToolAdapter {
               terminalChildren.delete(child);
           send(
             "subagent",
-            `Делегирование: ${item.tool} (${item.status})`,
+            localize("Delegation: {0} ({1})", item.tool, item.status),
             `${p.threadId}:${item.id}:${method}`,
           );
         }
@@ -372,8 +373,8 @@ export class CodexAdapter implements ToolAdapter {
         send(
           "message",
           p.willRetry
-            ? "Codex сообщил об ошибке подключения; выполняется повтор."
-            : "Codex сообщил об ошибке выполнения.",
+            ? localize("Codex reported a connection error and is retrying.")
+            : localize("Codex reported an execution error."),
         );
       if (
         method === "turn/completed" &&
@@ -388,10 +389,10 @@ export class CodexAdapter implements ToolAdapter {
           else
             fail(
               "transport_interrupted",
-              "Turn прерван; остановка всех дочерних агентов не подтверждена.",
+              localize("The turn was interrupted. Stopping every child agent could not be confirmed."),
             );
         } else if (p.turn.status === "failed")
-          fail("execution_failed", "Codex завершился с ошибкой.");
+          fail("execution_failed", localize("Codex exited with an error."));
         else if (
           stopping &&
           [...children].every((c) => terminalChildren.has(c))
@@ -400,12 +401,12 @@ export class CodexAdapter implements ToolAdapter {
         else if (stopping)
           fail(
             "transport_interrupted",
-            "Остановка дочернего агента не подтверждена.",
+            localize("Stopping the child agent could not be confirmed."),
           );
         else {
           turnId = "";
           void finishTurn().catch(() =>
-            fail("execution_failed", "Не удалось продолжить этап Codex."),
+            fail("execution_failed", localize("Could not resume the Codex stage.")),
           );
         }
       }
@@ -414,7 +415,7 @@ export class CodexAdapter implements ToolAdapter {
       void interrupt();
       fail(
         "transport_interrupted",
-        "Превышено время этапа; итог работы не подтверждён.",
+        localize("The stage timed out before its result could be confirmed."),
       );
     }, this.timeoutMs);
     try {
@@ -433,7 +434,7 @@ export class CodexAdapter implements ToolAdapter {
         if (!selected)
           return unsupported(
             "modelSelection",
-            `Модель «${model.modelId}» недоступна в Codex. Выберите доступную модель или наследование.`,
+            localize("Model “{0}” is unavailable in Codex. Choose an available model or inherit the defaults.", model.modelId),
           );
         if (
           model.reasoningEffort &&
@@ -441,7 +442,7 @@ export class CodexAdapter implements ToolAdapter {
         )
           return unsupported(
             "reasoningEffort",
-            `Уровень рассуждений «${model.reasoningEffort}» недоступен для модели «${model.modelId}».`,
+            localize("Reasoning effort “{0}” is unavailable for model “{1}”.", model.reasoningEffort, model.modelId),
           );
       }
       // Native child creation requires a persisted parent rollout in this Codex version.
@@ -454,11 +455,11 @@ export class CodexAdapter implements ToolAdapter {
       });
       threadId = start.thread.id;
       if (signal.aborted) return cancelled();
-      send("message", "Сессия Codex создана; ожидается запуск субагента.");
+      send("message", localize("Codex session created. Waiting for the subagent to start."));
       await startTurn(input.prompt);
       return await done;
     } catch {
-      fail("execution_failed", "Не удалось запустить сеанс Codex.");
+      fail("execution_failed", localize("Could not start the Codex session."));
       return await done;
     } finally {
       clearTimeout(timeout);

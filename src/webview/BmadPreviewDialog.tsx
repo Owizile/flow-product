@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React, { useEffect, useRef, useState } from "react";
 import type {
   BmadPreviewResult,
@@ -50,8 +51,8 @@ export function BmadPreviewDialog(
       <header>
         <h2 id="bmad-preview-heading">
           {props.kind === "agent"
-            ? "Предпросмотр агента BMAD"
-            : "Предпросмотр навыка BMAD"}
+            ? localize("BMAD agent preview")
+            : localize("BMAD skill preview")}
         </h2>
         <div className="bmad-preview-actions">
           {onImport && (
@@ -61,15 +62,15 @@ export function BmadPreviewDialog(
               }
               onClick={() => onImport(selected?.id)}
             >
-              {hasConflict ? "Обновить запись" : "Добавить в библиотеку"}
+              {hasConflict ? localize("Update entry") : localize("Add to library")}
             </button>
           )}
           <button
             onClick={onClose}
             ref={hasConflict ? keepCurrent : undefined}
-            aria-label={hasConflict ? undefined : "Закрыть предпросмотр BMAD"}
+            aria-label={hasConflict ? undefined : localize("Close BMAD preview")}
           >
-            {hasConflict ? "Сохранить текущую запись" : "Закрыть"}
+            {hasConflict ? localize("Keep current entry") : localize("Close")}
           </button>
         </div>
       </header>
@@ -80,7 +81,7 @@ export function BmadPreviewDialog(
             <p>{agent?.title ?? skill?.description}</p>
             {agent && (
               <dl>
-                <dt>Роль</dt>
+                <dt>{localize("Role")}</dt>
                 <dd>{agent.role}</dd>
               </dl>
             )}
@@ -88,7 +89,7 @@ export function BmadPreviewDialog(
         )}
         {diagnostics.length > 0 && (
           <section aria-labelledby="bmad-preview-diagnostics">
-            <h3 id="bmad-preview-diagnostics">Диагностика</h3>
+            <h3 id="bmad-preview-diagnostics">{localize("Diagnostics")}</h3>
             <ul>
               {diagnostics.map((item, index) => (
                 <li key={index}>
@@ -100,18 +101,14 @@ export function BmadPreviewDialog(
         )}
         {conflicts && conflicts.length > 0 && (
           <section aria-labelledby="bmad-import-conflict">
-            <h3 id="bmad-import-conflict">В библиотеке есть другая версия</h3>
-            <p>
-              При обновлении назначенные этапы будут использовать новую версию.
-            </p>
+            <h3 id="bmad-import-conflict">{localize("The library has a different version")}</h3>
+            <p>{localize("Assigned stages will use the new version after the update.")}</p>
             {conflicts.length > 1 && (
-              <label>
-                Запись для обновления
-                <select
+              <label>{localize("Entry to update")}<select
                   value={selectedId}
                   onChange={(event) => setSelectedId(event.target.value)}
                 >
-                  <option value="">Выберите запись</option>
+                  <option value="">{localize("Select an entry")}</option>
                   {conflicts.map(({ id }) => (
                     <option key={id} value={id}>
                       {id.slice(0, 12)}
@@ -122,7 +119,7 @@ export function BmadPreviewDialog(
             )}
             {selected && (
               <details>
-                <summary>Текущие инструкции</summary>
+                <summary>{localize("Current instructions")}</summary>
                 <pre tabIndex={0}>{selected.instructions}</pre>
               </details>
             )}
@@ -131,7 +128,7 @@ export function BmadPreviewDialog(
         {item && (
           <>
             <section aria-labelledby="bmad-preview-resources">
-              <h3 id="bmad-preview-resources">Ресурсы</h3>
+              <h3 id="bmad-preview-resources">{localize("Resources")}</h3>
               <ul>
                 {item.resources.map((resource) => (
                   <li key={resource}>{resource}</li>
@@ -140,7 +137,7 @@ export function BmadPreviewDialog(
             </section>
             <section aria-labelledby="bmad-preview-instructions">
               <h3 id="bmad-preview-instructions">
-                {hasConflict ? "Новые инструкции" : "Инструкции"}
+                {hasConflict ? localize("New instructions") : localize("Instructions")}
               </h3>
               <pre tabIndex={0}>{item.instructions}</pre>
             </section>

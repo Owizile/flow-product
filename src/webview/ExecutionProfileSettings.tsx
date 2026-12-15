@@ -1,3 +1,4 @@
+import { localize } from "./localization";
 import React, { useId, useState } from "react";
 import type { CodexModelOverride } from "../shared/codex-models";
 import { executionProfileIssue } from "../shared/execution-profile";
@@ -37,7 +38,7 @@ export function ExecutionProfileSettings({
   return (
     <form
       className="execution-profile-settings"
-      aria-label="Профиль выполнения"
+      aria-label={localize("Execution profile")}
       aria-busy={saving}
       onSubmit={(event) => {
         event.preventDefault();
@@ -56,7 +57,7 @@ export function ExecutionProfileSettings({
         />
       </div>
       <div>
-        <label htmlFor={effortId}>Уровень рассуждений</label>
+        <label htmlFor={effortId}>{localize("Reasoning effort")}</label>
         <select
           id={effortId}
           value={effort ?? ""}
@@ -71,7 +72,7 @@ export function ExecutionProfileSettings({
               });
           }}
         >
-          <option value="">Наследовать</option>
+          <option value="">{localize("Inherit")}</option>
           {effort && !model?.efforts.includes(effort) && (
             <option value={effort} disabled>
               {effort}
@@ -89,14 +90,9 @@ export function ExecutionProfileSettings({
               {effortIssue}
             </p>
           ) : !model ? (
-            <p className="muted">
-              Уровень рассуждений наследуется. Для настройки выберите доступную
-              модель.
-            </p>
+            <p className="muted">{localize("Reasoning effort is inherited. Select an available model to configure it.")}</p>
           ) : !model.efforts.length ? (
-            <p className="muted">
-              Эта модель не поддерживает выбор уровня рассуждений.
-            </p>
+            <p className="muted">{localize("This model does not support selecting a reasoning effort.")}</p>
           ) : null}
         </div>
         {draft && effortIssue && !model?.efforts.length && (
@@ -104,9 +100,7 @@ export function ExecutionProfileSettings({
             type="button"
             disabled={saving}
             onClick={() => setDraft({ modelId: draft.modelId })}
-          >
-            Наследовать уровень рассуждений
-          </button>
+          >{localize("Inherit reasoning effort")}</button>
         )}
       </div>
       {saveError && (
@@ -116,11 +110,9 @@ export function ExecutionProfileSettings({
       )}
       <div className="profile-actions">
         <button type="submit" disabled={!canSave}>
-          {saving ? "Сохранение…" : "Сохранить"}
+          {saving ? localize("Saving…") : localize("Save")}
         </button>
-        <button type="button" disabled={saving} onClick={onCancel}>
-          Отмена
-        </button>
+        <button type="button" disabled={saving} onClick={onCancel}>{localize("Cancel")}</button>
       </div>
     </form>
   );

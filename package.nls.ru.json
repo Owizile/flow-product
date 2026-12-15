@@ -1,0 +1,14 @@
+{
+  "extension.displayName": "Flow — редактор процессов Codex",
+  "extension.description": "Визуальные процессы субагентов Codex в режимах Custom и Waterfall",
+  "command.open": "Flow: Открыть редактор процессов",
+  "command.installAgents": "Flow: Подготовить роли Codex в проекте",
+  "configuration.language": "Язык интерфейса Flow. Чтобы применить изменение, переоткройте Flow.",
+  "language.en": "Английский (по умолчанию).",
+  "language.ru": "Русский.",
+  "language.auto": "Использовать язык интерфейса VS Code и перевод Flow при его наличии.",
+  "configuration.codexPath": "Путь к исполняемому файлу Codex CLI.",
+  "configuration.reduceMotion": "Уменьшить анимацию персонажей.",
+  "configuration.sandboxMode": "Режим новых сессий Flow. Запись разрешена внутри рабочей области. Дополнительные действия требуют подтверждения. Режим чтения запрещает запись.",
+  "configuration.stageTimeoutMinutes": "Предельное время одного этапа до безопасного прерывания."
+}

@@ -1,3 +1,4 @@
+import { localize } from "../shared/localization";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -48,14 +49,14 @@ export class BmadSkillLibrary {
       return {
         skills,
         ...(damaged > 0 && {
-          issue: "Повреждённых навыков BMAD пропущено: " + damaged,
+          issue: localize("Damaged BMAD skills skipped: ") + damaged,
         }),
       };
     } catch (error) {
       return {
         skills: [],
         ...((error as NodeJS.ErrnoException).code !== "ENOENT" && {
-          issue: "Не удалось прочитать навыки BMAD.",
+          issue: localize("Could not read the BMAD skills."),
         }),
       };
     }
@@ -68,12 +69,12 @@ export class BmadSkillLibrary {
     );
     const file = await inside(this.store.root, relative);
     if (!(await fs.lstat(path.join(this.store.root, relative))).isFile())
-      throw new Error("Запись навыка BMAD должна быть обычным файлом.");
+      throw new Error(localize("The BMAD skill entry must be a regular file."));
     const skill = BmadLibrarySkillSchema.parse(
       JSON.parse(await fs.readFile(file, "utf8")),
     );
     if (skill.id !== id || skillId(skill.name) !== id)
-      throw new Error("Запись навыка BMAD повреждена.");
+      throw new Error(localize("The BMAD skill entry is damaged."));
     return skill;
   }
 
@@ -103,7 +104,7 @@ export class BmadSkillLibrary {
   async confirm(requestId: string, replaceId?: string) {
     const selection = this.pending;
     if (selection?.requestId !== requestId)
-      throw new Error("Предпросмотр устарел. Выберите навык BMAD ещё раз.");
+      throw new Error(localize("The preview is out of date. Select the BMAD skill again."));
     this.pending = undefined;
     const preview = await previewBmadSkill(
       selection.selectedFile,
@@ -124,17 +125,17 @@ export class BmadSkillLibrary {
         const existing = await this.existing(skill.id);
         if (existing && hasSameBmadDefinition(existing, skill)) {
           if (replaceId)
-            throw new Error("Эта версия уже есть в библиотеке BMAD.");
+            throw new Error(localize("This version is already in the BMAD library."));
           return { changed: false as const };
         }
         if (!isDeepStrictEqual(existing, selection.existing))
           throw new Error(
-            "Библиотека BMAD изменилась. Откройте предпросмотр заново.",
+            localize("The BMAD library has changed. Open the preview again."),
           );
         if (existing || replaceId) {
           if (!existing || replaceId !== existing.id)
             throw new Error(
-              "Подтвердите обновление существующего навыка BMAD.",
+              localize("Confirm the update to the existing BMAD skill."),
             );
           await this.store.atomic(relative, skill);
         } else {
@@ -152,7 +153,7 @@ export class BmadSkillLibrary {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
       if (error instanceof Error)
         throw new Error(
-          "Запись навыка BMAD повреждена. Исходная запись сохранена.",
+          localize("The BMAD skill entry is damaged. The original entry was preserved."),
           { cause: error },
         );
       throw error;
