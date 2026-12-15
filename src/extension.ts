@@ -1,9 +1,8 @@
 import {
   applyLocalization,
   localize,
-  resolveLocalization,
+  resolveLanguage,
   type LanguagePreference,
-  type Localization,
 } from "./shared/localization";
 import * as vscode from "vscode";
 import { promises as fs } from "node:fs";
@@ -70,24 +69,20 @@ const editorSessionKey = "flow.editorSession";
 type StateOptions = { waterfallOpened?: true; restoreEditor?: true };
 let controller: FlowController | undefined;
 const workspaceRuns = new Map<string, RunOrchestrator>();
-function currentLocalization(): Localization {
-  return resolveLocalization(
-    vscode.workspace.getConfiguration("flow").get("language", "en"),
-    vscode.env?.language,
-    vscode.l10n?.bundle,
-  );
+function currentLanguage(): LanguagePreference {
+  return resolveLanguage(vscode.workspace.getConfiguration("flow").get("language"));
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  applyLocalization(currentLocalization());
+  applyLocalization(currentLanguage());
   context.subscriptions.push(
     vscode.commands.registerCommand("flow.open", async () => {
       if (controller) {
         controller.panel.reveal();
         return;
       }
-      const localization = currentLocalization();
-      applyLocalization(localization);
+      const language = currentLanguage();
+      applyLocalization(language);
       const root = vscode.workspace.workspaceFolders?.[0]?.uri;
       if (!root || root.scheme !== "file") {
         void vscode.window.showErrorMessage(
@@ -101,7 +96,7 @@ export function activate(context: vscode.ExtensionContext): void {
         );
         return;
       }
-      controller = new FlowController(context, root.fsPath, localization);
+      controller = new FlowController(context, root.fsPath, language);
       await controller.initialize();
     }),
   );
@@ -276,7 +271,7 @@ class FlowController {
   constructor(
     readonly context: vscode.ExtensionContext,
     readonly root: string,
-    localization: Localization,
+    language: LanguagePreference,
   ) {
     this.store = new WorkspaceStore(root);
     this.bmadLibrary = new BmadAgentLibrary(this.store);
@@ -329,8 +324,7 @@ class FlowController {
       vscode.Uri.joinPath(context.extensionUri, "dist", "webview.css"),
     );
     const nonce = randomUUID().replaceAll("-", "");
-    const bootstrap = JSON.stringify(localization).replaceAll("<", "\\u003c");
-    webview.html = `<!doctype html><html lang="${localization.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; font-src ${webview.cspSource};"><link rel="stylesheet" href="${css}"></head><body><div id="root"></div><script nonce="${nonce}" id="flow-localization" type="application/json">${bootstrap}</script><script nonce="${nonce}" src="${js}"></script></body></html>`;
+    webview.html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; font-src ${webview.cspSource};"><link rel="stylesheet" href="${css}"></head><body><div id="root"></div><script nonce="${nonce}" src="${js}"></script></body></html>`;
     this.orchestrator.onChange = (run, e) => {
       this.run = run;
       if (e) this.events.push(e);
@@ -508,6 +502,40 @@ class FlowController {
       ...(open && { open }),
     });
   }
+  private async pickWorkflowTemplate() {
+    while (true) {
+      const template = await vscode.window.showQuickPick(
+        [
+          {
+            value: "Custom" as const,
+            label: "Custom",
+            description: localize("Agents and connections in any order"),
+          },
+          {
+            value: "Waterfall" as const,
+            label: "Waterfall",
+            description: localize("Six sequential stages"),
+          },
+        ],
+        { title: localize("Flow process template") },
+      );
+      if (template?.value !== "Custom") return template?.value;
+
+      const custom = await vscode.window.showQuickPick(
+        [
+          { value: "Custom" as const, label: localize("Without a preset") },
+          {
+            value: "preset" as const,
+            label: localize("From a preset…"),
+            description: localize("Catalog of ready-made Custom graphs"),
+          },
+        ],
+        { title: localize("New Custom process") },
+      );
+      if (custom) return custom.value;
+    }
+  }
+
   private async setLanguage(language: LanguagePreference): Promise<void> {
     try {
       await vscode.workspace.getConfiguration("flow").update(
@@ -518,7 +546,7 @@ class FlowController {
     } catch {
       await this.panel.webview.postMessage({
         type: "languagePreference",
-        language: currentLocalization().preference,
+        language: currentLanguage(),
         error: localize("Could not save the interface language. Try again."),
       });
       return;
@@ -620,31 +648,9 @@ class FlowController {
       }
       case "new": {
         this.editable();
-        const template =
-          m.template ??
-          (
-            await vscode.window.showQuickPick(
-              [
-                {
-                  value: "Custom",
-                  label: "Custom",
-                  description: localize("Agents and connections in any order"),
-                },
-                {
-                  value: "Waterfall",
-                  label: "Waterfall",
-                  description: localize("Six sequential stages"),
-                },
-                {
-                  value: "preset",
-                  label: localize("From a preset…"),
-                  description: localize("Catalog of ready-made Custom graphs"),
-                },
-              ],
-              { title: localize("Flow process template") },
-            )
-          )?.value;
+        const template = m.template ?? (await this.pickWorkflowTemplate());
         if (!template) return;
+        this.editable();
         if (template === "preset") {
           await this.sendWorkflowPresets(true);
           return;

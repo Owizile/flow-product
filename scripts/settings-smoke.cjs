@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { chromium } = require("playwright");
-const { CodexAdapter, createWorkflow } = require("../dist/runtime.cjs");
+const { createWorkflow } = require("../dist/runtime.cjs");
 const { version } = require("../package.json");
 
 (async () => {
@@ -30,8 +30,6 @@ const { version } = require("../package.json");
       history: [],
       icons: {},
       reduceMotion: true,
-      tool: new CodexAdapter("codex", process.cwd(), async () => ({}))
-        .descriptor,
     };
     await page.route("http://localhost/flow-settings", (route) =>
       route.fulfill({
@@ -48,6 +46,15 @@ const { version } = require("../package.json");
           localStorage.setItem("editorState", JSON.stringify(value)),
         postMessage: (message) => {
           window.__messages.push(message);
+          if (message.type === "listCodexModels")
+            queueMicrotask(() =>
+              window.dispatchEvent(new MessageEvent("message", {
+                data: {
+                  type: "codexModels",
+                  models: [{ modelId: "test-model", displayName: "Test model", efforts: ["low", "high"] }],
+                },
+              })),
+            );
           if (message.type === "preferences")
             localStorage.setItem(
               "workspacePreferences",
@@ -139,6 +146,14 @@ const { version } = require("../package.json");
     await dialog.waitFor();
     await assertFocusInside();
     assert.equal(await size.inputValue(), "comfortable");
+    const language = dialog.getByLabel("Язык интерфейса", { exact: true });
+    assert.deepEqual(await language.locator("option").allTextContents(), ["English", "Русский"]);
+    assert.equal(await language.inputValue(), "ru");
+    const fontSettingsBox = await dialog.locator(".font-settings").boundingBox();
+    const languageBox = await dialog.locator(".interface-language-setting").boundingBox();
+    assert.ok(languageBox.y - fontSettingsBox.y - fontSettingsBox.height >= 16);
+    assert.equal(await dialog.locator("footer").count(), 0);
+    checks.push("two bundled languages, visual spacing above the selector, no footer");
     assert.equal(
       await preferenceMessages(),
       0,
@@ -156,16 +171,21 @@ const { version } = require("../package.json");
     });
     await page.keyboard.press("ArrowRight");
     assert.equal(await execution.getAttribute("aria-selected"), "true");
-    const capabilities = page.locator("#settings-panel-execution");
-    await capabilities.getByRole("heading", { name: "Codex" }).waitFor();
-    assert.equal(await capabilities.locator("dd").count(), 5);
-    assert.equal(
-      await capabilities.locator("dd").first().textContent(),
-      "Доступно",
-    );
+    const executionPanel = page.locator("#settings-panel-execution");
+    await executionPanel.getByRole("heading", { name: "Codex" }).waitFor();
+    assert.equal(await executionPanel.locator("dl").count(), 0);
+    const executionModel = executionPanel.getByLabel("Модель", { exact: true });
+    const effort = executionPanel.getByLabel("Уровень рассуждений", { exact: true });
+    assert.deepEqual(await executionModel.locator("option").allTextContents(), ["Наследовать", "Test model"]);
+    assert.equal(await effort.isDisabled(), true);
+    await executionModel.selectOption("test-model");
+    assert.deepEqual(await effort.locator("option").allTextContents(), ["Наследовать", "low", "high"]);
+    await effort.selectOption("high");
+    assert.equal(await effort.inputValue(), "high");
+    await executionModel.selectOption("");
     await page.keyboard.press("ArrowLeft");
     assert.equal(await workspace.getAttribute("aria-selected"), "true");
-    checks.push("adapter capabilities shown in the execution settings tab");
+    checks.push("execution tab exposes the model catalog and supported reasoning efforts");
     for (let n = 0; n < 14; n++) {
       await page.keyboard.press("Tab");
       await assertFocusInside();
@@ -264,10 +284,12 @@ const { version } = require("../package.json");
       await dialog.evaluate((element) => {
         element.scrollTop = element.scrollHeight;
       });
-      const footer = await dialog.locator("footer").boundingBox();
+      const lastSetting = await dialog
+        .getByRole("button", { name: "Показать все панели", exact: true })
+        .boundingBox();
       assert.ok(
-        footer.y >= 0 && footer.y + footer.height <= viewport.height + 1,
-        "Footer must be reachable by scrolling",
+        lastSetting.y >= 0 && lastSetting.y + lastSetting.height <= viewport.height + 1,
+        "The last setting must be reachable by scrolling",
       );
       const close = await page
         .getByRole("button", { name: "Закрыть настройки", exact: true })
@@ -286,7 +308,7 @@ const { version } = require("../package.json");
       await workspace.click();
     }
     checks.push(
-      "large interface at 600px and 360px including 320px height; footer scrolls and Close stays reachable",
+      "large interface at 600px and 360px including 320px height; last setting and Close stay reachable",
     );
     await page.keyboard.press("Escape");
     await page.evaluate(() => {
@@ -491,11 +513,11 @@ const { version } = require("../package.json");
     assert.deepEqual(await computedFont(root), customFont);
     await execution.click();
     assert.deepEqual(
-      await computedFont(capabilities.locator("dt").first()),
+      await computedFont(executionPanel.locator("label").first()),
       customFont,
     );
     assert.deepEqual(
-      await computedFont(capabilities.locator("dd").first()),
+      await computedFont(executionModel),
       customFont,
     );
     await closeSettings();
@@ -539,7 +561,7 @@ const { version } = require("../package.json");
     );
     await execution.click();
     assert.equal(
-      await capabilities.evaluate(
+      await executionPanel.evaluate(
         (element) => element.scrollWidth > element.clientWidth,
       ),
       false,
