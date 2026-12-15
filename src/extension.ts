@@ -60,6 +60,7 @@ import { BmadSkillLibrary } from "./core/bmad-skill-library";
 
 const runFile = promisify(execFile);
 const editorSessionKey = "flow.editorSession";
+type StateOptions = { waterfallOpened?: true; restoreEditor?: true };
 let controller: FlowController | undefined;
 const workspaceRuns = new Map<string, RunOrchestrator>();
 export function activate(context: vscode.ExtensionContext): void {
@@ -252,6 +253,7 @@ class FlowController {
   private closed = false;
   private messageQueue: Promise<void> = Promise.resolve();
   private stateQueue: Promise<void> = Promise.resolve();
+  private sentEditorSession = false;
   private catalogRequest = 0;
   constructor(
     readonly context: vscode.ExtensionContext,
@@ -356,7 +358,7 @@ class FlowController {
           this.workflow = this.run.snapshot;
         this.events = await this.store.events(this.run.id);
       } else await this.store.history(true);
-      await this.sendState();
+      await this.sendState({ restoreEditor: true });
     } catch (error: any) {
       void vscode.window.showErrorMessage(
         `Flow: ошибка восстановления: ${error.message}`,
@@ -396,14 +398,17 @@ class FlowController {
         }
       }
   }
-  private async sendState(waterfallOpened?: true): Promise<void> {
+  private async sendState(options: StateOptions = {}): Promise<void> {
     const next = this.stateQueue
       .catch(() => {})
-      .then(() => this.sendStateNow(waterfallOpened));
+      .then(() => this.sendStateNow(options));
     this.stateQueue = next;
     return next;
   }
-  private async sendStateNow(waterfallOpened?: true): Promise<void> {
+  private async sendStateNow({
+    waterfallOpened,
+    restoreEditor,
+  }: StateOptions): Promise<void> {
     if (this.closed) return;
     const icons: Record<string, string> = {};
     for (const n of this.workflow.nodes)
@@ -434,7 +439,9 @@ class FlowController {
       events: this.events.slice(-500),
       active: this.orchestrator.active,
       ...(waterfallOpened && { waterfallOpened }),
-      editorSession: this.editorSession,
+      ...((restoreEditor || !this.sentEditorSession) && {
+        editorSession: this.editorSession,
+      }),
       tool: this.orchestrator.adapter.descriptor,
       history,
       icons,
@@ -451,6 +458,7 @@ class FlowController {
         .getConfiguration("flow")
         .get("reduceMotion", false),
     });
+    this.sentEditorSession = true;
   }
   private async previewGraph(value: unknown, saved?: true): Promise<void> {
     const result = createWorkflowGraphModel(value);
@@ -477,7 +485,7 @@ class FlowController {
         );
         return;
       case "ready":
-        await this.sendState();
+        await this.sendState({ restoreEditor: true });
         return;
       case "editorSession":
         await this.context.workspaceState.update(editorSessionKey, m.session);
@@ -1036,7 +1044,7 @@ class FlowController {
         throw new Error("Неизвестная команда.");
     }
     await this.context.workspaceState.update("flow.editorDraft", this.workflow);
-    await this.sendState(waterfallOpened);
+    await this.sendState({ waterfallOpened });
   }
   private async preflight(w: Workflow): Promise<void> {
     await this.authorizeSkills(w);
