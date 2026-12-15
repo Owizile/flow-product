@@ -34,10 +34,12 @@ import {
   UiPreferencesSchema,
   type EditorCharacter,
   type RuntimeTool,
+  type WorkflowPreset,
 } from "../shared/messages";
 import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
 import { CanvasControls, canvasFitViewOptions } from "./CanvasControls";
 import { SettingsDialog } from "./SettingsDialog";
+import { WorkflowPresetDialog } from "./WorkflowPresetDialog";
 import { RunExecutionDetails } from "./RunExecutionDetails";
 import {
   AgentCharacterPicker,
@@ -85,6 +87,7 @@ const cachedEditor = vscode.getState() as
       workflow?: unknown;
       preferences?: unknown;
       customGraph?: unknown;
+      customGraphDirty?: boolean;
       customCardLayout?: true;
       editorMode?: string;
     }
@@ -135,6 +138,26 @@ function App() {
       ? cached.data
       : upgradeGridPositions(cached.data);
   });
+  const [cleanCustomGraph, setCleanCustomGraph] = useState(() =>
+    cachedEditor?.customGraphDirty === false && customGraph
+      ? JSON.stringify(customGraph)
+      : undefined,
+  );
+  const parsedCustomGraph = useMemo(
+    () => WorkflowGraphSchema.safeParse(customGraph),
+    [customGraph],
+  );
+  const customGraphDirty =
+    !!customGraph &&
+    (!parsedCustomGraph.success ||
+      JSON.stringify(parsedCustomGraph.data) !== cleanCustomGraph);
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [presetCatalog, setPresetCatalog] = useState<{
+    presets: WorkflowPreset[];
+    error?: string;
+  }>();
+  const [creatingPreset, setCreatingPreset] = useState(false);
+  const presetCreationPending = useRef(false);
   const [editorMode, setEditorMode] = useState<"waterfall" | "custom">(
     cachedEditor?.editorMode === "custom" ? "custom" : "waterfall",
   );
@@ -176,6 +199,12 @@ function App() {
     {},
   );
   useEffect(() => {
+    const finishPresetCreation = () => {
+      if (!presetCreationPending.current) return;
+      presetCreationPending.current = false;
+      setCreatingPreset(false);
+      setPresetsOpen(false);
+    };
     const receive = (e: MessageEvent) => {
       const parsed = HostMessageSchema.safeParse(e.data);
       if (!parsed.success) {
@@ -213,9 +242,17 @@ function App() {
         skillRequest.current = undefined;
         characterRequest.current = undefined;
         setCustomGraph(message.graph);
+        setCleanCustomGraph(
+          message.saved ? JSON.stringify(message.graph) : undefined,
+        );
         setCustomGraphRevision((revision) => revision + 1);
         setEditorMode("custom");
         setError("");
+        finishPresetCreation();
+      } else if (message.type === "graphSaved") {
+        setCleanCustomGraph(JSON.stringify(message.graph));
+      } else if (message.type === "workflowPresets") {
+        setPresetCatalog({ presets: message.presets, error: message.error });
       } else if (message.type === "graphSkill") {
         const request = skillRequest.current;
         if (request?.id !== message.requestId) return;
@@ -250,6 +287,7 @@ function App() {
         });
         setError("");
       } else if (message.type === "graphPreviewError") {
+        finishPresetCreation();
         setError(message.diagnostics.join(" "));
       } else if (message.type === "graphCharacter") {
         const request = characterRequest.current;
@@ -298,7 +336,10 @@ function App() {
         } else {
           setProfileSaveError(message.message);
         }
-      } else setError(message.message);
+      } else {
+        finishPresetCreation();
+        setError(message.message);
+      }
     };
     window.addEventListener("message", receive);
     send("ready");
@@ -331,6 +372,16 @@ function App() {
       ? currentRun
       : undefined;
   const locked = active || (!custom && !!run);
+  const loadPresets = () => {
+    setPresetCatalog(undefined);
+    send("listWorkflowPresets");
+  };
+  const createFromPreset = (presetId: string) => {
+    if (active || presetCreationPending.current) return;
+    presetCreationPending.current = true;
+    setCreatingPreset(true);
+    send("createFromWorkflowPreset", { presetId });
+  };
   useEffect(() => {
     const siteStyle = document.documentElement.style;
     const presetSize = INTERFACE_FONT_SIZES[preferences.size];
@@ -345,16 +396,24 @@ function App() {
   }, [preferences.size, preferences.fontSize, preferences.fontFamily]);
   useEffect(() => {
     if (!state) return;
-    const parsed = WorkflowGraphSchema.safeParse(customGraph);
-    if (parsed.success) lastValidCustomGraph.current = parsed.data;
+    if (parsedCustomGraph.success)
+      lastValidCustomGraph.current = parsedCustomGraph.data;
     vscode.setState({
       workflow,
       preferences,
       customGraph: lastValidCustomGraph.current,
+      customGraphDirty,
       customCardLayout: true,
       editorMode,
     });
-  }, [workflow, preferences, customGraph, editorMode, !!state]);
+  }, [
+    workflow,
+    preferences,
+    parsedCustomGraph,
+    customGraphDirty,
+    editorMode,
+    !!state,
+  ]);
   const changePreferences = (patch: Partial<typeof preferences>) => {
     const next = { ...preferences, ...patch };
     setPreferences(next);
@@ -675,6 +734,16 @@ function App() {
           >
             <button onClick={() => send("new")} disabled={active}>
               Новый
+            </button>
+            <button
+              aria-haspopup="dialog"
+              onClick={() => {
+                loadPresets();
+                setPresetsOpen(true);
+              }}
+              disabled={active}
+            >
+              Пресеты
             </button>
             <button onClick={() => send("open")} disabled={active}>
               Открыть
@@ -1355,6 +1424,17 @@ function App() {
             setCodexModels("loading");
             send("listCodexModels");
           }}
+        />
+      )}
+      {presetsOpen && (
+        <WorkflowPresetDialog
+          catalog={presetCatalog}
+          replacesDraft={customGraphDirty}
+          creating={creatingPreset}
+          disabled={active}
+          onCreate={createFromPreset}
+          onRetry={loadPresets}
+          onClose={() => setPresetsOpen(false)}
         />
       )}
       {expanded && node?.type === "agent" && (
