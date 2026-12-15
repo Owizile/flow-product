@@ -6,6 +6,7 @@ import {
   type AgentNode,
   type Workflow,
   type Run,
+  type RunExecution,
   type Attempt,
   type FlowEvent,
   type StageResult,
@@ -24,7 +25,13 @@ import type { ToolAdapter, ToolExecutionError } from "../shared/tool-adapter";
 import { WorkspaceStore, inside } from "./storage";
 import { compilePrompt } from "./prompt";
 import { BmadAgentLibrary } from "./bmad-library";
-import { CODEX_DEFAULT_PROVIDER } from "../shared/codex-models";
+import {
+  CODEX_DEFAULT_PROVIDER,
+  CodexModelOverrideSchema,
+  type CodexModelOverride,
+} from "../shared/codex-models";
+import { codexCatalogError } from "./codex-executable";
+import { executionProfileIssue } from "../shared/execution-profile";
 import { BmadSkillLibrary } from "./bmad-skill-library";
 import type { BmadLibrarySkill } from "../shared/bmad-preview";
 
@@ -120,6 +127,13 @@ const terminalAttempt = new Set<Attempt["status"]>([
   "cancelled",
   "interrupted",
 ]);
+
+function requestedExecution(profile?: CodexModelOverride): RunExecution {
+  return {
+    tool: "codex",
+    requested: profile ? CodexModelOverrideSchema.parse(profile) : null,
+  };
+}
 
 export class RunOrchestrator {
   current?: Run;
@@ -236,6 +250,45 @@ export class RunOrchestrator {
     }
     return structuredClone(run);
   }
+  private async validateExecutionModels(
+    run: Run,
+    nodes: readonly (AgentNode | GraphAgentNode)[],
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (!this.adapter.listModels || signal.aborted) return;
+    const selections = nodes.flatMap(({ codexModel, label }) =>
+      codexModel
+        ? [
+            {
+              model: codexModel,
+              context: `Агент «${label}»`,
+              source: "Выберите доступную настройку на карточке агента.",
+            },
+          ]
+        : [],
+    );
+    if (run.execution?.requested)
+      selections.unshift({
+        model: run.execution.requested,
+        context: "Профиль выполнения",
+        source: run.revisionOf
+          ? "Создайте новый запуск с актуальным профилем в разделе «Настройки → Выполнение»."
+          : "Откройте «Настройки → Выполнение» и выберите доступную настройку.",
+      });
+    if (!selections.length) return;
+
+    const catalog = await this.adapter.listModels().catch((error: unknown) => {
+      if (signal.aborted) return [];
+      throw new Error(
+        `${codexCatalogError(error)} Откройте «Настройки → Выполнение» и повторите загрузку моделей.`,
+      );
+    });
+    if (signal.aborted) return;
+    for (const { model, context, source } of selections) {
+      const issue = executionProfileIssue(model, catalog);
+      if (issue) throw new Error(`${context}: ${issue} ${source}`);
+    }
+  }
   private async executeNode(
     run: Run,
     node: AgentNode | GraphAgentNode,
@@ -280,7 +333,7 @@ export class RunOrchestrator {
         bmadSkills,
       );
       phase = "execution";
-      const { codexModel } = node;
+      const codexModel = node.codexModel ?? run.execution?.requested;
       const outcome = await this.adapter.execute(
         {
           runId: run.id,
@@ -366,6 +419,7 @@ export class RunOrchestrator {
     previous?: Run,
     restartStage?: string,
     startFromStage = false,
+    profile?: CodexModelOverride,
   ): Promise<Run> {
     if (this.active) throw new Error("В workspace уже выполняется цепочка.");
     const errors = validateWorkflow(value);
@@ -385,11 +439,15 @@ export class RunOrchestrator {
         "Повтор использует исходный снимок. Для изменений создайте новый запуск.",
       );
 
+    const execution = previous
+      ? structuredClone(previous.execution)
+      : requestedExecution(profile);
     const run: Run = {
       schemaVersion: 1,
       id: randomUUID(),
       workflowId: workflow.id,
       snapshot: workflow,
+      ...(execution && { execution }),
       createdAt: Date.now(),
       status: "created",
       attempts: [],
@@ -403,6 +461,19 @@ export class RunOrchestrator {
         : {}),
     };
     return this.runSession(run, async (signal) => {
+      const stages = method.stages.slice(restartIndex);
+      const nodes = stages.map(
+        (stage) =>
+          workflow.nodes.find(
+            (node): node is AgentNode =>
+              node.type === "agent" && node.stageId === stage.id,
+          )!,
+      );
+      await this.validateExecutionModels(run, nodes, signal);
+      if (signal.aborted) {
+        run.status = "cancelled";
+        return;
+      }
       for (const n of workflow.nodes)
         if (n.type === "agent") await loadRole(this.store.root, n.role);
       await loadSkills(this.store.root, workflow);
@@ -440,14 +511,12 @@ export class RunOrchestrator {
             inheritedFrom: old.inheritedFrom || previous.id,
           });
         }
-      for (const stage of method.stages.slice(restartIndex)) {
+      for (const [index, stage] of stages.entries()) {
         if (signal.aborted) {
           run.status = "cancelled";
           return;
         }
-        const node = workflow.nodes.find(
-          (n): n is AgentNode => n.type === "agent" && n.stageId === stage.id,
-        )!;
+        const node = nodes[index];
         const attempt = await this.executeNode(
           run,
           node,
@@ -474,7 +543,10 @@ export class RunOrchestrator {
     });
   }
 
-  async startCustom(value: unknown): Promise<Run> {
+  async startCustom(
+    value: unknown,
+    profile?: CodexModelOverride,
+  ): Promise<Run> {
     if (this.active) throw new Error("В workspace уже выполняется цепочка.");
     const parsed = validateWorkflowGraphForRun(value);
     if (!parsed.valid)
@@ -490,11 +562,17 @@ export class RunOrchestrator {
       id: randomUUID(),
       workflowId: graph.id,
       snapshot: graph,
+      execution: requestedExecution(profile),
       createdAt: Date.now(),
       status: "created",
       attempts: [],
     };
     return this.runSession(run, async (signal) => {
+      await this.validateExecutionModels(run, nodes, signal);
+      if (signal.aborted) {
+        run.status = "cancelled";
+        return;
+      }
       await this.update(run);
       await this.store.snapshot(run);
       const library = new BmadAgentLibrary(this.store);
