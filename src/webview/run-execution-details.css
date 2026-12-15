@@ -1,0 +1,33 @@
+.run-execution-details {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.run-execution-details h3,
+.run-execution-details h4 {
+  margin: 0 0 8px;
+  font-size: 0.91667rem;
+}
+
+.run-execution-details h4 {
+  margin-top: 12px;
+}
+
+.run-execution-details dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.run-execution-details dd {
+  margin: 0;
+  color: var(--secondary);
+}
+
+.history-list button[aria-current="true"] {
+  border-color: var(--mint);
+}

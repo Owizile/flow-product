@@ -943,9 +943,12 @@ class FlowController {
         if (!previous) throw new Error("Запуск не найден.");
         if (previous.snapshot.schemaVersion !== 1)
           throw new Error("Для Custom запустите граф целиком.");
+        const details = previous.execution
+          ? undefined
+          : "Параметры исходного запуска не сохранены. Профиль выполнения наследует настройки Codex.";
         const choice = await vscode.window.showWarningMessage(
-          "Повтор создаст ревизию; последующие результаты станут неактуальными. Уже внесённые изменения и внедрение не откатываются.",
-          { modal: true },
+          "Повтор создаст ревизию. Последующие результаты станут неактуальными. Уже внесённые изменения сохранятся.",
+          { modal: true, detail: details },
           "Создать ревизию",
         );
         if (!choice) return;
