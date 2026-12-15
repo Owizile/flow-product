@@ -1,0 +1,78 @@
+.workflow-preset-dialog {
+  overflow-wrap: anywhere;
+}
+
+.preset-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.preset-list {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  margin: 0;
+  padding: 16px;
+  list-style: none;
+  border-inline-end: 1px solid var(--line);
+}
+
+.preset-list button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  text-align: start;
+}
+
+.preset-list button[aria-pressed="true"] {
+  border-color: var(--mint);
+  background: var(--surface-raised);
+}
+
+.preset-list span {
+  color: var(--secondary);
+}
+
+.preset-preview,
+.preset-message {
+  margin: 0;
+  padding: 16px;
+}
+
+.preset-preview h3,
+.preset-preview h4 {
+  margin: 0 0 8px;
+}
+
+.preset-preview ul {
+  margin: 0 0 16px;
+  padding-inline-start: 20px;
+}
+
+.preset-confirmation {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--base);
+}
+
+.preset-confirmation p {
+  margin: 0 0 8px;
+}
+
+.preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .preset-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preset-list {
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
