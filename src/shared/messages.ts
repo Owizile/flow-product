@@ -24,6 +24,15 @@ const EditorCharacterSchema = z
   .object({ path: z.string(), name: z.string(), url: z.string() })
   .strict();
 export type EditorCharacter = z.infer<typeof EditorCharacterSchema>;
+const WorkflowPresetSchema = z
+  .object({
+    id: WorkflowGraphSchema.shape.id,
+    name: WorkflowGraphSchema.shape.name,
+    description: z.string().min(1),
+    graph: WorkflowGraphSchema,
+  })
+  .strict();
+export type WorkflowPreset = z.infer<typeof WorkflowPresetSchema>;
 export const DEFAULT_PANEL_VISIBILITY = Object.freeze({
   library: true,
   inspector: true,
@@ -80,6 +89,13 @@ export const MessageSchema = z.discriminatedUnion("type", [
     .strict(),
   plain("ready"),
   plain("listCodexModels"),
+  plain("listWorkflowPresets"),
+  z
+    .object({
+      type: z.literal("createFromWorkflowPreset"),
+      presetId: WorkflowPresetSchema.shape.id,
+    })
+    .strict(),
   z
     .object({
       type: z.literal("saveExecutionProfile"),
@@ -248,6 +264,13 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("error"), message: z.string() }).strict(),
   z
     .object({
+      type: z.literal("workflowPresets"),
+      presets: z.array(WorkflowPresetSchema),
+      error: z.string().optional(),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal("graphSkill"),
       requestId: z.string().uuid(),
       node: GraphSkillNodeSchema,
@@ -261,7 +284,14 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   z
-    .object({ type: z.literal("graphPreview"), graph: WorkflowGraphSchema })
+    .object({
+      type: z.literal("graphPreview"),
+      graph: WorkflowGraphSchema,
+      saved: z.literal(true).optional(),
+    })
+    .strict(),
+  z
+    .object({ type: z.literal("graphSaved"), graph: WorkflowGraphSchema })
     .strict(),
   z
     .object({
