@@ -395,6 +395,7 @@ test("editor host: history is metadata only; draft, characters and optional calc
     const imported = await send(panel, { type: "import" });
     assert.equal(imported.type, "state");
     assert.equal(imported.waterfallOpened, true);
+    assert.equal(imported.editorSession, undefined);
     assert.notEqual(imported.workflow.id, waterfall.id);
     assert.deepEqual(imported.workflow.nodes, waterfall.nodes);
     assert.deepEqual(
