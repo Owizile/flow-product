@@ -14,7 +14,12 @@ import {
   type FlowEvent,
   type AgentNode,
 } from "./shared/model";
-import { MessageSchema, type WebviewMessage } from "./shared/messages";
+import {
+  EditorSessionSchema,
+  MessageSchema,
+  type EditorSession,
+  type WebviewMessage,
+} from "./shared/messages";
 import { WorkspaceStore, inside } from "./core/storage";
 import {
   createWorkflowFromPreset,
@@ -45,6 +50,7 @@ import { compilePrompt } from "./core/prompt";
 import { CharacterRepository, type Character } from "./core/characters";
 import { createWorkflowGraphModel } from "./shared/workflow-data";
 import {
+  createCustomWorkflow,
   WORKFLOW_GRAPH_VERSION,
   validateWorkflowGraphForRun,
   type WorkflowGraph,
@@ -53,6 +59,7 @@ import { BmadAgentLibrary } from "./core/bmad-library";
 import { BmadSkillLibrary } from "./core/bmad-skill-library";
 
 const runFile = promisify(execFile);
+const editorSessionKey = "flow.editorSession";
 let controller: FlowController | undefined;
 const workspaceRuns = new Map<string, RunOrchestrator>();
 export function activate(context: vscode.ExtensionContext): void {
@@ -239,6 +246,7 @@ class FlowController {
   private readonly bmadLibrary: BmadAgentLibrary;
   private readonly bmadSkillLibrary: BmadSkillLibrary;
   private workflow = createWorkflow(randomUUID);
+  private editorSession: EditorSession;
   private run?: Run;
   private events: FlowEvent[] = [];
   private closed = false;
@@ -256,6 +264,12 @@ class FlowController {
       context.workspaceState.get("flow.editorDraft"),
     );
     if (cached.success) this.workflow = cached.data;
+    const savedSession = EditorSessionSchema.safeParse(
+      context.workspaceState.get(editorSessionKey),
+    );
+    this.editorSession = savedSession.success
+      ? savedSession.data
+      : { mode: cached.success ? "waterfall" : "custom" };
     const config = vscode.workspace.getConfiguration("flow");
     const existing = workspaceRuns.get(root);
     this.orchestrator = existing?.active
@@ -275,7 +289,7 @@ class FlowController {
     workspaceRuns.set(root, this.orchestrator);
     this.panel = vscode.window.createWebviewPanel(
       "flow",
-      "Flow · Waterfall",
+      "Flow",
       vscode.ViewColumn.One,
       {
         enableScripts: true,
@@ -420,6 +434,7 @@ class FlowController {
       events: this.events.slice(-500),
       active: this.orchestrator.active,
       ...(waterfallOpened && { waterfallOpened }),
+      editorSession: this.editorSession,
       tool: this.orchestrator.adapter.descriptor,
       history,
       icons,
@@ -463,6 +478,10 @@ class FlowController {
         return;
       case "ready":
         await this.sendState();
+        return;
+      case "editorSession":
+        await this.context.workspaceState.update(editorSessionKey, m.session);
+        this.editorSession = m.session;
         return;
       case "listCodexModels":
         void this.sendCodexModels();
@@ -556,12 +575,12 @@ class FlowController {
             await vscode.window.showQuickPick(
               [
                 {
-                  label: "Waterfall",
-                  description: "Шесть последовательных этапов",
-                },
-                {
                   label: "Custom",
                   description: "Агенты и связи в произвольном порядке",
+                },
+                {
+                  label: "Waterfall",
+                  description: "Шесть последовательных этапов",
                 },
               ],
               { title: "Шаблон процесса Flow" },
@@ -569,15 +588,7 @@ class FlowController {
           )?.label;
         if (!template) return;
         if (template === "Custom") {
-          await this.previewGraph({
-            schemaVersion: WORKFLOW_GRAPH_VERSION,
-            id: randomUUID(),
-            name: "Пользовательский процесс",
-            task: "",
-            manualApproval: false,
-            nodes: [],
-            edges: [],
-          });
+          await this.previewGraph(createCustomWorkflow(randomUUID));
           return;
         }
         await installAgents(this.context, this.root, false);

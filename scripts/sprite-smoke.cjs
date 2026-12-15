@@ -21,6 +21,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     workflow.task = "Sprite layout regression";
     const state = {
       type: "state",
+      editorSession: { mode: "waterfall" },
       workflow,
       events: [],
       active: false,

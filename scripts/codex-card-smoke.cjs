@@ -22,6 +22,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
     workflow.task = "Проверка выбора модели";
     const state = {
       type: "state",
+      editorSession: { mode: "waterfall" },
       workflow,
       events: [],
       active: false,
@@ -250,7 +251,7 @@ const { createWorkflow } = require("../dist/runtime.cjs");
       undefined,
     );
 
-    await page.getByLabel("Режим схемы").selectOption("custom");
+    await page.getByRole("button", { name: "Новый", exact: true }).click();
     await page.locator(".custom-canvas .agent-card").nth(1).waitFor();
     await assertImportCommand(agentLibrary, libraryImportLabel, "importBmadAgent");
     await assertImportCommand(

@@ -33,6 +33,16 @@ const WorkflowPresetSchema = z
   })
   .strict();
 export type WorkflowPreset = z.infer<typeof WorkflowPresetSchema>;
+export const EditorSessionSchema = z
+  .object({
+    mode: z.enum(["custom", "waterfall"]),
+    custom: z
+      .object({ graph: WorkflowGraphSchema, dirty: z.boolean() })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type EditorSession = z.infer<typeof EditorSessionSchema>;
 export const DEFAULT_PANEL_VISIBILITY = Object.freeze({
   library: true,
   inspector: true,
@@ -88,6 +98,9 @@ export const MessageSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   plain("ready"),
+  z
+    .object({ type: z.literal("editorSession"), session: EditorSessionSchema })
+    .strict(),
   plain("listCodexModels"),
   plain("listWorkflowPresets"),
   z
@@ -222,6 +235,7 @@ export const HostStateSchema = z
     events: z.array(FlowEventSchema),
     active: z.boolean(),
     waterfallOpened: z.literal(true).optional(),
+    editorSession: EditorSessionSchema.optional(),
     history: z.array(RunSchema),
     icons: z.record(z.string()),
     characters: z.array(EditorCharacterSchema).default([]),

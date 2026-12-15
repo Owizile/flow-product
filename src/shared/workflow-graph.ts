@@ -92,6 +92,18 @@ export type GraphNode = WorkflowGraph["nodes"][number];
 export type GraphAgentNode = z.infer<typeof GraphAgentNodeSchema>;
 export type GraphEdge = z.infer<typeof GraphEdgeSchema>;
 
+export function createCustomWorkflow(newId: () => string): WorkflowGraph {
+  return {
+    schemaVersion: WORKFLOW_GRAPH_VERSION,
+    id: newId(),
+    name: "Пользовательский процесс",
+    task: "",
+    manualApproval: false,
+    nodes: [],
+    edges: [],
+  };
+}
+
 export type GraphDiagnosticCode =
   | "schema-invalid"
   | "duplicate-node-id"

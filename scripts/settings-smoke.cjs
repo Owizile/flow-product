@@ -23,6 +23,7 @@ const { version } = require("../package.json");
     page.on("pageerror", (error) => errors.push(error.message));
     const state = {
       type: "state",
+      editorSession: { mode: "waterfall" },
       workflow: createWorkflow(randomUUID),
       events: [],
       active: false,

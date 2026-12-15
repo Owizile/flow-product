@@ -30,6 +30,7 @@ const { randomUUID } = require("node:crypto");
       "Создать локальный CLI для списка задач с хранением в JSON.";
     const state = {
       type: "state",
+      editorSession: { mode: "waterfall" },
       workflow,
       events: [],
       active: false,

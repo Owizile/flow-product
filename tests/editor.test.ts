@@ -114,6 +114,7 @@ test("editor host: history is metadata only; draft, characters and optional calc
     await commands.get("flow.open")!();
     let panel = panels.at(-1);
     let state = latest(panel);
+    assert.deepEqual(state.editorSession, { mode: "custom" });
     assert.equal(
       state.workflow.nodes.filter((n: any) => n.type === "skill").length,
       0,
@@ -163,6 +164,7 @@ test("editor host: history is metadata only; draft, characters and optional calc
     panel = panels.at(-1);
     state = latest(panel);
     assert.deepEqual(state.workflow.nodes[0].position, { x: 725, y: 385 });
+    assert.deepEqual(state.editorSession, { mode: "waterfall" });
     const migratedPreferences = {
       ...preferences,
       panelCollapsed: false,
@@ -218,7 +220,12 @@ test("editor host: history is metadata only; draft, characters and optional calc
     state = latest(panel);
     assert.equal(state.characters[0].path, characterPath);
     assert.equal(state.workflow.nodes[0].iconPath, characterPath);
+    const firstTemplate = await send(panel, { type: "new" });
+    assert.equal(firstTemplate.type, "graphPreview");
+    assert.deepEqual(firstTemplate.graph.nodes, []);
+    quickPickIndex = 1;
     state = await send(panel, { type: "new" });
+    assert.equal(state.waterfallOpened, true);
     assert.equal(state.characters.length, 1);
     assert.equal(
       state.workflow.nodes.filter((n: any) => n.type === "skill").length,
@@ -254,12 +261,45 @@ test("editor host: history is metadata only; draft, characters and optional calc
     assert.equal(await fs.readFile(requirements, "utf8"), customizedRole);
     const waterfall = state.workflow;
     await send(panel, { type: "save", workflow: waterfall });
-    quickPickIndex = 1;
+    quickPickIndex = 0;
     const custom = await send(panel, { type: "new" });
     assert.equal(custom.type, "graphPreview");
     assert.deepEqual(custom.graph.nodes, []);
     assert.deepEqual(custom.graph.edges, []);
     assert.deepEqual(saved.get("flow.editorDraft"), waterfall);
+    const customDraft = {
+      graph: { ...custom.graph, name: "Черновик Custom" },
+      dirty: true,
+    };
+    panel.receive({
+      type: "editorSession",
+      session: { mode: "custom", custom: customDraft },
+    });
+    await wait(
+      () => (saved.get("flow.editorSession") as any)?.mode === "custom",
+    );
+    panel.dispose();
+    await commands.get("flow.open")!();
+    panel = panels.at(-1);
+    assert.deepEqual(latest(panel).editorSession, {
+      mode: "custom",
+      custom: customDraft,
+    });
+    assert.deepEqual(latest(panel).workflow, waterfall);
+    panel.receive({
+      type: "editorSession",
+      session: { mode: "waterfall", custom: customDraft },
+    });
+    await wait(
+      () => (saved.get("flow.editorSession") as any)?.mode === "waterfall",
+    );
+    panel.dispose();
+    await commands.get("flow.open")!();
+    panel = panels.at(-1);
+    assert.deepEqual(latest(panel).editorSession, {
+      mode: "waterfall",
+      custom: customDraft,
+    });
     const catalog = await send(panel, { type: "listWorkflowPresets" });
     assert.equal(catalog.type, "workflowPresets");
     assert.equal(catalog.presets.length, 4);
@@ -348,11 +388,13 @@ test("editor host: history is metadata only; draft, characters and optional calc
     assert.match(invalid.diagnostics[0], /start-left.*missing/);
     assert.deepEqual(saved.get("flow.editorDraft"), waterfall);
     state = await send(panel, { type: "open" });
+    assert.equal(state.waterfallOpened, true);
     assert.deepEqual(state.workflow, waterfall);
     selectedFile = path.join(root, "waterfall.flow.json");
     await fs.writeFile(selectedFile, JSON.stringify(waterfall), "utf8");
     const imported = await send(panel, { type: "import" });
     assert.equal(imported.type, "state");
+    assert.equal(imported.waterfallOpened, true);
     assert.notEqual(imported.workflow.id, waterfall.id);
     assert.deepEqual(imported.workflow.nodes, waterfall.nodes);
     assert.deepEqual(
