@@ -6,7 +6,10 @@ import {
   WorkspaceLayoutSchema,
 } from "./workspace-layout";
 import { GraphSkillNodeSchema, WorkflowGraphSchema } from "./workflow-graph";
-import { CodexModelOptionSchema } from "./codex-models";
+import {
+  CodexModelOptionSchema,
+  CodexModelOverrideSchema,
+} from "./codex-models";
 import {
   BmadLibraryAgentSchema,
   BmadLibrarySkillSchema,
@@ -77,6 +80,13 @@ export const MessageSchema = z.discriminatedUnion("type", [
     .strict(),
   plain("ready"),
   plain("listCodexModels"),
+  z
+    .object({
+      type: z.literal("saveExecutionProfile"),
+      requestId: z.string().uuid(),
+      profile: CodexModelOverrideSchema.nullable(),
+    })
+    .strict(),
   z
     .object({
       type: z.literal("new"),
@@ -206,6 +216,7 @@ export const HostStateSchema = z
     bmadSkillLibraryIssue: z.string().optional(),
     preferences: UiPreferencesSchema.optional(),
     tool: RuntimeToolSchema.optional(),
+    executionProfile: CodexModelOverrideSchema.optional(),
   })
   .strict();
 export const HostMessageSchema = z.discriminatedUnion("type", [
@@ -219,6 +230,20 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({ type: z.literal("history"), history: z.array(RunSchema) })
+    .strict(),
+  z
+    .object({
+      type: z.literal("executionProfileSaved"),
+      requestId: z.string().uuid(),
+      profile: CodexModelOverrideSchema.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("executionProfileSaveError"),
+      requestId: z.string().uuid(),
+      message: z.string(),
+    })
     .strict(),
   z.object({ type: z.literal("error"), message: z.string() }).strict(),
   z

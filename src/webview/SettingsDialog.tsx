@@ -3,6 +3,9 @@ import type { RuntimeTool, UiPreferences } from "../shared/messages";
 import { DEFAULT_PANEL_VISIBILITY } from "../shared/messages";
 import { FontSettings } from "./FontSettings";
 import { ToolCapabilitiesPanel } from "./ToolCapabilitiesPanel";
+import type { CodexModelOverride } from "../shared/codex-models";
+import type { CodexModelCatalog } from "./CodexModelSettings";
+import { ExecutionProfileSettings } from "./ExecutionProfileSettings";
 
 const panels = [
   { id: "library", label: "Библиотека" },
@@ -21,13 +24,27 @@ type Section = (typeof sections)[number]["id"];
 export function SettingsDialog({
   preferences,
   tool,
+  executionProfile,
+  profileReady,
+  profileSaving,
+  profileSaveError,
+  catalog,
   onChange,
   onClose,
+  onSaveProfile,
+  onRetryCatalog,
 }: {
   preferences: UiPreferences;
   tool?: RuntimeTool;
+  executionProfile?: CodexModelOverride;
+  profileReady: boolean;
+  profileSaving: boolean;
+  profileSaveError?: string;
+  catalog: CodexModelCatalog;
   onChange: (patch: Partial<UiPreferences>) => void;
   onClose: () => void;
+  onSaveProfile: (profile?: CodexModelOverride) => void;
+  onRetryCatalog: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -79,7 +96,11 @@ export function SettingsDialog({
     >
       <header className="settings-heading">
         <h2 id="settings-title">Настройки</h2>
-        <button onClick={onClose} aria-label="Закрыть настройки">
+        <button
+          onClick={onClose}
+          aria-label="Закрыть настройки"
+          disabled={profileSaving}
+        >
           Закрыть
         </button>
       </header>
@@ -189,6 +210,17 @@ export function SettingsDialog({
           tabIndex={0}
         >
           <ToolCapabilitiesPanel tool={tool} />
+          {profileReady && (
+            <ExecutionProfileSettings
+              profile={executionProfile}
+              catalog={catalog}
+              saving={profileSaving}
+              saveError={profileSaveError}
+              onSave={onSaveProfile}
+              onCancel={onClose}
+              onRetry={onRetryCatalog}
+            />
+          )}
         </section>
       </div>
       <footer id="settings-description">

@@ -69,6 +69,7 @@ import type {
   BmadSkillPreviewResult,
 } from "../shared/bmad-preview";
 import { FLOW_VERSION } from "../shared/version";
+import type { CodexModelOverride } from "../shared/codex-models";
 import type { CodexModelCatalog } from "./CodexModelSettings";
 
 declare const __FLOW_BUILD_CHANNEL__: "develop" | "release";
@@ -103,6 +104,7 @@ type State = {
   bmadSkillLibraryIssue?: string;
   reduceMotion: boolean;
   tool?: RuntimeTool;
+  executionProfile?: CodexModelOverride;
 };
 function elapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -122,6 +124,9 @@ function App() {
   const [headerPreview, setHeaderPreview] = useState<boolean>();
   const compactHeader = headerPreview ?? preferences.compactHeader === true;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileSaveError, setProfileSaveError] = useState<string>();
+  const profileSaveRequest = useRef<string>();
   const [customGraph, setCustomGraph] = useState(() => {
     const cached = WorkflowGraphSchema.safeParse(cachedEditor?.customGraph);
     if (!cached.success) return undefined;
@@ -275,6 +280,23 @@ function App() {
         setBmadPreview(message);
       } else if (message.type === "codexModels") {
         setCodexModels(message);
+      } else if (
+        message.type === "executionProfileSaved" ||
+        message.type === "executionProfileSaveError"
+      ) {
+        if (profileSaveRequest.current !== message.requestId) return;
+        profileSaveRequest.current = undefined;
+        setProfileSaving(false);
+        if (message.type === "executionProfileSaved") {
+          setState((current) =>
+            current
+              ? { ...current, executionProfile: message.profile ?? undefined }
+              : current,
+          );
+          setSettingsOpen(false);
+        } else {
+          setProfileSaveError(message.message);
+        }
       } else setError(message.message);
     };
     window.addEventListener("message", receive);
@@ -282,6 +304,21 @@ function App() {
     send("listCodexModels");
     return () => window.removeEventListener("message", receive);
   }, []);
+  function saveExecutionProfile(profile?: CodexModelOverride) {
+    if (profileSaveRequest.current) return;
+    const requestId = crypto.randomUUID();
+    profileSaveRequest.current = requestId;
+    setProfileSaving(true);
+    setProfileSaveError(undefined);
+    send("saveExecutionProfile", { requestId, profile: profile ?? null });
+  }
+
+  function closeSettings() {
+    if (profileSaveRequest.current) return;
+    setProfileSaveError(undefined);
+    setSettingsOpen(false);
+  }
+
   const active = !!state?.active;
   const currentRun = state?.run;
   const run = custom
@@ -1302,8 +1339,18 @@ function App() {
         <SettingsDialog
           preferences={preferences}
           tool={state?.tool}
+          executionProfile={state?.executionProfile}
+          profileReady={!!state}
+          profileSaving={profileSaving}
+          profileSaveError={profileSaveError}
+          catalog={codexModels}
           onChange={changePreferences}
-          onClose={() => setSettingsOpen(false)}
+          onClose={closeSettings}
+          onSaveProfile={saveExecutionProfile}
+          onRetryCatalog={() => {
+            setCodexModels("loading");
+            send("listCodexModels");
+          }}
         />
       )}
       {expanded && node?.type === "agent" && (

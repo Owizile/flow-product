@@ -21,6 +21,11 @@ import {
   writeWorkspacePreferences,
 } from "./core/workspace-preferences";
 import {
+  readWorkspaceExecutionProfile,
+  writeWorkspaceExecutionProfile,
+} from "./core/workspace-execution-profile";
+import { executionProfileIssue } from "./shared/execution-profile";
+import {
   RunOrchestrator,
   loadRole,
   loadSkills,
@@ -420,6 +425,9 @@ class FlowController {
       bmadSkills: bmadSkillLibrary.skills,
       bmadSkillLibraryIssue: bmadSkillLibrary.issue,
       preferences: await readWorkspacePreferences(this.context.workspaceState),
+      executionProfile: readWorkspaceExecutionProfile(
+        this.context.workspaceState,
+      ),
       reduceMotion: vscode.workspace
         .getConfiguration("flow")
         .get("reduceMotion", false),
@@ -450,6 +458,9 @@ class FlowController {
         return;
       case "listCodexModels":
         void this.sendCodexModels();
+        return;
+      case "saveExecutionProfile":
+        await this.saveExecutionProfile(m);
         return;
       case "history":
         await this.panel.webview.postMessage({
@@ -995,18 +1006,57 @@ class FlowController {
       vscode.extensions?.getExtension("openai.chatgpt")?.extensionPath,
     );
   }
-  private async sendCodexModels(): Promise<void> {
+  private async saveExecutionProfile({
+    requestId,
+    profile,
+  }: Extract<WebviewMessage, { type: "saveExecutionProfile" }>): Promise<void> {
+    const fail = async (message: string) => {
+      await this.panel.webview.postMessage({
+        type: "executionProfileSaveError",
+        requestId,
+        message,
+      });
+    };
+    if (profile) {
+      const catalog = await this.sendCodexModels();
+      const issue = catalog
+        ? (catalog.error ?? executionProfileIssue(profile, catalog.models))
+        : "Каталог моделей Codex недоступен.";
+      if (issue) return fail(issue);
+    }
+    try {
+      await writeWorkspaceExecutionProfile(
+        this.context.workspaceState,
+        profile ?? undefined,
+      );
+    } catch {
+      return fail(
+        "Не удалось сохранить профиль выполнения. Повторите попытку.",
+      );
+    }
+    await this.panel.webview.postMessage({
+      type: "executionProfileSaved",
+      requestId,
+      profile,
+    });
+  }
+  private async sendCodexModels() {
     const adapter = this.orchestrator.adapter;
     if (!(adapter instanceof CodexAdapter) || this.closed) return;
     const request = ++this.catalogRequest;
-    const response = await adapter.listModels().then(
+    const response: {
+      models: Awaited<ReturnType<CodexAdapter["listModels"]>>;
+      error?: string;
+    } = await adapter.listModels().then(
       (models) => ({ models }),
       (error: unknown) => ({ models: [], error: codexCatalogError(error) }),
     );
-    if (this.closed || request !== this.catalogRequest) return;
-    await Promise.resolve(
-      this.panel.webview.postMessage({ type: "codexModels", ...response }),
-    ).catch(() => undefined);
+    if (!this.closed && request === this.catalogRequest) {
+      await Promise.resolve(
+        this.panel.webview.postMessage({ type: "codexModels", ...response }),
+      ).catch(() => undefined);
+    }
+    return response;
   }
   private async verifyExecutable(): Promise<void> {
     const executable = await this.codexExecutable();
