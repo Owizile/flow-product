@@ -300,9 +300,28 @@ test("editor host: history is metadata only; draft, characters and optional calc
       mode: "waterfall",
       custom: customDraft,
     });
-    const catalog = await send(panel, { type: "listWorkflowPresets" });
+    quickPickIndex = 3;
+    const beforeCancel = panel.messages.length;
+    panel.receive({ type: "new" });
+    await send(panel, { type: "history" });
+    assert.deepEqual(
+      panel.messages.slice(beforeCancel).map((m: any) => m.type),
+      ["history"],
+    );
+    quickPickIndex = 2;
+    const catalog = await send(panel, { type: "new" });
     assert.equal(catalog.type, "workflowPresets");
+    assert.equal(catalog.open, true);
     assert.equal(catalog.presets.length, 4);
+    assert.deepEqual(saved.get("flow.editorDraft"), waterfall);
+    assert.deepEqual(saved.get("flow.editorSession"), {
+      mode: "waterfall",
+      custom: customDraft,
+    });
+    assert.deepEqual(await send(panel, { type: "listWorkflowPresets" }), {
+      type: "workflowPresets",
+      presets: catalog.presets,
+    });
     const preset = catalog.presets[0];
     const presetCopy = await send(panel, {
       type: "createFromWorkflowPreset",

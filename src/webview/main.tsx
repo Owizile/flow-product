@@ -273,6 +273,7 @@ function App() {
         setCleanCustomGraph(JSON.stringify(message.graph));
       } else if (message.type === "workflowPresets") {
         setPresetCatalog({ presets: message.presets, error: message.error });
+        if (message.open) setPresetsOpen(true);
       } else if (message.type === "graphSkill") {
         const request = skillRequest.current;
         if (request?.id !== message.requestId) return;
@@ -760,16 +761,6 @@ function App() {
           >
             <button onClick={() => send("new")} disabled={active}>
               Новый
-            </button>
-            <button
-              aria-haspopup="dialog"
-              onClick={() => {
-                loadPresets();
-                setPresetsOpen(true);
-              }}
-              disabled={active}
-            >
-              Пресеты
             </button>
             <button onClick={() => send("open")} disabled={active}>
               Открыть
