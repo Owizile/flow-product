@@ -1,0 +1,11 @@
+.execution-profile-settings {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.execution-profile-settings .profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
