@@ -38,6 +38,7 @@ import {
 import { canvasEdge, nodeTypes, type CardNode } from "./CanvasCards";
 import { CanvasControls, canvasFitViewOptions } from "./CanvasControls";
 import { SettingsDialog } from "./SettingsDialog";
+import { RunExecutionDetails } from "./RunExecutionDetails";
 import {
   AgentCharacterPicker,
   AgentTaskDialog,
@@ -1157,6 +1158,7 @@ function App() {
               )
             ) : tab === "results" ? (
               <div className="results-list">
+                {run && <RunExecutionDetails run={run} />}
                 {run?.attempts.map((a) => (
                   <div className="result-row" key={a.id}>
                     <div>
@@ -1197,6 +1199,7 @@ function App() {
                   <button
                     key={r.id}
                     disabled={active}
+                    aria-current={currentRun?.id === r.id}
                     onClick={() => {
                       displayedRun.current = undefined;
                       send("selectRun", { runId: r.id });
@@ -1213,6 +1216,7 @@ function App() {
                 {!state.history.length && (
                   <p className="muted">Сохранённых запусков пока нет.</p>
                 )}
+                {currentRun && <RunExecutionDetails run={currentRun} />}
               </div>
             )}
           </div>
